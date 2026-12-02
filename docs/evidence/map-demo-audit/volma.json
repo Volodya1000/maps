@@ -1,0 +1,12 @@
+{
+  "points": [
+    { "Latitude": 53.920114, "Longitude": 27.914711 },
+    { "Latitude": 53.920216, "Longitude": 27.915262 }
+  ],
+  "routingOptions": {
+    "CellSizeMetres": 25,
+    "PreferOverheadGasCrossings": true,
+    "AllowExperimentalPedestrianUnderpasses": true
+  },
+  "includeDiagnostics": true
+}
