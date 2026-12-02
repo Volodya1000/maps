@@ -1,0 +1,54 @@
+name: Published Android APK interaction check
+on:
+  push:
+    branches: [codex/android-gui-smoke-46960642256]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  published-apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch and authenticate the exact published file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p evidence
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46960642256" --jq .head_sha)" = cc0fd2d9204e0a71d248e2d2050918abf7e19e08
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15650836433/zip" > "$RUNNER_TEMP/accepted.apk"
+          echo "ad8c6ba24b9ab1ba52eaa9773754e8fbed29bfffe4b30173ee944f3aaf761bda  $RUNNER_TEMP/accepted.apk" | sha256sum -c
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$RUNNER_TEMP/accepted.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$RUNNER_TEMP/accepted.apk" > evidence/permissions.txt
+          if grep -F 'android.permission.INTERNET' evidence/permissions.txt; then exit 1; fi
+      - name: Prepare screen automation on the ephemeral runner
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends tesseract-ocr tesseract-ocr-rus python3-opencv
+          if ! test -w /dev/kvm; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          test -w /dev/kvm
+          platform="$ANDROID_HOME/platforms/android-35"
+          mkdir -p "$RUNNER_TEMP/gesture"
+          javac -source 8 -target 8 -cp "$platform/android.jar:$platform/uiautomator.jar:$platform/optional/*:/usr/share/java/junit4.jar" -d "$RUNNER_TEMP/gesture" .github/diagnostics/Pinch.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 26 --lib "$platform/android.jar" --output "$RUNNER_TEMP/gesture.jar" "$RUNNER_TEMP/gesture/demo/Pinch.class"
+      - name: Open offline and interact with the public park map
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: /usr/bin/python3 .github/diagnostics/android_gui.py
+      - name: Save screen captures and observations
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-gui-cc0fd2d
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
