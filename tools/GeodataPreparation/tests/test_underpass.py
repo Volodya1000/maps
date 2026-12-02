@@ -286,7 +286,7 @@ class UnderpassTests(unittest.TestCase):
             crossing(tunnel, LineString([(26.99, 54.002), (27.01, 54.002)]))
         )
 
-    def test_country_pipeline_links_only_verified_roads(self):
+    def test_country_pipeline_links_verified_roads_and_entrance_roofs(self):
         import hashlib
         import sqlite3
         import subprocess
@@ -297,10 +297,34 @@ class UnderpassTests(unittest.TestCase):
         osm = """<osm version="0.6"><bounds minlon="26.9" minlat="53.9" maxlon="27.1" maxlat="54.1"/>
         <node id="1" version="1" lon="27" lat="54"/><node id="2" version="1" lon="27" lat="54.001"/>
         <node id="3" version="1" lon="26.99" lat="54.0005"/><node id="4" version="1" lon="27.01" lat="54.0005"/>
+        <node id="5" version="1" lon="27.001" lat="54.0001"/><node id="6" version="1" lon="26.999" lat="54.0001"/>
+        <node id="7" version="1" lon="27.001" lat="54.0009"/><node id="8" version="1" lon="26.999" lat="54.0009"/>
+        <node id="9" version="1" lon="27" lat="54"/>
+        <node id="10" version="1" lon="26.9999" lat="53.99995"/><node id="11" version="1" lon="27.0001" lat="53.99995"/>
+        <node id="12" version="1" lon="27.0001" lat="54.00005"/><node id="13" version="1" lon="26.9999" lat="54.00005"/>
+        <node id="14" version="1" lon="26.9999" lat="54.0002"/><node id="15" version="1" lon="27.0001" lat="54.0002"/>
+        <node id="16" version="1" lon="27.0001" lat="54.0003"/><node id="17" version="1" lon="26.9999" lat="54.0003"/>
+        <node id="18" version="1" lon="27.0049" lat="54.0002"/><node id="19" version="1" lon="27.0051" lat="54.0002"/>
+        <node id="20" version="1" lon="27.0051" lat="54.0003"/><node id="21" version="1" lon="27.0049" lat="54.0003"/>
+        <node id="22" version="1" lon="27.005" lat="54"/><node id="23" version="1" lon="27.005" lat="54.001"/>
         <way id="1" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="footway"/><tag k="tunnel" v="yes"/><tag k="layer" v="-1"/></way>
         <way id="2" version="1"><nd ref="3"/><nd ref="4"/><tag k="highway" v="secondary"/></way>
         <way id="3" version="1"><nd ref="3"/><nd ref="4"/><tag k="highway" v="secondary"/><tag k="layer" v="-1"/></way>
         <way id="4" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="footway"/></way>
+        <way id="5" version="1"><nd ref="1"/><nd ref="5"/><nd ref="6"/><nd ref="1"/><tag k="building" v="roof"/></way>
+        <way id="6" version="1"><nd ref="2"/><nd ref="8"/><nd ref="7"/><nd ref="2"/><tag k="building" v="yes"/><tag k="amenity" v="shelter"/><tag k="shelter_type" v="roof"/></way>
+        <way id="7" version="1"><nd ref="1"/><nd ref="5"/><nd ref="6"/><nd ref="1"/><tag k="building" v="house"/></way>
+        <way id="8" version="1"><nd ref="9"/><nd ref="5"/><nd ref="6"/><nd ref="9"/><tag k="building" v="roof"/></way>
+        <way id="9" version="1"><nd ref="2"/><nd ref="8"/><nd ref="7"/><nd ref="2"/><tag k="building" v="roof"/><tag k="layer" v="-1"/></way>
+        <way id="10" version="1"><nd ref="10"/><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="10"/><tag k="building" v="roof"/><tag k="layer" v="1"/></way>
+        <way id="11" version="1"><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="17"/><nd ref="14"/><tag k="building" v="roof"/><tag k="layer" v="2"/></way>
+        <way id="12" version="1"><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="17"/><nd ref="14"/><tag k="building" v="house"/><tag k="layer" v="1"/></way>
+        <way id="13" version="1"><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="17"/><nd ref="14"/><tag k="building" v="roof"/><tag k="layer" v="0"/></way>
+        <way id="14" version="1"><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="17"/><nd ref="14"/><tag k="building" v="roof"/><tag k="layer" v="0;1"/></way>
+        <way id="15" version="1"><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="17"/><nd ref="14"/><tag k="building" v="roof"/><tag k="layer" v="1"/><tag k="location" v="underground"/></way>
+        <way id="16" version="1"><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="17"/><nd ref="14"/><tag k="building" v="roof"/><tag k="layer" v="1"/><tag k="tunnel" v="yes"/></way>
+        <way id="17" version="1"><nd ref="18"/><nd ref="19"/><nd ref="20"/><nd ref="21"/><nd ref="18"/><tag k="building" v="roof"/><tag k="layer" v="1"/></way>
+        <way id="18" version="1"><nd ref="22"/><nd ref="23"/><tag k="highway" v="footway"/><tag k="tunnel" v="yes"/><tag k="layer" v="-1"/></way>
         </osm>"""
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.osm"
@@ -323,8 +347,29 @@ class UnderpassTests(unittest.TestCase):
             )
             with closing(sqlite3.connect(output / "geodata.sqlite")) as connection:
                 self.assertEqual(
-                    [("way/1", "way/2", "PedestrianUnderpassCandidate", "Road")],
+                    [
+                        ("way/1", "way/2", "PedestrianUnderpassCandidate", "Road"),
+                        ("way/18", "way/2", "PedestrianUnderpassCandidate", "Road"),
+                    ],
                     connection.execute(
-                        "SELECT u.tunnel_osm_id,u.road_osm_id,c.kind,r.kind FROM underpass_roads u JOIN features c ON c.id=u.candidate_id JOIN features r ON r.id=u.road_id"
+                        "SELECT u.tunnel_osm_id,u.road_osm_id,c.kind,r.kind FROM underpass_roads u JOIN features c ON c.id=u.candidate_id JOIN features r ON r.id=u.road_id ORDER BY u.tunnel_osm_id"
+                    ).fetchall(),
+                )
+                self.assertEqual(
+                    [("way/5", 1, "Building"), ("way/6", 2, "Building")],
+                    connection.execute(
+                        """SELECT f.source_id, r.node_id, f.kind
+                        FROM underpass_roof_entrances r JOIN features f ON f.id = r.roof_id
+                        ORDER BY f.source_id"""
+                    ).fetchall(),
+                )
+                self.assertEqual(
+                    [("way/10", "way/1"), ("way/11", "way/1")],
+                    connection.execute(
+                        """SELECT roof.source_id, tunnel.source_id
+                        FROM underpass_elevated_roof_networks r
+                        JOIN features roof ON roof.id = r.roof_id
+                        JOIN features tunnel ON tunnel.id = r.network_id
+                        ORDER BY roof.source_id"""
                     ).fetchall(),
                 )

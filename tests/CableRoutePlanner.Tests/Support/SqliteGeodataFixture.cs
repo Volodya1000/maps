@@ -122,6 +122,34 @@ internal sealed class SqliteGeodataFixture : IDisposable
                 command.Parameters.AddWithValue("$entrances", JsonSerializer.Serialize(topology.EntranceNodeIds));
                 command.ExecuteNonQuery();
             }
+            if (schemaVersion >= 3 && feature.UnderpassRoofEntranceNodeIds is { } roofEntrances)
+            {
+                foreach (long node in roofEntrances)
+                {
+                    command.Parameters.Clear();
+                    command.CommandText = """
+                        CREATE TABLE IF NOT EXISTS underpass_roof_entrances(roof_id INTEGER,node_id INTEGER,PRIMARY KEY(roof_id,node_id));
+                        INSERT INTO underpass_roof_entrances VALUES($roof,$node);
+                        """;
+                    command.Parameters.AddWithValue("$roof", feature.Id);
+                    command.Parameters.AddWithValue("$node", node);
+                    command.ExecuteNonQuery();
+                }
+            }
+            if (schemaVersion >= 3 && feature.UnderpassElevatedRoofNetworkIds is { } roofNetworks)
+            {
+                foreach (long network in roofNetworks)
+                {
+                    command.Parameters.Clear();
+                    command.CommandText = """
+                        CREATE TABLE IF NOT EXISTS underpass_elevated_roof_networks(roof_id INTEGER,network_id INTEGER,PRIMARY KEY(roof_id,network_id));
+                        INSERT INTO underpass_elevated_roof_networks VALUES($roof,$network);
+                        """;
+                    command.Parameters.AddWithValue("$roof", feature.Id);
+                    command.Parameters.AddWithValue("$network", network);
+                    command.ExecuteNonQuery();
+                }
+            }
         }
 
         transaction.Commit();

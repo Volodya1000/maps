@@ -174,7 +174,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 DataSource = new GeodataFeatureProvider(geodata),
                 Style = null
             };
-            _tiledBase = new OfflineRasterLayer(source);
+            _tiledBase = new OfflineRasterLayer(source, geodata as IMapPreviewRepository, control.Map.Navigator);
             control.Map.Layers.Add(_tiledBase);
             if (geodata.Info.Coverage is not null)
             {
@@ -348,18 +348,31 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         var reader = new WKBReader();
         var transform = new MercatorTransformer();
         var terrainStyles = new Dictionary<TerrainKind, IReadOnlyList<IStyle>>();
-        Dictionary<long, NetTopologySuite.Geometries.Geometry> roads = features
-            .Where(feature => feature.Kind == TerrainKind.Road)
-            .ToDictionary(feature => feature.Id, feature => transform.Transform(reader.Read(feature.Wkb)));
+        cancellationToken.ThrowIfCancellationRequested();
+        Dictionary<long, Geometry> roads = [];
+        if (metresPerPixel <= MapsuiStyleFactory.UnderpassLineMaxResolution)
+        {
+            HashSet<long> linkedRoads = features
+                .Where(feature => feature is { Kind: TerrainKind.PedestrianUnderpassCandidate, UnderpassTopology: null })
+                .SelectMany(feature => feature.UnderpassRoadIds ?? []).ToHashSet();
+            if (linkedRoads.Count > 0)
+            {
+                foreach (MapFeature road in features.Where(feature => feature.Kind == TerrainKind.Road && linkedRoads.Contains(feature.Id)))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    roads.Add(road.Id, transform.Transform(reader.Read(road.Wkb)));
+                }
+            }
+        }
         List<(TerrainKind Kind, IFeature Feature)> terrain = features
             .Where(feature => feature.Kind is not (TerrainKind.OverheadGasPipeline or TerrainKind.Settlement
                 or TerrainKind.Railway or TerrainKind.RailwayBridge or TerrainKind.RailwayTunnel)
                 && (feature.Kind != TerrainKind.PedestrianUnderpassCandidate || metresPerPixel <= MapsuiStyleFactory.UnderpassLineMaxResolution))
-            .OrderBy(f => MapsuiStyleFactory.DrawingOrder(f.Kind))
             .Select(f =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            NetTopologySuite.Geometries.Geometry geometry = transform.Transform(reader.Read(f.Wkb));
+            Geometry geometry = f.Kind == TerrainKind.Road && roads.TryGetValue(f.Id, out Geometry? linkedRoad)
+                ? linkedRoad : transform.Transform(reader.Read(f.Wkb));
             if (f.Kind == TerrainKind.PedestrianUnderpassCandidate)
             {
                 geometry = DisplayUnderpassSpan(f, geometry, roads);
@@ -395,6 +408,27 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             }
             terrain.Add((group.Key, railway));
         }
+        if (metresPerPixel <= MapsuiStyleFactory.DetailedBridgeMaxResolution)
+        {
+            foreach (MapFeature bridge in features.Where(feature =>
+                feature.Kind == TerrainKind.BridgeCandidate && feature.WaterCrossingWkb is not null))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (reader.Read(bridge.Wkb) is LineString deck
+                    && reader.Read(bridge.WaterCrossingWkb!) is LineString passage
+                    && passage.Covers(deck))
+                {
+                    Geometry approaches = passage.Difference(deck);
+                    if (!approaches.IsEmpty)
+                    {
+                        GeometryFeature feature = new(transform.Transform(approaches));
+                        feature.Styles.Add(MapsuiStyleFactory.BridgeApproach());
+                        terrain.Add((TerrainKind.Road, feature));
+                    }
+                }
+            }
+        }
+
         IFeature[] preparedTerrain = terrain.OrderBy(item => MapsuiStyleFactory.DrawingOrder(item.Kind))
             .Select(item => item.Feature).ToArray();
         return includeAnnotations && metresPerPixel <= MapsuiStyleFactory.CrossingSymbolMaxResolution

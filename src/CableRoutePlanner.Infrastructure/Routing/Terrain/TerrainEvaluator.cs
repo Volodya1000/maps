@@ -63,7 +63,13 @@ internal sealed class TerrainEvaluator
             ITerrainRule rule = _rules.Get(obstacle.Kind);
             if (rule.Blocks)
             {
-                return null;
+                bool matchedRoof = _allowUnderpasses && Terrain.UnderpassRoofs.MatchesContact(obstacle, line, traversingUnderpassPortal);
+                if (!TerrainTraversalPolicy.AllowsUnderpassRoofContact(obstacle.Kind, matchedRoof))
+                {
+                    return null;
+                }
+
+                continue;
             }
 
             // Explicitly registered passive objects need no overlay operation.

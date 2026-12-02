@@ -12,6 +12,7 @@ APPROVED_CROSSING_KIND: TerrainKind = "ApprovedCrossing"
 SETTLEMENT_KIND: TerrainKind = "Settlement"
 GAS_CROSSING_KIND: TerrainKind = "GasPipelineCrossingCandidate"
 UNDERPASS_KIND: TerrainKind = "PedestrianUnderpassCandidate"
+LINE_WATERWAYS = frozenset({"river", "stream", "canal", "ditch", "drain"})
 
 
 def classify(t: Mapping[str, str]) -> TerrainKind | None:
@@ -25,7 +26,7 @@ def classify(t: Mapping[str, str]) -> TerrainKind | None:
         return "Marsh"
     if t.get("natural") == "water" or t.get("landuse") == "reservoir":
         return "River" if t.get("water") in ("river", "stream", "canal") else "Lake"
-    if t.get("waterway") in ("river", "stream", "canal", "ditch", "drain"):
+    if t.get("waterway") in LINE_WATERWAYS:
         return "River"
     if "building" in t and t["building"] != "no":
         return "Building"

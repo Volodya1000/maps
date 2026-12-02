@@ -15,6 +15,35 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class UnderpassRenderingTests
 {
+    [Fact]
+    public void CancelledMapPreparationStopsBeforeReadingRoadGeometry()
+    {
+        MapFeature unreadRoad = new(1, TerrainKind.Road, [], string.Empty, null);
+        using CancellationTokenSource cancellation = new();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            MapsuiMapAdapter.PrepareFeatures([unreadRoad], cancellation.Token, includeAnnotations: false));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LegacyUnderpassClipsToTheLinkedRoadRegardlessOfInputOrder(bool roadFirst)
+    {
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 0), (100, 0));
+        MapFeature tunnel = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (0, -100), (0, 100)) with
+        {
+            UnderpassRoadIds = [100, road.Id]
+        };
+        MapFeature[] input = roadFirst ? [road, tunnel] : [tunnel, road];
+
+        IFeature[] rendered = MapsuiMapAdapter.PrepareFeatures(input, default, 2, includeAnnotations: false);
+
+        Assert.InRange(Assert.IsType<GeometryFeature>(rendered[0]).Geometry!.Length, 300, 400);
+        Assert.Equal(16, Assert.IsType<GeometryFeature>(rendered[1]).Geometry!.Length, 5);
+    }
+
     private static readonly double[] SignRotations = [0, 45, 90, 180, 270, 317];
     [AvaloniaFact]
     public void RectangularNetworkRendersFourEntrancesWithoutDiagonalShortcuts()

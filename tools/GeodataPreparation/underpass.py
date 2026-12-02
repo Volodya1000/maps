@@ -137,7 +137,88 @@ def create_staging(connection):
         CREATE TEMP TABLE underpass_surface_nodes(node_id INTEGER PRIMARY KEY);
         CREATE TABLE underpass_topology(candidate_id INTEGER PRIMARY KEY REFERENCES features(id),
             network_id INTEGER NOT NULL,node_ids TEXT NOT NULL,entrance_node_ids TEXT NOT NULL);
+        CREATE TEMP TABLE underpass_roof_perimeter(node_id INTEGER NOT NULL,roof_id INTEGER NOT NULL,
+            PRIMARY KEY(node_id,roof_id)) WITHOUT ROWID;
+        CREATE TABLE underpass_roof_entrances(roof_id INTEGER NOT NULL REFERENCES features(id),
+            node_id INTEGER NOT NULL,PRIMARY KEY(roof_id,node_id)) WITHOUT ROWID;
+        CREATE TEMP TABLE underpass_elevated_roofs(roof_id INTEGER PRIMARY KEY);
+        CREATE TABLE underpass_elevated_roof_networks(roof_id INTEGER NOT NULL REFERENCES features(id),
+            network_id INTEGER NOT NULL REFERENCES features(id),PRIMARY KEY(roof_id,network_id)) WITHOUT ROWID;
     """)
+
+
+def is_elevated_roof(tags):
+    layer = _layer(tags.get("layer", ""))
+    return (
+        tags.get("building") == "roof"
+        and layer is not None
+        and layer > 0
+        and tags.get("tunnel", "no") == "no"
+        and tags.get("location") in (None, "overground", "outdoor")
+    )
+
+
+def stage_roof_perimeter(connection, tags, roof_id, nodes):
+    layer = _layer(tags.get("layer", "0"))
+    if layer is None or layer < 0 or tags.get("location") == "underground":
+        return
+    if tags.get("building") == "roof" or (
+        tags.get("building") == "yes"
+        and tags.get("amenity") == "shelter"
+        and tags.get("shelter_type") == "roof"
+    ):
+        connection.executemany(
+            "INSERT OR IGNORE INTO underpass_roof_perimeter VALUES(?,?)",
+            ((node, roof_id) for node in nodes),
+        )
+        if is_elevated_roof(tags):
+            connection.execute(
+                "INSERT INTO underpass_elevated_roofs VALUES(?)", (roof_id,)
+            )
+
+
+def associate_elevated_roofs(connection):
+    from shapely import from_wkb
+    from shapely.geometry import Point
+
+    spans = [
+        (network, raw, json.loads(nodes), set(json.loads(entrances)))
+        for network, raw, nodes, entrances in connection.execute("""
+            SELECT t.network_id,f.wkb,t.node_ids,t.entrance_node_ids
+            FROM underpass_topology t JOIN features f ON f.id=t.candidate_id
+            ORDER BY t.candidate_id
+        """)
+    ]
+    accessible = {network for network, _, _, entrances in spans if entrances}
+    for network, raw, nodes, entrances in spans:
+        if network not in accessible:
+            continue
+        tunnel = from_wkb(raw)
+        if tunnel.geom_type != "LineString" or not tunnel.is_simple:
+            continue
+        entry_points = [
+            Point(coordinate)
+            for node, coordinate in zip(nodes, tunnel.coords, strict=True)
+            if node in entrances
+        ]
+        west, south, east, north = tunnel.bounds
+        roofs = connection.execute(
+            """SELECT f.id,f.wkb FROM feature_index i
+                JOIN underpass_elevated_roofs r ON r.roof_id=i.id
+                JOIN features f ON f.id=i.id
+                WHERE i.minx<=? AND i.maxx>=? AND i.miny<=? AND i.maxy>=?
+                ORDER BY f.id""",
+            (east, west, north, south),
+        ).fetchall()
+        for roof_id, roof_wkb in roofs:
+            roof = from_wkb(roof_wkb)
+            if roof.intersection(tunnel).length > 0 or any(
+                roof.covers(entrance) for entrance in entry_points
+            ):
+                connection.execute(
+                    "INSERT OR IGNORE INTO underpass_elevated_roof_networks VALUES(?,?)",
+                    (roof_id, network),
+                )
 
 
 def stage(connection, kind, geometry, tags, source, feature_id=None):
@@ -273,8 +354,14 @@ def import_candidates(connection, add):
                 "INSERT INTO underpass_topology VALUES(?,?,?,?)",
                 (candidate_id, network_id, json.dumps(refs), json.dumps(entrances)),
             )
+            connection.executemany(
+                """INSERT OR IGNORE INTO underpass_roof_entrances
+                SELECT roof_id,node_id FROM underpass_roof_perimeter WHERE node_id=?""",
+                ((node,) for node in entrances),
+            )
         for road_id, road_osm in matches_by_source[source]:
             connection.execute(
                 "INSERT INTO underpass_roads VALUES(?,?,?,?)",
                 (candidate_id, road_id, source, road_osm),
             )
+    associate_elevated_roofs(connection)

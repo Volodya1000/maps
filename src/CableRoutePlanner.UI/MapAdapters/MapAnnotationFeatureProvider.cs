@@ -26,14 +26,10 @@ internal sealed class MapAnnotationFeatureProvider(IGeodataRepository geodata) :
         MRect extent = fetchInfo.Extent;
         (double west, double south) = SphericalMercator.ToLonLat(extent.MinX, extent.MinY);
         (double east, double north) = SphericalMercator.ToLonLat(extent.MaxX, extent.MaxY);
-        IReadOnlyList<MapFeature> features = await geodata.QueryMapAsync(
-            new GeoBounds(west, south, east, north),
-            fetchInfo.Resolution,
-            CancellationToken.None).ConfigureAwait(false);
-        return MapsuiMapAdapter.PrepareAnnotations(
-            fetchInfo.Resolution > MapsuiStyleFactory.CrossingSymbolMaxResolution
-                ? features.Where(feature => feature.Kind == TerrainKind.Settlement).ToArray()
-                : features,
-            CancellationToken.None);
+        GeoBounds bounds = new(west, south, east, north);
+        IReadOnlyList<MapFeature> features = fetchInfo.Resolution > MapsuiStyleFactory.CrossingSymbolMaxResolution
+            ? await geodata.QuerySettlementsAsync(bounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false)
+            : await geodata.QueryMapAsync(bounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false);
+        return MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None);
     }
 }
