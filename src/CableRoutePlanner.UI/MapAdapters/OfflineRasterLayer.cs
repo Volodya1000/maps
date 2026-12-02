@@ -13,6 +13,9 @@ namespace CableRoutePlanner.UI.MapAdapters;
 
 internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFetcher
 {
+    // Mapsui 4.1.9 can trim a RasterStyle cache to 32 entries at the
+    // start of each frame. Reserve one entry for the country overview.
+    private const int MaximumRegionalImages = 31;
     private readonly BackgroundTileSource _source;
     private readonly FadingTileRenderFetchStrategy _transition;
     private readonly TileCacheLifetime _cacheLifetime;
@@ -84,28 +87,65 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         {
             return features;
         }
-        if (_transition.HasOpaqueExactCoverage)
-        {
-            // Rotated Skia bitmap edges can leave isolated subpixel seams even
-            // when all tile rectangles cover the viewport. Keep the country
-            // image underneath those seams, including independently drawn views.
-            bool aligned = _navigator?.Viewport is { Rotation: 0 } view && view.Resolution == resolution
-                && view.ToExtent() is { } visible && visible.MinX == extent.MinX && visible.MaxX == extent.MaxX
-                && visible.MinY == extent.MinY && visible.MaxY == extent.MaxY;
-            return aligned ? features : features.Prepend(_country);
-        }
-        RasterFeature[] regional = resolution <= RegionalPreviewProvider.MaxResolution
-            ? _region!.GetFeatures(extent, resolution).OfType<RasterFeature>().ToArray() : [];
+        Viewport? camera = _navigator?.Viewport is { } current && current.Resolution == resolution
+            && extent.Equals(current.ToExtent()) ? current : null;
+        // Rotated exact tiles can leave subpixel seams. Keep the country beneath
+        // them, also when a caller renders a view independently of the navigator.
+        RasterFeature[] regional = !_transition.HasOpaqueExactCoverage && resolution <= RegionalPreviewProvider.MaxResolution
+            ? SelectRegionalImages(extent, resolution, camera) : [];
         // Mapsui caches decoded PNGs by MRaster identity. A regional query can
         // replace these objects while the country image remains in use.
-        foreach (object key in _previewStyle.TileCache.Keys.ToArray())
+        // Keep the country decoded across settled and moving frames. Reopening
+        // a cold area then needs no new decode on the screen thread.
+        if (_previewStyle.TileCache.Count > 1 || (_previewStyle.TileCache.Count == 1
+            && !_previewStyle.TileCache.ContainsKey(_country.Raster!)))
         {
-            if (!ReferenceEquals(key, _country.Raster) && !regional.Any(feature => ReferenceEquals(key, feature.Raster)))
+            foreach (object key in _previewStyle.TileCache.Keys.ToArray())
             {
-                RasterStyleImages.Release(_previewStyle, key);
+                if (!ReferenceEquals(key, _country.Raster) && !regional.Any(feature => ReferenceEquals(key, feature.Raster)))
+                {
+                    RasterStyleImages.Release(_previewStyle, key);
+                }
             }
         }
-        return regional.Prepend(_country).Concat(features);
+        return _transition.HasOpaqueExactCoverage && camera is { Rotation: 0 }
+            ? features : regional.Prepend(_country).Concat(features);
+    }
+
+    private RasterFeature[] SelectRegionalImages(MRect extent, double resolution, Viewport? camera)
+    {
+        MPoint center = extent.Centroid;
+        double radians = (camera?.Rotation ?? 0) * Math.PI / 180;
+        double cosine = Math.Abs(Math.Cos(radians)), sine = Math.Abs(Math.Sin(radians));
+        // Mapsui.Layer.GetFeatures returns its whole last page, potentially
+        // from the previous viewport. The country always covers the periphery.
+        return _region!.GetFeatures(extent, resolution).OfType<RasterFeature>()
+            .Where(feature => feature.Extent is { } bounds && extent.Intersects(bounds) && OnScreen(bounds))
+            .OrderBy(feature => DistanceSquared(feature.Extent!.Centroid))
+            .ThenBy(feature => feature.Extent!.MinX).ThenBy(feature => feature.Extent!.MinY)
+            .Take(MaximumRegionalImages).ToArray();
+
+        bool OnScreen(MRect bounds)
+        {
+            if (camera is not { } view || view.Rotation == 0)
+            {
+                return true;
+            }
+            // The world-axis overlap was checked above. For two rectangles,
+            // checking the screen axes as well gives the rotated intersection.
+            MPoint tileCenter = bounds.Centroid;
+            MPoint screen = view.WorldToScreen(tileCenter.X, tileCenter.Y);
+            double halfWidth = (bounds.Width * cosine + bounds.Height * sine) / (2 * resolution);
+            double halfHeight = (bounds.Width * sine + bounds.Height * cosine) / (2 * resolution);
+            return screen.X + halfWidth > 0 && screen.X - halfWidth < view.Width
+                && screen.Y + halfHeight > 0 && screen.Y - halfHeight < view.Height;
+        }
+
+        double DistanceSquared(MPoint point)
+        {
+            double dx = point.X - center.X, dy = point.Y - center.Y;
+            return dx * dx + dy * dy;
+        }
     }
 
     void IAsyncDataFetcher.RefreshData(FetchInfo fetchInfo)

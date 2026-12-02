@@ -16,6 +16,77 @@ namespace CableRoutePlanner.Tests;
 public sealed class MapPreviewTests
 {
     [AvaloniaFact]
+    public async Task RotatedRegionalMosaicKeepsCentreDetailedAndReusesABoundedSetOfImages()
+    {
+        using SKBitmap tileImage = new(8, 8);
+        tileImage.Erase(SKColors.ForestGreen);
+        using SKData country = tileImage.Encode(SKEncodedImageFormat.Png, 100);
+        tileImage.Erase(SKColors.SteelBlue);
+        using SKData region = tileImage.Encode(SKEncodedImageFormat.Png, 100);
+        byte[] blue = region.ToArray();
+        (double x, double y) = SphericalMercator.FromLonLat(27.5, 53.5);
+        List<MapPreviewImage> pages = [];
+        for (int column = -6; column <= 6; column++)
+        {
+            for (int row = -6; row <= 6; row++)
+            {
+                (double west, double south) = SphericalMercator.ToLonLat(x + column * 200 - 100, y + row * 200 - 100);
+                (double east, double north) = SphericalMercator.ToLonLat(x + column * 200 + 100, y + row * 200 + 100);
+                pages.Add(new MapPreviewImage(new(west, south, east, north), blue));
+            }
+        }
+        TaskCompletionSource<IReadOnlyList<MapFeature>> details = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        PreviewRepository repository = new(country.ToArray(), detail: details.Task, pages: pages);
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
+        TileLayer layer = Assert.Single(control.Map.Layers.OfType<TileLayer>());
+        Viewport view = new(x, y, 5, 35, 320, 240);
+        TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        layer.DataChanged += OnChange;
+        try
+        {
+            control.Map.Navigator.SetViewport(view, 0);
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            using SKBitmap frame = new(320, 240);
+            using SKCanvas canvas = new(frame);
+            MapRenderer renderer = new();
+            HashSet<SKImage> held = [];
+            for (int i = 0; i < 3; i++)
+            {
+                renderer.Render(canvas, view, control.Map.Layers, [], new Mapsui.Styles.Color(255, 0, 255));
+                RasterFeature first = Assert.IsType<RasterFeature>(layer.GetFeatures(view.ToExtent()!, view.Resolution).First());
+                Mapsui.Styles.RasterStyle style = Assert.IsType<Mapsui.Styles.RasterStyle>(Assert.Single(first.Styles));
+                held.UnionWith(style.TileCache.Values.Cast<BitmapInfo>().Select(info => info.Bitmap!));
+            }
+            Assert.Equal(SKColors.SteelBlue, frame.GetPixel(160, 120));
+            Assert.Equal(SKColors.ForestGreen, frame.GetPixel(10, 10));
+            Assert.Equal(32, held.Count);
+            view = new Viewport(x, y, 5, 45, 40, 40);
+            control.Map.Navigator.SetViewport(view, 0);
+            Viewport applied = control.Map.Navigator.Viewport;
+            RasterFeature[] narrow = layer.GetFeatures(applied.ToExtent()!, applied.Resolution).OfType<RasterFeature>().ToArray();
+            // The rotated square intersects the central tile and its four
+            // cardinal neighbours; the corners of its bounding box are outside.
+            Assert.Equal(6, narrow.Length);
+            Assert.Equal(6, held.Count(image => image.Handle != IntPtr.Zero));
+            adapter.Dispose();
+            Assert.All(held, image => Assert.Equal(IntPtr.Zero, image.Handle));
+        }
+        finally
+        {
+            layer.DataChanged -= OnChange;
+            details.SetResult([]);
+        }
+        void OnChange(object? sender, Mapsui.Fetcher.DataChangedEventArgs args)
+        {
+            if (args.Error is null && args.Info is not BruTile.TileInfo)
+            {
+                ready.TrySetResult();
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task SettledViewportLoadsDetailAndSkipsTheSupersededView()
     {
         using SKBitmap tileImage = new(8, 8);
@@ -93,7 +164,7 @@ public sealed class MapPreviewTests
         layer.DataChanged += OnChange;
         try
         {
-            ((Mapsui.Fetcher.IAsyncDataFetcher)layer).RefreshData(new FetchInfo(new MSection(extent, view.Resolution)));
+            control.Map.Navigator.SetViewport(view, 0);
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
             using MemoryStream frame = new MapRenderer().RenderToBitmapStream(view, control.Map.Layers);
             using SKBitmap rendered = SKBitmap.Decode(frame.ToArray());
@@ -108,8 +179,7 @@ public sealed class MapPreviewTests
             ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
             (x, y) = SphericalMercator.FromLonLat(27.8, 53.8);
             view = new Viewport(x, y, 7, 37, 128, 128);
-            extent = view.ToExtent()!;
-            ((Mapsui.Fetcher.IAsyncDataFetcher)layer).RefreshData(new FetchInfo(new MSection(extent, view.Resolution)));
+            control.Map.Navigator.SetViewport(view, 0);
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
             using MemoryStream nextFrame = new MapRenderer().RenderToBitmapStream(view, control.Map.Layers);
             using SKBitmap nextRendered = SKBitmap.Decode(nextFrame.ToArray());
@@ -121,8 +191,7 @@ public sealed class MapPreviewTests
             ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
             (x, y) = SphericalMercator.FromLonLat(27.75, 53.75);
             view = new Viewport(x, y, 7, 37, 128, 128);
-            extent = view.ToExtent()!;
-            ((Mapsui.Fetcher.IAsyncDataFetcher)layer).RefreshData(new FetchInfo(new MSection(extent, view.Resolution)));
+            control.Map.Navigator.SetViewport(view, 0);
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
             using MemoryStream adjacent = new MapRenderer().RenderToBitmapStream(view, control.Map.Layers);
             Assert.All(images, image => Assert.NotEqual(IntPtr.Zero, image.Handle));
@@ -164,6 +233,9 @@ public sealed class MapPreviewTests
         BruTile.TileInfo center = Assert.Single(tiles, tile =>
             tile.Extent.MinX < x && x < tile.Extent.MaxX && tile.Extent.MinY < y && y < tile.Extent.MaxY);
         Assert.Equal(SKColors.ForestGreen, CenterPixel());
+        RasterFeature country = Assert.IsType<RasterFeature>(layer.GetFeatures(area, resolution).First());
+        Mapsui.Styles.RasterStyle countryStyle = Assert.IsType<Mapsui.Styles.RasterStyle>(Assert.Single(country.Styles));
+        SKImage countryImage = Assert.IsType<BitmapInfo>(countryStyle.TileCache[country.Raster!]).Bitmap!;
         foreach (BruTile.TileInfo tile in tiles.Where(tile => tile.Index != center.Index))
         {
             await Fetch(tile);
@@ -174,10 +246,14 @@ public sealed class MapPreviewTests
         await Task.Delay(FadingTileRenderFetchStrategy.TransitionDuration + TimeSpan.FromMilliseconds(30));
         Assert.Contains(overview, SelectedImages());
         Assert.Equal(new SKColor(244, 242, 233), CenterPixel());
+        Assert.NotEqual(IntPtr.Zero, countryImage.Handle);
         view = new Viewport(x, y, resolution, 0, 600, 400);
         control.Map.Navigator.SetViewport(view, 0);
         area = view.ToExtent()!;
         Assert.DoesNotContain(overview, SelectedImages());
+        Assert.NotEqual(IntPtr.Zero, countryImage.Handle);
+        adapter.Dispose();
+        Assert.Equal(IntPtr.Zero, countryImage.Handle);
 
         async Task Fetch(BruTile.TileInfo tile)
         {
@@ -237,7 +313,8 @@ public sealed class MapPreviewTests
         }
     }
 
-    private sealed class PreviewRepository(byte[] image, byte[]? region = null, Task<IReadOnlyList<MapFeature>>? detail = null)
+    private sealed class PreviewRepository(byte[] image, byte[]? region = null, Task<IReadOnlyList<MapFeature>>? detail = null,
+        IReadOnlyList<MapPreviewImage>? pages = null)
         : IGeodataRepository, IMapPreviewRepository
     {
         public DataPackageInfo Info { get; } = new("test", new(27, 53, 28, 54), "test", false, "test");
@@ -245,7 +322,7 @@ public sealed class MapPreviewTests
         public Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
             detail?.WaitAsync(cancellationToken) ?? Task.FromResult<IReadOnlyList<MapFeature>>([]);
         public Task<IReadOnlyList<MapPreviewImage>> QueryPreviewsAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<MapPreviewImage>>(region is null ? [] : [new MapPreviewImage(
-                bounds.West < 27.65 ? new(27, 53, 27.65, 54) : new(27.65, 53, 28, 54), region)]);
+            Task.FromResult<IReadOnlyList<MapPreviewImage>>(pages ?? (region is null ? [] : [new MapPreviewImage(
+                bounds.West < 27.65 ? new(27, 53, 27.65, 54) : new(27.65, 53, 28, 54), region)]));
     }
 }
