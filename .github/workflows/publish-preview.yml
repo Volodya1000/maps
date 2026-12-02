@@ -3,8 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: Full Belarus offline installers run ID
-        required: false
+        description: Successful installers run ID from the same commit as this workflow
+        required: true
         type: string
   workflow_call:
     inputs:
@@ -33,12 +33,10 @@ jobs:
           repo = os.environ['GITHUB_REPOSITORY']
           def api(path):
               return json.loads(subprocess.check_output(['gh', 'api', 'repos/' + repo + '/' + path]))
-          run_id = os.environ.get('REQUESTED_RUN')
-          if not run_id:
-              runs = api('actions/runs?branch=release%2Fbelarus-preview&per_page=20')['workflow_runs']
-              run_id = next(str(run['id']) for run in runs if run['name'] == 'Full Belarus offline installers')
-          run_id = str(int(run_id))
+          run_id = str(int(os.environ['REQUESTED_RUN']))
           run = api('actions/runs/' + run_id)
+          if run['head_sha'] != os.environ['GITHUB_SHA']:
+              raise RuntimeError('Installer source commit must match the publishing workflow commit')
           jobs = api('actions/runs/' + run_id + '/jobs?filter=all&per_page=100')['jobs']
           latest = {job['name']: job for job in sorted(jobs, key=lambda job: job['id'])}
           for name in ('geodata', 'android', 'windows', 'android-smoke'):
