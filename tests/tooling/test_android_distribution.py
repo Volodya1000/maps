@@ -1,7 +1,12 @@
 """Public APK publication is a workflow contract, distinct from internal inputs."""
 
+import json
+import os
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -19,6 +24,61 @@ def apk_uploads(job):
 
 
 class AndroidDistributionTests(unittest.TestCase):
+    def run_publish_validation(self, source_sha, output):
+        workflow = yaml.safe_load(
+            (ROOT / ".github/workflows/publish-preview.yml").read_text()
+        )
+        step = next(
+            step
+            for step in workflow["jobs"]["publish"]["steps"]
+            if step.get("id") == "source"
+        )
+        script = step["run"].split("\n", 1)[1].rsplit("\nPY", 1)[0]
+        jobs = [
+            {"id": index, "name": name, "conclusion": "success"}
+            for index, name in enumerate(
+                ("geodata", "android", "windows", "android-smoke"), 1
+            )
+        ]
+        responses = {
+            "repos/test/maps/actions/runs/101": {"head_sha": source_sha},
+            "repos/test/maps/actions/runs/101/jobs?filter=all&per_page=100": {
+                "jobs": jobs
+            },
+        }
+
+        def github_response(arguments):
+            if arguments[:2] != ["gh", "api"]:
+                raise AssertionError("Unexpected external command")
+            return json.dumps(responses[arguments[2]]).encode()
+
+        with (
+            mock.patch.dict(
+                os.environ,
+                {
+                    "GITHUB_REPOSITORY": "test/maps",
+                    "GITHUB_SHA": "current-sha",
+                    "REQUESTED_RUN": "101",
+                    "GITHUB_OUTPUT": str(output),
+                },
+            ),
+            mock.patch.object(subprocess, "check_output", side_effect=github_response),
+        ):
+            exec(compile(script, "publish-source-validation", "exec"), {})
+
+    def test_publish_rejects_installers_from_another_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output.txt"
+            with self.assertRaises(RuntimeError):
+                self.run_publish_validation("historical-sha", output)
+            self.assertFalse(output.exists())
+
+    def test_publish_accepts_verified_installers_from_current_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output.txt"
+            self.run_publish_validation("current-sha", output)
+            self.assertEqual("run_id=101\nsha=current-sha\n", output.read_text())
+
     def test_manual_demo_does_not_require_signing_secrets(self):
         parent = yaml.safe_load(
             (ROOT / ".github/workflows/offline-packages.yml").read_text()
