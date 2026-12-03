@@ -8,7 +8,7 @@ using SQLitePCL;
 
 namespace CableRoutePlanner.Persistence;
 
-public sealed class SqlitePlaceSearch : IPlaceSearch
+public sealed partial class SqlitePlaceSearch : IPlaceSearch
 {
     private const string IndexVersion = "1";
     private const char OwnNameTokenPrefix = '\u001f';
@@ -74,10 +74,10 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
             if (includeHouses)
             {
                 string[] ownNameKeys = OwnNameVariants(distinctTerms);
-                AddStreetCandidates(connection, distinctTerms, terms, ownNameKeys, candidates, cancellationToken);
+                RegisterInterpretationFunctions(connection, terms, ownNameKeys);
+                AddStreetCandidates(connection, distinctTerms, ownNameKeys, candidates, cancellationToken);
                 if (terms.Length > 1)
                 {
-                    RegisterAddressFunctions(connection, terms, ownNameKeys);
                     AddExactHouseCandidates(connection, distinctTerms, numberTerms, exact: true, candidates, cancellationToken,
                         completeAddress: true);
                 }
@@ -260,9 +260,13 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
             sql.AppendJoin(", ", Enumerable.Range(0, variantCount).Select(VariantParameter));
             sql.Append(" ) ORDER BY own.token LIMIT 1)");
             sql.Append(CultureInfo.InvariantCulture, $"""
-                 AND exact_street(place.id, place.name, place.context, place.names,
-                     (SELECT group_concat(own.token, char(10)) FROM search_tokens AS own INDEXED BY {PlaceTokenIndex}
-                      WHERE own.place_id=seed.place_id AND own.token >= char(31) AND own.token < char(31) || char(65535)))
+                 AND (exact_street(place.id, place.name, place.context, place.names, {OwnNameTokensSql("place")})
+                     OR EXISTS (SELECT 1 FROM search_tokens AS locality_seed
+                         CROSS JOIN search_places AS locality ON locality.id=locality_seed.place_id
+                         WHERE locality_seed.token=own_name(primary_locality(place.context)) AND locality.kind='Settlement'
+                           {UniqueLocalitySql("place.context")}
+                           AND exact_street_locality(place.name, place.context, place.names, {OwnNameTokensSql("place")},
+                               locality.name, locality.context, locality.names, {OwnNameTokensSql("locality")})))
                 """);
         }
         else if (!includeHouses)
@@ -282,21 +286,24 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
                        AND CASE WHEN EXISTS (SELECT 1 FROM search_tokens AS matching_name INDEXED BY {PlaceTokenIndex}
                            WHERE matching_name.place_id=street.id AND matching_name.token >= char(31)
                              AND matching_name.token < char(31) || char(65535) AND possible_street_name(matching_name.token))
-                       THEN (same_locality(place.context, street.context) OR EXISTS (
-                           SELECT 1 FROM search_tokens AS locality_seed
+                       THEN (same_locality(place.context, street.context)
+                           AND exact_address_alias(place.name, place.context, place.house_number, place.names,
+                               street.name, street.context, street.names, {OwnNameTokensSql("street")})
+                         OR EXISTS (SELECT 1 FROM search_tokens AS locality_seed
                            CROSS JOIN search_places AS locality ON locality.id=locality_seed.place_id
                            WHERE locality_seed.token=own_name(primary_locality(place.context)) AND locality.kind='Settlement'
                              AND EXISTS (SELECT 1 FROM search_tokens AS locality_alias INDEXED BY {PlaceTokenIndex}
                                  WHERE locality_alias.place_id=locality.id
                                    AND locality_alias.token=own_name(primary_locality(street.context)))
-                             AND coherent_locality(locality.name, locality.context, locality.names, {OwnNameTokensSql("locality")},
-                                 place.context, street.context)))
-                       AND exact_address_alias(place.name, place.context, place.house_number, place.names,
-                           street.name, street.context, street.names, {OwnNameTokensSql("street")}) ELSE 0 END)
+                             {UniqueLocalitySql("place.context", "street.context")}
+                             AND exact_address_alias_locality(place.name, place.context, place.house_number, place.names,
+                                 street.name, street.context, street.names, {OwnNameTokensSql("street")},
+                                 locality.name, locality.context, locality.names, {OwnNameTokensSql("locality")}))) ELSE 0 END)
                  OR (address_name_fits(place.name, place.house_number) AND EXISTS (
                      SELECT 1 FROM search_tokens AS locality_seed
                      CROSS JOIN search_places AS locality ON locality.id=locality_seed.place_id
                      WHERE locality_seed.token=own_name(primary_locality(place.context)) AND locality.kind='Settlement'
+                       {UniqueLocalitySql("place.context")}
                        AND exact_address_locality(place.name, place.context, place.house_number,
                            locality.name, locality.context, locality.names, {OwnNameTokensSql("locality")}))) END
                 """);
@@ -312,6 +319,17 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
         sql.Append(" ORDER BY seed.token, seed.place_id LIMIT $limit;");
         return sql.ToString();
     }
+
+    // V1 has no persisted locality link. An indistinguishable second witness
+    // cannot prove which alias belongs to this feature; keep ordinary fallback.
+    // EXISTS stops at the first compatible alternative, using the same own-name key.
+    private static string UniqueLocalitySql(string first, string second = "''") => string.Create(CultureInfo.InvariantCulture, $"""
+        AND NOT EXISTS (SELECT 1 FROM search_tokens AS other_locality_seed
+            CROSS JOIN search_places AS other_locality ON other_locality.id=other_locality_seed.place_id
+            WHERE other_locality_seed.token=locality_seed.token AND other_locality.kind='Settlement'
+              AND other_locality.id<>locality.id
+              AND compatible_locality_parents(other_locality.context, {first}, {second}))
+        """);
 
     private static string OwnNameTokensSql(string alias) => string.Create(CultureInfo.InvariantCulture, $"""
         (SELECT group_concat(own.token, char(10)) FROM search_tokens AS own INDEXED BY {PlaceTokenIndex}
@@ -337,27 +355,8 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
     }
 
     private static void AddStreetCandidates(SqliteConnection connection,
-        string[] distinctTerms, string[] terms, string[] ownNameKeys, List<Candidate> candidates, CancellationToken cancellationToken)
+        string[] distinctTerms, string[] ownNameKeys, List<Candidate> candidates, CancellationToken cancellationToken)
     {
-        string[] sortedQuery = terms.OrderBy(term => term, StringComparer.Ordinal).ToArray();
-        Dictionary<long, StreetInterpretation> interpretations = [];
-        connection.CreateFunction<long, string, string, string, string?, bool>("exact_street",
-            (id, name, context, aliases, ownNames) =>
-            {
-                if (interpretations.ContainsKey(id))
-                {
-                    return true;
-                }
-                StreetInterpretation interpretation = ReadStreetInterpretation(name, context, aliases, ownNames);
-                if (!interpretation.Names.Any(alias => SameTokens(Normalize(alias), sortedQuery)
-                    || interpretation.Contexts.Any(locality => SameTokens(Normalize(alias).Concat(Normalize(locality)), sortedQuery))))
-                {
-                    return false;
-                }
-                interpretations.Add(id, interpretation);
-                return true;
-            }, isDeterministic: true);
-
         // At most 2^12-1 exact own-name keys, batched under SQLite's parameter
         // limit. Metadata validation follows indexed own-name/context matches,
         // before LIMIT; longer names cannot consume the exact-street slots.
@@ -413,133 +412,6 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
 
     private static string OwnNameSignature(IEnumerable<string> terms) =>
         OwnNameTokenPrefix + string.Join(' ', terms.Distinct(StringComparer.Ordinal).OrderBy(term => term, StringComparer.Ordinal));
-
-    private static void RegisterAddressFunctions(SqliteConnection connection, string[] terms, string[] ownNameKeys)
-    {
-        string[] sortedQuery = terms.OrderBy(term => term, StringComparer.Ordinal).ToArray();
-        HashSet<string> possibleNames = new(ownNameKeys, StringComparer.Ordinal);
-        connection.CreateFunction<string, bool>("possible_street_name", possibleNames.Contains, isDeterministic: true);
-        connection.CreateFunction<string, string>("own_name", value => OwnNameSignature(Normalize(value)), isDeterministic: true);
-        connection.CreateFunction<string, string>("primary_locality", PrimaryLocality, isDeterministic: true);
-        connection.CreateFunction<string, string, bool>("same_locality", static (first, second) =>
-            PrimaryLocality(first).Length > 0 && CompatibleParents(ParentContext(first), ParentContext(second))
-            && SameTokens(Normalize(PrimaryLocality(first)),
-                Normalize(PrimaryLocality(second)).OrderBy(value => value, StringComparer.Ordinal).ToArray()), isDeterministic: true);
-        connection.CreateFunction<string, string, string, bool>("exact_address_primary", (name, context, number) =>
-            MatchesAddress([name], PrimaryContexts(context), number, sortedQuery), isDeterministic: true);
-        connection.CreateFunction<string, string, bool>("address_name_fits", (name, number) =>
-            Normalize(number) is [string token] && RemoveTokens(terms, Normalize(name).Append(token)) is not null, isDeterministic: true);
-        connection.CreateFunction<string, string, string, string?, string, string, bool>("coherent_locality",
-            static (name, context, aliases, ownNames, first, second) =>
-            {
-                if (!CompatibleParents(ParentContext(first), context) || !CompatibleParents(ParentContext(second), context)
-                    || !CompatibleParents(ParentContext(first), ParentContext(second)))
-                {
-                    return false;
-                }
-                string[] names = ProvenOwnAliases(name, context, aliases, ownNames);
-                return PrimaryLocality(first).Length > 0 && PrimaryLocality(second).Length > 0
-                    && names.Any(alias => SameTokens(Normalize(alias), Normalize(PrimaryLocality(first)).OrderBy(value => value, StringComparer.Ordinal).ToArray()))
-                    && names.Any(alias => SameTokens(Normalize(alias), Normalize(PrimaryLocality(second)).OrderBy(value => value, StringComparer.Ordinal).ToArray()));
-            }, isDeterministic: true);
-        connection.CreateFunction<string, string, string, string, string, string, string, string?, bool>("exact_address_alias",
-            (houseName, houseContext, number, houseAliases, streetName, streetContext, streetAliases, ownNames) =>
-            {
-                string[] names = ProvenOwnAliases(streetName, streetContext, streetAliases, ownNames);
-                if (!CompatibleParents(ParentContext(houseContext), ParentContext(streetContext)) || !names.Any(alias => SameTokens(Normalize(alias), Normalize(houseName).OrderBy(value => value, StringComparer.Ordinal).ToArray())))
-                {
-                    return false;
-                }
-                string[] aliases = ReadAliases(houseAliases);
-                string[] ownAliases = aliases.Where(alias => names.Any(name => SameTokens(Normalize(name),
-                    Normalize(alias).OrderBy(value => value, StringComparer.Ordinal).ToArray())))
-                    .Prepend(houseName).Distinct(StringComparer.Ordinal).ToArray();
-                StreetInterpretation street = ReadStreetInterpretation(streetName, streetContext, streetAliases, ownNames);
-                string[] contexts = aliases.Where(alias => street.Contexts.Any(context => SameTokens(Normalize(context),
-                    Normalize(alias).OrderBy(value => value, StringComparer.Ordinal).ToArray())))
-                    .Concat(PrimaryContexts(houseContext)).Append(PrimaryLocality(streetContext))
-                    .Distinct(StringComparer.Ordinal).ToArray();
-                return MatchesAddress(ownAliases, contexts, number, sortedQuery);
-            }, isDeterministic: true);
-        connection.CreateFunction<string, string, string, string, string, string, string?, bool>("exact_address_locality",
-            (houseName, houseContext, number, localityName, localityContext, aliases, ownNames) =>
-            {
-                string[] localities = ProvenOwnAliases(localityName, localityContext, aliases, ownNames);
-                if (!CompatibleParents(ParentContext(houseContext), localityContext) || !localities.Any(alias => SameTokens(Normalize(alias),
-                    Normalize(PrimaryLocality(houseContext)).OrderBy(value => value, StringComparer.Ordinal).ToArray())))
-                {
-                    return false;
-                }
-                return MatchesAddress([houseName], localities.Concat(PrimaryContexts(houseContext)).ToArray(), number, sortedQuery);
-            }, isDeterministic: true);
-    }
-
-    private static string PrimaryLocality(string context) => context.Split(',', 2, StringSplitOptions.TrimEntries)[0];
-
-    private static string ParentContext(string context) =>
-        context.Split(',', 2, StringSplitOptions.TrimEntries) is [_, string parent] ? parent : "";
-
-    private static bool CompatibleParents(string first, string second)
-    {
-        string[][] firstParts = ParentComponents(first);
-        string[][] secondParts = ParentComponents(second);
-        if (firstParts.Length == 0 || secondParts.Length == 0)
-        {
-            return true;
-        }
-        if (firstParts.Length > secondParts.Length)
-        {
-            (firstParts, secondParts) = (secondParts, firstParts);
-        }
-        // The generator records suburb then district. An omitted level is not a
-        // conflict; do not mix words from distinct administrative components.
-        for (int start = 0; start <= secondParts.Length - firstParts.Length; start++)
-        {
-            if (firstParts.Select((part, index) => part.SequenceEqual(secondParts[start + index], StringComparer.Ordinal)).All(match => match))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static string[][] ParentComponents(string context) =>
-        context.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => Normalize(part).OrderBy(value => value, StringComparer.Ordinal).ToArray()).ToArray();
-
-    private static string[] PrimaryContexts(string context) => context.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-        .Prepend(context).Append("").Distinct(StringComparer.Ordinal).ToArray();
-
-    private static string[] ProvenOwnAliases(string name, string context, string aliases, string? ownNames)
-    {
-        string[][] contextTokens = PrimaryContexts(context).Select(Normalize).ToArray();
-        return ReadStreetInterpretation(name, context, aliases, ownNames).Names
-            .Where(alias => alias == name || !contextTokens.Any(tokens => SameTokens(Normalize(alias),
-                tokens.OrderBy(value => value, StringComparer.Ordinal).ToArray())))
-            .ToArray();
-    }
-
-    private static bool MatchesAddress(string[] names, string[] contexts, string number, string[] sortedQuery)
-    {
-        if (Normalize(number) is not [string token])
-        {
-            return false;
-        }
-        foreach (string name in names)
-        {
-            string[] nameTerms = Normalize(name);
-            if (nameTerms.Length == 0)
-            {
-                continue;
-            }
-            string[]? remainder = RemoveTokens(sortedQuery, nameTerms.Append(token));
-            if (remainder is not null && contexts.Any(context => SameTokens(Normalize(context), remainder)))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 
     private static void AddExactHouseCandidates(SqliteConnection connection, string[] terms, string[] numberTerms,
         bool exact, List<Candidate> candidates, CancellationToken cancellationToken, bool completeAddress = false)

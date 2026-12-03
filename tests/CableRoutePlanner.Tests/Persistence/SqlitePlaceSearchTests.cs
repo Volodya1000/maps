@@ -192,10 +192,27 @@ public sealed class SqlitePlaceSearchTests
             "\u001f8 марта", "\u001f8 сакавіка");
         map.Execute("UPDATE search_places SET names='[\"8 Марта\",\"8 Сакавіка\",\"Минск\",\"Мінск\"]' WHERE id=999;");
 
+        map.Add(998, "Settlement", "Минск", "", "", "минск", "мінск", "\u001fминск", "\u001fмінск");
+        map.Execute("UPDATE search_places SET names='[\"Минск\",\"Мінск\"]' WHERE id=998;");
+
         PlaceSearchResponse response = await map.Search.SearchAsync(query, CancellationToken.None);
 
         Assert.Equal("999", response.Results[0].SourceId);
         Assert.Equal(PlaceKind.Street, response.Results[0].Kind);
+    }
+
+    [Fact]
+    public async Task UnprovenLocalityAliasRemainsApproximateInsteadOfGainingStreetPriority()
+    {
+        using SearchMap map = new();
+        map.Add(1, "House", "8 Марта", "Городок", "8", "8", "марта", "городок", "гарадок", "\u001e8");
+        map.Add(999, "Street", "8 Марта", "Городок", "", "8", "марта", "городок", "гарадок", "\u001f8 марта");
+        map.Execute("UPDATE search_places SET names='[\"8 Марта\",\"Городок\",\"Гарадок\"]' WHERE id=999;");
+        // V1's flat names cannot prove that Гарадок is a locality alias.
+        // Ordinary token fallback stays usable, without protected exact status.
+        PlaceSearchResponse response = await map.Search.SearchAsync("Гарадок 8 Марта", CancellationToken.None);
+        Assert.Equal("1", response.Results[0].SourceId);
+        Assert.Contains(response.Results, result => result.SourceId == "999");
     }
 
     [Theory]
@@ -531,6 +548,42 @@ public sealed class SqlitePlaceSearchTests
     }
 
     [Fact]
+    public async Task ConflictingParentTokensCannotPromoteAnUnprovenAliasAddress()
+    {
+        using SearchMap map = new();
+        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        {
+            map.Add(index, "House", "Восьмого Марта", "Городок, Центр, Южный", "8",
+                "восьмого", "марта", "8", "городок", "гарадок", "центр", "южный", "северный", "\u001e8");
+        }
+        map.Execute("UPDATE search_places SET names='[\"Восьмого Марта\",\"8 Марта\",\"Городок\",\"Гарадок\",\"Северный\"]';");
+        map.Add(900, "Street", "Восьмого Марта", "Городок, Центр, Южный", "",
+            "восьмого", "марта", "8", "городок", "гарадок", "центр", "южный", "\u001fвосьмого марта", "\u001f8 марта");
+        map.Execute("UPDATE search_places SET names='[\"Восьмого Марта\",\"8 Марта\"]' WHERE id=900;");
+        map.Add(901, "Settlement", "Городок", "Центр, Южный", "", "городок", "гарадок", "\u001fгородок", "\u001fгарадок");
+        map.Add(902, "Settlement", "Городок", "Центр, Северный", "", "городок", "гарадок", "\u001fгородок", "\u001fгарадок");
+        map.Execute("UPDATE search_places SET names='[\"Городок\",\"Гарадок\"]' WHERE id IN(901,902);");
+        map.Add(999, "House", "8 Марта", "Городок, Центр, Северный", "8",
+            "8", "марта", "городок", "гарадок", "центр", "северный", "\u001e8");
+        Assert.Equal("999", (await map.Search.SearchAsync("Гарадок Северный 8 Марта 8", CancellationToken.None)).Results[0].SourceId);
+    }
+
+    [Fact]
+    public async Task WholeParentsConsumeRepeatedTokensOnceAndPreserveCorpusAndLiteralStreet()
+    {
+        using SearchMap map = new();
+        map.Add(1, "Settlement", "Городок", "Новый район, Новый округ", "",
+            "городок", "гарадок", "новый", "район", "округ", "\u001fгородок", "\u001fгарадок");
+        map.Execute("UPDATE search_places SET names='[\"Городок\",\"Гарадок\"]' WHERE id=1;");
+        map.Add(2, "House", "Лесная", "Городок, Новый район, Новый округ", "12Ак2",
+            "лесная", "городок", "гарадок", "новый", "район", "округ", "12ак2", "\u001e12ак2");
+        map.Add(3, "Street", "Лесная 12Ак2", "Гарадок, Новый район округ", "",
+            "лесная", "12ак2", "гарадок", "новый", "район", "округ", "\u001f12ак2 лесная");
+        Assert.Equal("2", (await map.Search.SearchAsync("Гарадок Новый район Новый округ Лесная 12А корп. 2", CancellationToken.None)).Results[0].SourceId);
+        Assert.Equal("3", (await map.Search.SearchAsync("Гарадок Новый район округ Лесная 12А корп. 2", CancellationToken.None)).Results[0].SourceId);
+    }
+
+    [Fact]
     public async Task ExactHouseNumberWithExactContextPrecedesContextPrefixMatches()
     {
         using SearchMap map = new();
@@ -625,6 +678,12 @@ public sealed class SqlitePlaceSearchTests
         using SqliteConnection connection = map.Open();
         connection.CreateFunction<long, string, string, string, string?, bool>("exact_street",
             static (_, _, _, _, _) => true, isDeterministic: true);
+        connection.CreateFunction<string, string>("own_name", static value => value, isDeterministic: true);
+        connection.CreateFunction<string, string>("primary_locality", static value => value, isDeterministic: true);
+        connection.CreateFunction<string, string, string, bool>("compatible_locality_parents",
+            static (_, _, _) => true, isDeterministic: true);
+        connection.CreateFunction<string, string, string, string?, string, string, string, string?, bool>("exact_street_locality",
+            static (_, _, _, _, _, _, _, _) => true, isDeterministic: true);
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "EXPLAIN QUERY PLAN " + SqlitePlaceSearch.CandidateSql(2,
             streetsOnly ? SqlitePlaceSearch.AllTermsRequired : 0, exact: streetsOnly, includeHouses: false,
@@ -662,11 +721,13 @@ public sealed class SqlitePlaceSearchTests
         connection.CreateFunction<string, string>("own_name", static value => value, isDeterministic: true);
         connection.CreateFunction<string, bool>("possible_street_name", static _ => true, isDeterministic: true);
         connection.CreateFunction<string, string>("primary_locality", static value => value, isDeterministic: true);
+        connection.CreateFunction<string, string, string, bool>("compatible_locality_parents",
+            static (_, _, _) => true, isDeterministic: true);
         connection.CreateFunction<string, string, bool>("same_locality", static (_, _) => true, isDeterministic: true);
         connection.CreateFunction<string, string, bool>("address_name_fits", static (_, _) => true, isDeterministic: true);
         connection.CreateFunction<string, string, string, bool>("exact_address_primary", static (_, _, _) => true, isDeterministic: true);
-        connection.CreateFunction<string, string, string, string?, string, string, bool>("coherent_locality",
-            static (_, _, _, _, _, _) => true, isDeterministic: true);
+        connection.CreateFunction<string, string, string, string, string, string, string, string?, string, string, string, string?, bool>("exact_address_alias_locality",
+            static (_, _, _, _, _, _, _, _, _, _, _, _) => true, isDeterministic: true);
         connection.CreateFunction<string, string, string, string, string, string, string, string?, bool>("exact_address_alias",
             static (_, _, _, _, _, _, _, _) => true, isDeterministic: true);
         connection.CreateFunction<string, string, string, string, string, string, string?, bool>("exact_address_locality",
@@ -690,6 +751,7 @@ public sealed class SqlitePlaceSearchTests
         Assert.Contains(plan, step => step.Contains("SEARCH seed USING PRIMARY KEY (token=?)", StringComparison.Ordinal));
         Assert.Contains(plan, step => step.Contains("SEARCH street_seed USING PRIMARY KEY (token=?)", StringComparison.Ordinal));
         Assert.Contains(plan, step => step.Contains("SEARCH locality_seed USING PRIMARY KEY (token=?)", StringComparison.Ordinal));
+        Assert.Contains(plan, step => step.Contains("SEARCH other_locality_seed USING PRIMARY KEY (token=?)", StringComparison.Ordinal));
         Assert.Contains(plan, step => step.Contains("SEARCH matching_name USING COVERING INDEX search_tokens_by_place", StringComparison.Ordinal));
         Assert.Contains(plan, step => step.Contains("USING COVERING INDEX search_tokens_by_place", StringComparison.Ordinal));
         Assert.DoesNotContain(plan, step => step.Contains("TEMP B-TREE", StringComparison.Ordinal));
