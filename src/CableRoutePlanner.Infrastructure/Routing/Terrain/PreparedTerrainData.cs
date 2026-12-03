@@ -10,7 +10,8 @@ namespace CableRoutePlanner.Infrastructure.Routing;
 
 internal readonly record struct ProjectedMapFeature(MapFeature Feature, Geometry Geometry);
 internal sealed record BridgeGuide(Geometry Bridge, Geometry Water, Geometry WaterSection);
-internal sealed record TerrainObstacle(long Id, TerrainKind Kind, Geometry Geometry, IPreparedGeometry PreparedGeometry);
+internal sealed record TerrainObstacle(long Id, TerrainKind Kind, Geometry Geometry, IPreparedGeometry PreparedGeometry,
+    RoadAttributes? RoadAttributes = null);
 
 /// <summary>Read-only spatial snapshot of one loaded routing area, independent of a search or cost profile.</summary>
 /// <remarks>
@@ -175,7 +176,7 @@ internal sealed class PreparedTerrainData
                     feature.Id,
                     feature.Kind,
                     geometry,
-                    PreparedGeometryFactory.Prepare(geometry)));
+                    PreparedGeometryFactory.Prepare(geometry), feature.RoadAttributes));
             }
         }
 

@@ -68,7 +68,18 @@ def write_osm(path):
     def line(points, tags):
         way([node(*point) for point in points], tags)
 
-    line([(100, 10), (100, 900)], {"highway": "primary"})
+    line(
+        [(100, 10), (100, 900)],
+        {
+            "highway": "primary",
+            "surface": "sand",
+            "lanes": "3",
+            "lanes:forward": "1",
+            "lanes:backward": "1",
+            "lanes:both_ways": "1",
+            "oneway": "no",
+        },
+    )
     line([(50, 100), (150, 100)], {"highway": "primary", "bridge": "yes"})
     line(
         [(50, 200), (150, 200)],
@@ -139,7 +150,7 @@ class CrossLanguageContracts(unittest.TestCase):
         run("dotnet", str(VERIFY), "--inspect-features", str(package), str(output))
         return json.loads(output.read_text(encoding="utf-8"))
 
-    def test_python_v3_reader_preserves_kinds_road_links_and_source_topology(self):
+    def test_python_reader_preserves_road_attributes_links_and_source_topology(self):
         loaded = self.inspect(self.package)
         self.assertEqual(loaded["schemaVersion"], 3)
         self.assertEqual(
@@ -147,6 +158,15 @@ class CrossLanguageContracts(unittest.TestCase):
         )
         features = loaded["features"]
         road = next(feature for feature in features if feature["kind"] == "Road")
+        attributes = road["roadAttributes"]
+        self.assertEqual(attributes["surface"], "Sand")
+        self.assertEqual(attributes["surfaceValue"], "sand")
+        self.assertEqual(attributes["sourceId"], "way/1")
+        self.assertEqual(attributes["direction"], "Both")
+        self.assertEqual(attributes["centreLanes"], 1)
+        self.assertEqual(attributes["forwardLanes"], 1)
+        self.assertEqual(attributes["backwardLanes"], 1)
+        self.assertEqual(attributes["conflicts"], [])
         tunnel = next(
             feature
             for feature in features
@@ -233,6 +253,12 @@ class CrossLanguageContracts(unittest.TestCase):
         )
         manifest_path = legacy / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest.pop("road_attributes_version")
+        manifest_path.write_text(json.dumps(manifest))
+        v1 = self.inspect(legacy)
+        self.assertTrue(
+            all(feature["roadAttributes"] is None for feature in v1["features"])
+        )
         manifest["schema_version"] = 2
         manifest_path.write_text(json.dumps(manifest))
         v2 = self.inspect(legacy)
@@ -251,6 +277,62 @@ class CrossLanguageContracts(unittest.TestCase):
         )
         self.assertEqual(self.inspect(installed), self.inspect(self.package))
         self.assertFalse((installed / "geodata.sqlite.tmp").exists())
+
+    def test_legacy_v3_has_no_invented_road_attributes(self):
+        path = self.package / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest.pop("road_attributes_version")
+        path.write_text(json.dumps(manifest))
+        self.assertTrue(
+            all(
+                feature["roadAttributes"] is None
+                for feature in self.inspect(self.package)["features"]
+            )
+        )
+
+    def test_declared_road_attributes_fail_closed_on_missing_or_corrupt_data(self):
+        database = self.package / "geodata.sqlite"
+        original_database = database.read_bytes()
+        manifest_path = self.package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        for mutation in (
+            "DROP TABLE road_attributes",
+            "DELETE FROM road_attributes",
+            "UPDATE road_attributes SET surface='invented'",
+            "UPDATE road_attributes SET surface='Dirt' WHERE surface='Sand'",
+            "UPDATE road_attributes SET surface_value='asphalt' WHERE surface='Sand'",
+            "UPDATE road_attributes SET source_tags=json_set(source_tags,'$.surface','asphalt') WHERE surface='Sand'",
+            "UPDATE road_attributes SET geometry_direction='reversed'",
+            "UPDATE road_attributes SET lanes_forward=-1",
+            "UPDATE road_attributes SET lanes_forward=1.5",
+            "UPDATE road_attributes SET source_tags='[]'",
+            "UPDATE road_attributes SET conflicts='null'",
+        ):
+            with self.subTest(mutation=mutation):
+                database.write_bytes(original_database)
+                with closing(sqlite3.connect(database)) as connection:
+                    connection.execute("PRAGMA ignore_check_constraints=ON")
+                    connection.execute(mutation)
+                    connection.commit()
+                manifest["database_sha256"] = hashlib.sha256(
+                    database.read_bytes()
+                ).hexdigest()
+                manifest_path.write_text(json.dumps(manifest))
+                output = self.folder / "invalid-attributes.json"
+                output.unlink(missing_ok=True)
+                result = subprocess.run(
+                    [
+                        "dotnet",
+                        str(VERIFY),
+                        "--inspect-features",
+                        str(self.package),
+                        str(output),
+                    ],
+                    capture_output=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(output.exists())
 
     def test_v3_missing_required_links_table_is_rejected_by_csharp_reader(self):
         database = self.package / "geodata.sqlite"

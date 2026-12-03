@@ -24,6 +24,11 @@
                 x:Name="MapOverlay"
                 Grid.RowSpan="2"
                 DataContext="{Binding}" />
+            <Border Grid.Row="1" Classes="road-information" IsVisible="{Binding HasRoadInformation}">
+                <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding RoadInformation}" TextWrapping="Wrap" />
+                </ScrollViewer>
+            </Border>
         </Grid>
         <Border
             x:Name="SidePanel"

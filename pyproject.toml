@@ -30,6 +30,7 @@ strict = true
 files = [
   "tools/routing_contracts.py",
   "tools/GeodataPreparation/feature_classification.py",
+  "tools/GeodataPreparation/road_attributes.py",
   "tools/GeodataPreparation/terrain_kinds.py",
 ]
 mypy_path = ["."]

@@ -13,6 +13,9 @@ public interface IMapAdapter : IDisposable
     IObservable<double> NorthIndicatorRotationChangedStream { get; }
     IObservable<int> RouteVertexSelectedStream { get; }
     IObservable<MapViewportState> ViewportStateChangedStream { get; }
+    IObservable<(GeoCoordinate Coordinate, double Resolution)> RoadTappedStream { get; }
+
+    Task<MapFeature?> FindRoadAsync(GeoCoordinate coordinate, double resolution, CancellationToken cancellationToken);
 
     MapViewportState? CurrentViewportState { get; }
 

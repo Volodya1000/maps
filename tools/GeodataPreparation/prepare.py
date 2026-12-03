@@ -16,6 +16,8 @@ from pathlib import Path
 
 from feature_classification import APPROVED_CROSSING_KIND, GAS_CROSSING_KIND, classify
 from pipeline_crossings import pipeline_road_candidates
+from road_attributes import create_table as create_road_attributes
+from road_attributes import store as store_road_attributes
 from shapely import make_valid, wkb
 from shapely.geometry import LineString, Polygon, box, shape
 from shapely.ops import polygonize, transform, unary_union
@@ -192,6 +194,7 @@ def main():
     con.executescript("""CREATE TABLE features(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, wkb BLOB NOT NULL,
         name TEXT NOT NULL, approval_id TEXT, source_id TEXT NOT NULL);
         CREATE VIRTUAL TABLE feature_index USING rtree(id,minx,maxx,miny,maxy);""")
+    create_road_attributes(con)
     counts = Counter()
     for kind, g, name, approval, source_id in features:
         if not g.intersects(extent):
@@ -205,6 +208,13 @@ def main():
             "INSERT INTO features(kind,wkb,name,approval_id,source_id) VALUES(?,?,?,?,?)",
             (kind, wkb.dumps(g), name, approval, source_id),
         )
+        source_way = (
+            ways.get(source_id.removeprefix("way/"))
+            if source_id.startswith("way/")
+            else None
+        )
+        if source_way is not None:
+            store_road_attributes(con, cur.lastrowid, kind, source_id, tags(source_way))
         west, south, east, north = g.bounds
         con.execute(
             "INSERT INTO feature_index VALUES(?,?,?,?,?)",
@@ -228,6 +238,7 @@ def main():
     con.close()
     manifest = dict(
         schema_version=1,
+        road_attributes_version=1,
         region_id="minsk-drozdy-novinki",
         coordinate_system="EPSG:4326",
         bounds=args.bounds,
