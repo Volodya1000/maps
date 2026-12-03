@@ -9,6 +9,11 @@ public static class RouteMetricsFormatter
     {
         RouteMetrics metrics = route.Metrics;
         List<string> lines = [];
+        if (route.IsConceptual)
+        {
+            lines.Add("Воздушный переход · проектный кандидат");
+            lines.Add("Мачта 9 м — условная подпись; инженерная оценка и согласование не выполнены.");
+        }
         AddLengthLines(lines, route);
         string cableBasis = metrics.SurfaceLengthMetres.HasValue ? "по поверхности" : "2D";
         lines.Add($"Кабель с запасом {options.ReserveFraction:P0}: "
@@ -23,6 +28,14 @@ public static class RouteMetricsFormatter
             $"Кандидатов по газопроводам: {metrics.PotentialGasPipelineCrossings}",
             $"Взвешенная стоимость: {metrics.WeightedCost:N0} усл. м"
         ]);
+        if (metrics.ProposedOverheadCrossings is { } proposed)
+        {
+            lines.Add($"Предложенных воздушных пересечений: {proposed}");
+            if (route.IsConceptual)
+            {
+                lines.Add("Подтверждённых переходов: 0");
+            }
+        }
         if (route.RoadCrossingEvents is not null)
         {
             foreach (IGrouping<RoadCrossingKind, RoadCrossingEvent> crossings in route.RoadCrossingEvents.GroupBy(crossing => crossing.Kind))
@@ -34,6 +47,7 @@ public static class RouteMetricsFormatter
                     RoadCrossingKind.Bridge => "По мосту",
                     RoadCrossingKind.DirectDirt => "Напрямую через грунт",
                     RoadCrossingKind.DirectSand => "Напрямую через песок",
+                    RoadCrossingKind.ConceptualOverhead => "Проектный воздушный кандидат",
                     _ => throw new ArgumentOutOfRangeException(nameof(route))
                 };
                 int count = crossings.Key == RoadCrossingKind.PedestrianUnderpass

@@ -78,7 +78,7 @@ public sealed class GeoCoverage
         (first.Longitude - origin.Longitude) * (second.Latitude - origin.Latitude)
         - (first.Latitude - origin.Latitude) * (second.Longitude - origin.Longitude);
 
-    private static bool OnSegment(GeoCoordinate a, GeoCoordinate b, GeoCoordinate p) =>
+    internal static bool OnSegment(GeoCoordinate a, GeoCoordinate b, GeoCoordinate p) =>
         Math.Abs(Cross(a, b, p)) <= BoundaryToleranceDegrees
             * (Math.Abs(b.Longitude - a.Longitude) + Math.Abs(b.Latitude - a.Latitude))
         && p.Longitude >= Math.Min(a.Longitude, b.Longitude) - BoundaryToleranceDegrees
@@ -86,7 +86,7 @@ public sealed class GeoCoverage
         && p.Latitude >= Math.Min(a.Latitude, b.Latitude) - BoundaryToleranceDegrees
         && p.Latitude <= Math.Max(a.Latitude, b.Latitude) + BoundaryToleranceDegrees;
 
-    private static bool Intersects(GeoCoordinate a, GeoCoordinate b, GeoCoordinate c, GeoCoordinate d) =>
+    internal static bool Intersects(GeoCoordinate a, GeoCoordinate b, GeoCoordinate c, GeoCoordinate d) =>
         OnSegment(a, b, c) || OnSegment(a, b, d) || OnSegment(c, d, a) || OnSegment(c, d, b)
         || Math.Sign(Cross(a, b, c)) != Math.Sign(Cross(a, b, d))
             && Math.Sign(Cross(c, d, a)) != Math.Sign(Cross(c, d, b));

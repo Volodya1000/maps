@@ -7,7 +7,8 @@ public enum RoadCrossingKind
     PedestrianUnderpass,
     Bridge,
     DirectDirt,
-    DirectSand
+    DirectSand,
+    ConceptualOverhead
 }
 
 /// <summary>Retains the route-local evidence for one physical road crossing.</summary>

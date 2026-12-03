@@ -1,0 +1,87 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace CableRoutePlanner.Domain;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum EnclosureReason { Unknown, ClosedRoadBoundaryWithoutPermittedExits }
+
+/// <summary>A model-only barrier witness; it makes no statement about construction or engineering approval.</summary>
+public sealed record EnclosedRoadWitness(long RoadId, string SourceId,
+    IReadOnlyList<GeoCoordinate> Boundary, EnclosureReason Reason, RoadAttributes Attributes);
+
+public sealed record ConceptualRoadCrossing(EnclosedRoadWitness Witness, GeoCoordinate Location);
+
+public static class ConceptualCrossingPolicy
+{
+    public const int MaximumBoundaryVertices = 256;
+    /// <summary>Requires explicit two-way 1+1 evidence, including absence of an extra shared lane.</summary>
+    public static bool IsEligibleRoad(RoadAttributes? attributes)
+    {
+        if (attributes is not
+            {
+                Direction: RoadDirection.Both, Surface: RoadSurface.Asphalt, TotalLanes: 2,
+                ForwardLanes: 1, BackwardLanes: 1, CentreLanes: 0, Conflicts.Count: 0
+            }
+            || string.IsNullOrWhiteSpace(attributes.SourceId))
+        {
+            return false;
+        }
+        try
+        {
+            using JsonDocument tags = JsonDocument.Parse(attributes.SourceTags);
+            JsonElement root = tags.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && !root.EnumerateObject().Any(tag => tag.Name.EndsWith(":conditional", StringComparison.Ordinal))
+                && Value("surface") == "ASPHALT"
+                && Value("highway") is "RESIDENTIAL" or "SERVICE" or "UNCLASSIFIED" or "TERTIARY" or "SECONDARY" or "PRIMARY"
+                && Value("oneway") is "NO" or "0" or "FALSE"
+                && Value("lanes") == "2" && Value("lanes:forward") == "1" && Value("lanes:backward") == "1"
+                && Value("lanes:both_ways") == "0"
+                && Value("dual_carriageway") is null or "NO"
+                && Value("reversible") is null or "NO"
+                && Value("lanes:reversible") is null or "0";
+
+            string? Value(string name) => root.TryGetProperty(name, out JsonElement value)
+                ? value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim().ToUpperInvariant() : "" : null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public static bool MatchesSavedGeometry(ConceptualRoadCrossing crossing, IReadOnlyList<GeoCoordinate> route)
+    {
+        IReadOnlyList<GeoCoordinate> boundary = crossing.Witness.Boundary;
+        if (route.Count != 2 || boundary.Count > MaximumBoundaryVertices
+            || !GeoCoverage.OnSegment(route[0], route[1], crossing.Location))
+        {
+            return false;
+        }
+        GeoCoverage enclosure = new(boundary);
+        if (enclosure.Contains(route[0]) == enclosure.Contains(route[1]))
+        {
+            return false;
+        }
+        int contacts = 0;
+        for (int index = 1; index < boundary.Count; index++)
+        {
+            GeoCoordinate start = boundary[index - 1];
+            GeoCoordinate end = boundary[index];
+            if (GeoCoverage.OnSegment(start, end, route[0]) || GeoCoverage.OnSegment(start, end, route[1]))
+            {
+                return false;
+            }
+            if (GeoCoverage.Intersects(route[0], route[1], start, end))
+            {
+                if (!GeoCoverage.OnSegment(start, end, crossing.Location))
+                {
+                    return false;
+                }
+                contacts++;
+            }
+        }
+        return contacts == 1;
+    }
+}

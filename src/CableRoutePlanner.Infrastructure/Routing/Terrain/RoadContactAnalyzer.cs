@@ -20,6 +20,12 @@ internal sealed class RoadContactAnalyzer
             return false;
         }
 
+        return IsTransverse(road, route, contact);
+    }
+
+    internal static bool IsTransverse(Geometry road, LineString route, Point contact)
+    {
+
         List<Coordinate> roadVectors = IncidentVectors(road, contact);
         List<Coordinate> routeVectors = IncidentVectors(route, contact);
         if (roadVectors.Count < 2 || routeVectors.Count != 2)
@@ -45,7 +51,7 @@ internal sealed class RoadContactAnalyzer
             double length = Math.Sqrt(vector.X * vector.X + vector.Y * vector.Y);
             double cosine = Math.Abs(axis.X * vector.X + axis.Y * vector.Y) / (axisLength * length);
             double angle = Math.Acos(Math.Min(1, cosine)) * 180 / Math.PI;
-            return TerrainTraversalPolicy.AllowsDirectRoadCrossing(attributes.Surface, angle, sideToSide);
+            return TerrainTraversalPolicy.AllowsDirectRoadCrossing(RoadSurface.Dirt, angle, sideToSide);
         });
     }
 

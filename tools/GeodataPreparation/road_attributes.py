@@ -10,7 +10,19 @@ import sqlite3
 from collections.abc import Mapping
 from typing import TypedDict
 
+CONDITIONAL_TAG_KEYS = (
+    "oneway:conditional",
+    "lanes:conditional",
+    "lanes:forward:conditional",
+    "lanes:backward:conditional",
+    "lanes:both_ways:conditional",
+    "lanes:reversible:conditional",
+    "reversible:conditional",
+    "dual_carriageway:conditional",
+)
+
 TAG_KEYS = (
+    "highway",
     "surface",
     "lanes",
     "lanes:forward",
@@ -20,7 +32,7 @@ TAG_KEYS = (
     "lanes:reversible",
     "reversible",
     "dual_carriageway",
-)
+) + CONDITIONAL_TAG_KEYS
 
 
 class RoadAttributes(TypedDict):
@@ -36,7 +48,7 @@ class RoadAttributes(TypedDict):
 
 
 def normalize(tags: Mapping[str, str]) -> RoadAttributes:
-    conflicts: list[str] = []
+    conflicts: list[str] = [key for key in CONDITIONAL_TAG_KEYS if key in tags]
     value = tags.get("surface", "").strip().lower()
     surface = {
         "ground": "Dirt",

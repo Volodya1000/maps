@@ -18,13 +18,17 @@ internal sealed class TerrainEvaluator
     private readonly bool _preferGas;
     private readonly bool _allowUnderpasses;
     public PreparedTerrainData Terrain { get; }
+    private readonly EnclosedRoadProposal? _conceptualProposal;
+    public ConceptualRoadCrossing? ConceptualCrossing => _conceptualProposal?.Crossing;
 
-    public TerrainEvaluator(PreparedTerrainData terrain, TerrainRules? rules = null, bool preferGas = false, bool allowUnderpasses = false)
+    public TerrainEvaluator(PreparedTerrainData terrain, TerrainRules? rules = null, bool preferGas = false, bool allowUnderpasses = false,
+        EnclosedRoadProposal? conceptualProposal = null)
     {
         Terrain = terrain;
         _rules = rules ?? new TerrainRules();
         _preferGas = preferGas;
         _allowUnderpasses = allowUnderpasses;
+        _conceptualProposal = conceptualProposal;
     }
 
     public TerrainEvaluator(IReadOnlyList<MapFeature> features, LocalProjection projection,
@@ -102,8 +106,10 @@ internal sealed class TerrainEvaluator
                         bridgeCandidates.Length > 0, gasCandidateIds.Count > 0);
                     bool directSurface = RoadContactAnalyzer.AllowsDirectSurfaceCrossing(
                         obstacle.RoadAttributes, geometry, routeContext ?? line, crossing);
+                    bool conceptual = _conceptualProposal?.Allows(obstacle, routeContext ?? line, crossing) == true;
                     if (!permittedByExistingRoadCrossing
                         && !directSurface
+                        && !conceptual
                         && !TerrainTraversalPolicy.AllowsPedestrianUnderpass(_allowUnderpasses, underpass))
                     {
                         return null;
@@ -129,7 +135,8 @@ internal sealed class TerrainEvaluator
                             ? RoadCrossingKind.PedestrianUnderpass
                             : bridgeCandidates.Length > 0 ? RoadCrossingKind.Bridge
                                 : directSurface ? obstacle.RoadAttributes!.Surface == RoadSurface.Dirt
-                                    ? RoadCrossingKind.DirectDirt : RoadCrossingKind.DirectSand : null;
+                                    ? RoadCrossingKind.DirectDirt : RoadCrossingKind.DirectSand
+                                    : conceptual ? RoadCrossingKind.ConceptualOverhead : null;
                     if (crossingKind.HasValue)
                     {
                         roadCrossingEvents ??= [];

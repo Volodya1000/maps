@@ -101,6 +101,7 @@ public sealed class PlanningException : Exception
     public double? MaximumRouteLengthMetres { get; init; }
 
     public IReadOnlyList<ProfileSearchFailure> SearchFailures { get; init; } = [];
+    public bool SearchWasIncomplete { get; init; }
 
     public PlanningException()
     {

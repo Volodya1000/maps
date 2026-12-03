@@ -46,6 +46,7 @@ internal sealed class RouteAlternativeBuilder(
         double projectedOffset = 0;
         for (int i = 1; i < route.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
             // Adjacent vertices distinguish a crossing split across two edges from
             // a touch. Distant return visits must not change this local decision.
             int firstContextVertex = Math.Max(0, i - 2);
@@ -100,10 +101,10 @@ internal sealed class RouteAlternativeBuilder(
             return null;
         }
 
-        result.Add(
+        RouteAlternative alternative =
             new(
                 Guid.NewGuid(),
-                profile.Name,
+                evaluator.ConceptualCrossing is null ? profile.Name : "Воздушный переход · проектный кандидат",
                 Array.AsReadOnly(route.Select(projection.Inverse).ToArray()),
                 new(
                     length,
@@ -117,14 +118,19 @@ internal sealed class RouteAlternativeBuilder(
                     gasCandidates.Count,
                     terrain.RailwayCrossings.Count(route, ct),
                     roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectDirt),
-                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectSand)),
+                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectSand),
+                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.ConceptualOverhead)),
                 Array.AsReadOnly(postProcessor.BridgeTransitionPoints(route)
                     .Select(projection.Inverse).ToArray()),
                 terrain.RoadContacts.Analyze(route, ct),
                 Array.AsReadOnly(gasCandidates.OrderBy(id => id).ToArray()),
                 Array.AsReadOnly(underpassCandidates.OrderBy(id => id).ToArray()),
                 Array.AsReadOnly(roadCrossingEvents.ToArray()),
-                terrain.UnderpassCrossings.Passages(route, underpassCandidates, projection)));
+                terrain.UnderpassCrossings.Passages(route, underpassCandidates, projection),
+                evaluator.ConceptualCrossing is { } proposal ? Array.AsReadOnly(new[] { proposal }) : []);
+        alternative.ValidateConceptualCrossings();
+        ct.ThrowIfCancellationRequested();
+        result.Add(alternative);
         return null;
     }
 
@@ -149,7 +155,8 @@ internal sealed class RouteAlternativeBuilder(
             {
                 ActualRouteLengthMetres = selected.ActualRouteLengthMetres,
                 MaximumRouteLengthMetres = selected.MaximumRouteLengthMetres,
-                SearchFailures = failures.AsReadOnly()
+                SearchFailures = failures.AsReadOnly(),
+                SearchWasIncomplete = failures.Any(failure => failure.Error.SearchWasIncomplete)
             };
         }
 

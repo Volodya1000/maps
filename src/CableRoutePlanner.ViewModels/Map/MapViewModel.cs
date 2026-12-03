@@ -132,7 +132,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
 
     public bool HasLocationCoverageWarning => !string.IsNullOrWhiteSpace(LocationCoverageStatus);
 
-    public bool ShowTrackingPanel => IsLocationSupported && HasRoute;
+    public bool ShowTrackingPanel => IsLocationSupported && HasRoute && SelectedRoute?.IsConceptual == false;
+    public bool HasConceptualRoute => SelectedRoute?.IsConceptual == true;
 
     public WaypointRow? SelectedPoint
     {
@@ -426,7 +427,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
                 Elevation = RouteElevationPresentation.FromRoute(route);
                 this.RaisePropertyChanged(nameof(HasRoute));
                 this.RaisePropertyChanged(nameof(ShowTrackingPanel));
-                _tracking?.SetRoute(route);
+                this.RaisePropertyChanged(nameof(HasConceptualRoute));
+                _tracking?.SetRoute(route?.IsConceptual == true ? null : route);
                 UpdateRoutePresentation(route);
             })
             .DisposeWith(_lifetime);
@@ -575,7 +577,7 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         {
             RouteChoices.Add(new RouteChoice(
                 alternative.Id,
-                hasAlternatives ? alternative.Name : "Маршрут",
+                hasAlternatives || alternative.IsConceptual ? alternative.Name : "Маршрут",
                 RouteMetricsFormatter.FormatChoiceLength(alternative),
                 alternative.Id == route?.Id,
                 $"Лес {alternative.Metrics.ForestMetres:N0} м",
@@ -741,7 +743,9 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
                 }
 
                 SelectedRoute = Alternatives.FirstOrDefault();
-                Status = result.Routes.Count > 0
+                Status = result.Routes.Any(route => route.IsConceptual)
+                    ? "Предложен проектный кандидат; обычный маршрут не найден. Инженерная оценка и согласование не выполнены."
+                    : result.Routes.Count > 0
                     ? $"Найдено различных маршрутов: {result.Routes.Count}. Разрешённость строительства не подтверждена."
                     : "Допустимые маршруты не найдены.";
             }
@@ -813,7 +817,9 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         _tracking?.DisableFollowing();
         _pendingRouteOpen = true;
         OpenedRouteVersion++;
-        Status = "Открыт сохранённый расчёт. Для прохождения выберите вариант и начните прокладку.";
+        Status = SelectedRoute?.IsConceptual == true
+            ? "Открыт проектный кандидат. Инженерная оценка и согласование не выполнены."
+            : "Открыт сохранённый расчёт. Для прохождения выберите вариант и начните прокладку.";
         return true;
     }
 

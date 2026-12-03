@@ -81,8 +81,36 @@ class RoadAttributePackages(unittest.TestCase):
                 )
                 self.assertEqual(json.loads(row[8]), [])
                 self.assertEqual(json.loads(row[9])["oneway"], "-1")
+                self.assertEqual(json.loads(row[9])["highway"], "secondary")
                 rows.append(row)
             self.assertEqual(rows[0], rows[1])
+
+    def test_conditional_lane_and_direction_tags_are_retained_and_ineligible(self):
+        sys.path.insert(0, str(TOOLS))
+        from road_attributes import normalize
+
+        for key in (
+            "oneway:conditional",
+            "lanes:conditional",
+            "lanes:forward:conditional",
+            "lanes:backward:conditional",
+            "lanes:both_ways:conditional",
+        ):
+            with self.subTest(key=key):
+                result = normalize(
+                    {
+                        "highway": "residential",
+                        "surface": "asphalt",
+                        "oneway": "no",
+                        "lanes": "2",
+                        "lanes:forward": "1",
+                        "lanes:backward": "1",
+                        "lanes:both_ways": "0",
+                        key: "yes @ (Mo-Fr)",
+                    }
+                )
+                self.assertEqual(result["source_tags"][key], "yes @ (Mo-Fr)")
+                self.assertIn(key, result["conflicts"])
 
     def test_normalization_keeps_ambiguity_centre_lanes_and_other_surfaces(self):
         sys.path.insert(0, str(TOOLS))

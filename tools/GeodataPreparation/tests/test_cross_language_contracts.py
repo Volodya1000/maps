@@ -150,6 +150,188 @@ class CrossLanguageContracts(unittest.TestCase):
         run("dotnet", str(VERIFY), "--inspect-features", str(package), str(output))
         return json.loads(output.read_text(encoding="utf-8"))
 
+    def test_synthetic_enclosed_forest_uses_real_entrypoint_and_separate_proposal_status(
+        self,
+    ):
+        source = ROOT / "samples/synthetic-enclosed-forest.osm"
+        package = self.folder / "synthetic-ring"
+        run(
+            sys.executable,
+            str(ROOT / "tools/GeodataPreparation/prepare.py"),
+            "--osm",
+            str(source),
+            "--bounds",
+            "27",
+            "54",
+            "27.006",
+            "54.006",
+            "--expected-sha256",
+            hashlib.sha256(source.read_bytes()).hexdigest(),
+            "--output",
+            str(package),
+        )
+        scenario = self.folder / "synthetic-scenario.json"
+        scenario.write_text(
+            json.dumps(
+                {
+                    "points": [
+                        {"Latitude": 54.0014, "Longitude": 27.0014},
+                        {"Latitude": 54.0014, "Longitude": 27.003},
+                    ],
+                    "routingOptions": {"CellSizeMetres": 20, "MaxNodes": 100000},
+                    "includeDiagnostics": True,
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = self.folder / "synthetic-result.json"
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--crossing",
+            str(package),
+            str(scenario),
+            str(output),
+        )
+        self.assertEqual(
+            json.loads(output.read_text(encoding="utf-8"))["status"], "no_route"
+        )
+        manifest_path = package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        # Only this authored synthetic fixture attests its complete rectangle.
+        manifest["coverage_boundary"] = [
+            [27, 54],
+            [27.006, 54],
+            [27.006, 54.006],
+            [27, 54.006],
+            [27, 54],
+        ]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--crossing",
+            str(package),
+            str(scenario),
+            str(output),
+        )
+        result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "conceptual_only")
+        self.assertEqual(result["ordinaryAlternativeCount"], 0)
+        self.assertEqual(result["conceptualAlternativeCount"], 1)
+        self.assertEqual(len(result["alternatives"]), 1)
+        alternative = result["alternatives"][0]
+        self.assertEqual(alternative["metrics"]["ProposedOverheadCrossings"], 1)
+        self.assertEqual(alternative["metrics"]["ApprovedWaterCrossings"], 0)
+        self.assertGreater(alternative["metrics"]["ForestMetres"], 0)
+        self.assertEqual(
+            alternative["conceptualCrossings"][0]["Witness"]["Reason"],
+            "ClosedRoadBoundaryWithoutPermittedExits",
+        )
+
+    def test_synthetic_conditional_road_tags_never_become_proposals(self):
+        for key in ("oneway:conditional", "lanes:both_ways:conditional"):
+            with self.subTest(key=key):
+                source = self.folder / "conditional.osm"
+                document = ET.parse(ROOT / "samples/synthetic-enclosed-forest.osm")
+                ET.SubElement(document.find("way"), "tag", k=key, v="yes @ (Mo-Fr)")
+                document.write(source, encoding="utf-8", xml_declaration=True)
+                package = self.folder / key.replace(":", "-")
+                run(
+                    sys.executable,
+                    str(ROOT / "tools/GeodataPreparation/prepare.py"),
+                    "--osm",
+                    str(source),
+                    "--bounds",
+                    "27",
+                    "54",
+                    "27.006",
+                    "54.006",
+                    "--expected-sha256",
+                    hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "--output",
+                    str(package),
+                )
+                self.attest_synthetic_rectangle(package)
+                scenario = ROOT / "samples/synthetic-enclosed-forest.json"
+                output = self.folder / "conditional-result.json"
+                run(
+                    "dotnet",
+                    str(VERIFY),
+                    "--crossing",
+                    str(package),
+                    str(scenario),
+                    str(output),
+                )
+                result = json.loads(output.read_text(encoding="utf-8"))
+                self.assertEqual(result["status"], "no_route")
+                self.assertEqual(result["alternatives"], [])
+
+    def test_incomplete_surface_search_reports_a_resource_limit_in_real_entrypoint(
+        self,
+    ):
+        document = ET.parse(ROOT / "samples/synthetic-enclosed-forest.osm")
+        root = document.getroot()
+        road = ET.SubElement(root, "way", id="20", version="1")
+        ET.SubElement(road, "tag", k="highway", v="residential")
+        for index in range(4500):
+            ident = str(index + 100)
+            ET.SubElement(
+                root,
+                "node",
+                id=ident,
+                version="1",
+                lon=str(27.001 + index / 3000000),
+                lat=str(54.004 + index % 2 / 100000),
+            )
+            ET.SubElement(road, "nd", ref=ident)
+        source = self.folder / "bounded-surface.osm"
+        document.write(source, encoding="utf-8", xml_declaration=True)
+        package = self.folder / "bounded-surface"
+        run(
+            sys.executable,
+            str(ROOT / "tools/GeodataPreparation/prepare.py"),
+            "--osm",
+            str(source),
+            "--bounds",
+            "27",
+            "54",
+            "27.006",
+            "54.006",
+            "--expected-sha256",
+            hashlib.sha256(source.read_bytes()).hexdigest(),
+            "--output",
+            str(package),
+        )
+        self.attest_synthetic_rectangle(package)
+        scenario = json.loads(
+            (ROOT / "samples/synthetic-enclosed-forest.json").read_text()
+        )
+        scenario["routingOptions"]["MaxNodes"] = 1000
+        request = self.folder / "bounded-surface.json"
+        request.write_text(json.dumps(scenario), encoding="utf-8")
+        output = self.folder / "bounded-result.json"
+        run(
+            "dotnet", str(VERIFY), "--crossing", str(package), str(request), str(output)
+        )
+        result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "resource_limit")
+        self.assertEqual(result["alternatives"], [])
+        self.assertTrue(result["error"]["searchWasIncomplete"])
+
+    @staticmethod
+    def attest_synthetic_rectangle(package):
+        manifest_path = package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["coverage_boundary"] = [
+            [27, 54],
+            [27.006, 54],
+            [27.006, 54.006],
+            [27, 54.006],
+            [27, 54],
+        ]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
     def test_python_reader_preserves_road_attributes_links_and_source_topology(self):
         loaded = self.inspect(self.package)
         self.assertEqual(loaded["schemaVersion"], 3)

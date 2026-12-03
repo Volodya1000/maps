@@ -44,7 +44,7 @@ public sealed class SavedRouteStoreTests
             Assert.Null(route.Metrics.DirectDirtCrossings);
             Assert.Null(route.Metrics.DirectSandCrossings);
         });
-        Assert.Equal(3, JsonNode.Parse(File.ReadAllText(directory.Path))!["Version"]!.GetValue<int>());
+        Assert.Equal(4, JsonNode.Parse(File.ReadAllText(directory.Path))!["Version"]!.GetValue<int>());
         SavedRoute restored = directory.Store.Read(additional.Id);
         Assert.Equal(275, restored.Alternatives[1].Metrics.CableLengthMetres(restored.Options.ReserveFraction), 8);
         Assert.Null(restored.Alternatives[0].ElevationProfile!.Samples[1].ElevationMetres);
