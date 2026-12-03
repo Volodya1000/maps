@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
+from address_index import AddressImport, create_index, finalize_index, index_version
 from feature_classification import APPROVED_CROSSING_KIND, GAS_CROSSING_KIND, classify
 from pipeline_crossings import pipeline_road_candidates
 from shapely import make_valid, wkb
@@ -223,6 +224,11 @@ def main():
             (row, west, east, south, north),
         )
         counts[GAS_CROSSING_KIND] += 1
+    create_index(con)
+    address_import = AddressImport(con, extent)
+    address_import.apply_bounded_xml(root)
+    finalize_index(con)
+    search_version = index_version(con)
     con.commit()
     con.execute("VACUUM")
     con.close()
@@ -261,6 +267,8 @@ def main():
             "No elevation or landcover completeness claim",
         ],
     )
+    if search_version is not None:
+        manifest["search_index_version"] = search_version
     (args.output / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

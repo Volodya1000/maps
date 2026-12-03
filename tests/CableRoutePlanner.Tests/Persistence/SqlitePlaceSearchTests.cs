@@ -1,0 +1,335 @@
+using CableRoutePlanner.Application;
+using CableRoutePlanner.Persistence;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace CableRoutePlanner.Tests;
+
+public sealed class SqlitePlaceSearchTests
+{
+    private static readonly string[] DuplicateContexts = ["Лагойск", "Мінск"];
+    private static readonly string[] OrderedCorpusNumbers = ["12к2", "12к20"];
+
+    [Fact]
+    public async Task LegacyMapReportsMissingIndex()
+    {
+        using SearchMap map = new(indexed: false);
+        PlaceSearchResponse result = await map.Search.SearchAsync("Минск", CancellationToken.None);
+        Assert.Equal(PlaceSearchAvailability.MissingIndex, result.Availability);
+        Assert.Empty(result.Results);
+    }
+
+    [Fact]
+    public async Task NewerIndexAndMissingRequiredBTreeReportUnsupported()
+    {
+        using SearchMap newer = new();
+        using SearchMap unindexed = new();
+        newer.Execute("UPDATE search_metadata SET value = '2';");
+        unindexed.Execute("DROP INDEX search_tokens_by_place;");
+        Assert.Equal(PlaceSearchAvailability.UnsupportedIndex,
+            (await newer.Search.SearchAsync("Минск", CancellationToken.None)).Availability);
+        Assert.Equal(PlaceSearchAvailability.UnsupportedIndex,
+            (await unindexed.Search.SearchAsync("Минск", CancellationToken.None)).Availability);
+    }
+
+    [Fact]
+    public async Task PartialIndexAndCorruptDatabaseReportUnsupportedEvenForBlankQuery()
+    {
+        using SearchMap partial = new();
+        using SearchMap corrupt = new();
+        partial.Execute("DROP TABLE search_places;");
+        File.WriteAllText(corrupt.DatabasePath, "Invalid SQLite package");
+        Assert.Equal(PlaceSearchAvailability.UnsupportedIndex,
+            (await partial.Search.SearchAsync("", CancellationToken.None)).Availability);
+        Assert.Equal(PlaceSearchAvailability.UnsupportedIndex,
+            (await corrupt.Search.SearchAsync("", CancellationToken.None)).Availability);
+    }
+
+    [Fact]
+    public async Task UnusableGeometryIsSkippedWithoutHidingValidMappedPlace()
+    {
+        using SearchMap map = new();
+        map.Add(1, "Settlement", "Дзёрнава", "", "", "дзернава");
+        map.Add(2, "Settlement", "Дзёрнава", "", "", "дзернава");
+        map.Add(3, "Settlement", "Дзёрнава", "", "", "дзернава");
+        map.Execute("UPDATE search_places SET wkb = 'bad geometry' WHERE id=1;");
+        map.Execute("UPDATE search_places SET minx = 28, maxx = 29 WHERE id=2;");
+        PlaceSearchResult result = Assert.Single((await map.Search.SearchAsync("Дзёрнава",
+            CancellationToken.None)).Results);
+        Assert.Equal("3", result.SourceId);
+        Assert.True(result.Bounds.Contains(result.Coordinate));
+        Assert.Equal(21, result.Wkb.Length);
+    }
+
+    [Fact]
+    public async Task SettlementVariantsAndDuplicateStreetContextsRemainSeparate()
+    {
+        using SearchMap map = new();
+        map.Add(1, "Settlement", "Мінск", "", "", "мінск", "минск");
+        map.Add(2, "Street", "Садовая", "Мінск", "", "мінск", "минск", "садовая");
+        map.Add(3, "Street", "Садовая", "Лагойск", "", "лагойск", "садовая");
+
+        PlaceSearchResponse settlement = await map.Search.SearchAsync("МИНСК", CancellationToken.None);
+        Assert.Equal(PlaceKind.Settlement, settlement.Results[0].Kind);
+        PlaceSearchResponse duplicates = await map.Search.SearchAsync("Садовая ул.", CancellationToken.None);
+        Assert.Equal(DuplicateContexts, duplicates.Results.Select(x => x.Context));
+        PlaceSearchResponse street = await map.Search.SearchAsync("вул. сад мінск", CancellationToken.None);
+        Assert.Equal("Мінск", Assert.Single(street.Results).Context);
+    }
+
+    [Fact]
+    public async Task ExactHouseCorpusWinsOverSuffixSuggestionAndUnmappedNumberIsEmpty()
+    {
+        using SearchMap map = new();
+        map.Add(1, "House", "Садовая", "Мінск", "12к20", "садовая", "мінск", "12к20");
+        map.Add(2, "House", "Садовая", "Мінск", "12к2", "садовая", "мінск", "12к2");
+        map.Add(3, "House", "Садовая", "Мінск", "12/1", "садовая", "мінск", "12/1");
+        map.Add(4, "Street", "Садовая", "Мінск", "", "садовая", "мінск");
+        map.Add(5, "House", "Садовая", "Мінск", "12ак3", "садовая", "мінск", "12ак3");
+
+        PlaceSearchResponse house = await map.Search.SearchAsync("№ 12 корп. 2 мінск садовая", CancellationToken.None);
+        Assert.Equal(OrderedCorpusNumbers, house.Results.Select(x => x.HouseNumber));
+        Assert.Equal("12/1", Assert.Single((await map.Search.SearchAsync("Садовая 12/1",
+            CancellationToken.None)).Results).HouseNumber);
+        Assert.Equal("12ак3", Assert.Single((await map.Search.SearchAsync("Садовая 12а к. 3",
+            CancellationToken.None)).Results).HouseNumber);
+        Assert.Empty((await map.Search.SearchAsync("Садовая 99а", CancellationToken.None)).Results);
+    }
+
+    [Fact]
+    public async Task StreetWithoutNumberDoesNotLoseMappedStreetToManyHouseRows()
+    {
+        using SearchMap map = new();
+        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        {
+            map.Add(index, "House", "Садовая", "Лагойск", "3", "садовая", "лагойск", "3");
+        }
+
+        map.Add(200, "Street", "Садовая", "Лагойск", "", "садовая", "лагойск");
+        Assert.Equal(PlaceKind.Street, Assert.Single((await map.Search.SearchAsync("Садовая",
+            CancellationToken.None)).Results).Kind);
+    }
+
+    [Theory]
+    [InlineData("Settlement", "Дубки", "дубкі")]
+    [InlineData("Street", "Лесная", "лясная")]
+    public async Task ExactNameAliasBeatsMoreThanOneHundredContextOnlyMatches(
+        string kind, string name, string alias)
+    {
+        using SearchMap map = new();
+        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        {
+            map.Add(index, "Street", "Другая улица", alias, "", "другая", alias);
+        }
+
+        map.Add(999, kind, name, "", "", alias, "\u001f" + alias);
+        PlaceSearchResponse response = await map.Search.SearchAsync(alias, CancellationToken.None);
+        Assert.Equal("999", response.Results[0].SourceId);
+        Assert.Equal(name, response.Results[0].Name);
+        Assert.Equal(PlaceSearchLimits.ResultCount, response.Results.Count);
+    }
+
+    [Fact]
+    public async Task ContextIntersectionPrecedesCandidateCap()
+    {
+        using SearchMap map = new();
+        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        {
+            map.Add(index, "Street", "Садовая", "Лагойск", "", "садовая", "лагойск");
+        }
+
+        map.Add(200, "Street", "Садовая", "Мінск", "", "садовая", "мінск");
+        Assert.Equal("Мінск", Assert.Single((await map.Search.SearchAsync("сад мін",
+            CancellationToken.None)).Results).Context);
+        PlaceSearchResponse broad = await map.Search.SearchAsync("сад", CancellationToken.None);
+        Assert.Equal(PlaceSearchLimits.ResultCount, broad.Results.Count);
+        PlaceSearchResponse repeated = await map.Search.SearchAsync("сад", CancellationToken.None);
+        Assert.Equal(broad.Results.Select(x => x.SourceId), repeated.Results.Select(x => x.SourceId));
+    }
+
+    [Fact]
+    public async Task EmptyOversizedAndCancelledQueriesDoNotEnumeratePlaces()
+    {
+        using SearchMap map = new();
+        map.Add(1, "Settlement", "Мінск", "", "", "мінск");
+        Assert.Empty((await map.Search.SearchAsync("  вул. №  ", CancellationToken.None)).Results);
+        Assert.Empty((await map.Search.SearchAsync(new string('а', PlaceSearchLimits.QueryLength + 1),
+            CancellationToken.None)).Results);
+        Assert.Empty((await map.Search.SearchAsync(string.Join(' ', Enumerable.Repeat("мінск",
+            PlaceSearchLimits.QueryTokens + 1)), CancellationToken.None)).Results);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            map.Search.SearchAsync("мінск", new CancellationToken(canceled: true)));
+    }
+
+    [Theory]
+    [InlineData("садлвая мін", "Садовая")]
+    [InlineData("саодвая мін", "Садовая")]
+    [InlineData("садвая мін", "Садовая")]
+    [InlineData("садоовая мін", "Садовая")]
+    public async Task OneEditFallbackReturnsOnlyMappedStreetInMatchingContext(string query, string expected)
+    {
+        using SearchMap map = new();
+        map.Add(1, "Street", "Садовая", "Мінск", "", "садовая", "мінск");
+        map.Add(2, "Street", "Садовая", "Лагойск", "", "садовая", "лагойск");
+        PlaceSearchResult result = Assert.Single((await map.Search.SearchAsync(query,
+            CancellationToken.None)).Results);
+        Assert.Equal(expected, result.Name);
+        Assert.Equal("Мінск", result.Context);
+    }
+
+    [Theory]
+    [InlineData("садллваа")]
+    [InlineData("содок")]
+    [InlineData("садовая 123456")]
+    public async Task FallbackDoesNotCorrectTwoEditsShortTermsOrHouseNumbers(string query)
+    {
+        using SearchMap map = new();
+        map.Add(1, "Street", "Садовая", "Мінск", "", "садовая", "мінск");
+        map.Add(2, "Settlement", "Садок", "", "", "садок");
+        map.Add(3, "House", "Садовая", "Мінск", "123457", "садовая", "мінск", "123457");
+        Assert.Empty((await map.Search.SearchAsync(query, CancellationToken.None)).Results);
+    }
+
+    [Fact]
+    public async Task FallbackDoesNotExpandExistingPrefixResults()
+    {
+        using SearchMap map = new();
+        map.Add(1, "Settlement", "Садовая", "", "", "садовая");
+        map.Add(2, "Settlement", "Садлвая", "", "", "садлвая");
+        Assert.Equal("Садовая", Assert.Single((await map.Search.SearchAsync("садова",
+            CancellationToken.None)).Results).Name);
+    }
+
+    [Fact]
+    public void PrefixIntersectionUsesBothBTreesWithoutTemporarySort()
+    {
+        using SearchMap map = new();
+        using SqliteConnection connection = map.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + SqlitePlaceSearch.CandidateSql(2, 0, exact: false, includeHouses: false, priorCount: 1);
+        command.Parameters.AddWithValue("$prior0", 1);
+        command.Parameters.AddWithValue("$term0", "сад");
+        command.Parameters.AddWithValue("$end0", "сад\uffff");
+        command.Parameters.AddWithValue("$term1", "мін");
+        command.Parameters.AddWithValue("$end1", "мін\uffff");
+        command.Parameters.AddWithValue("$limit", PlaceSearchLimits.CandidateCount);
+        using SqliteDataReader reader = command.ExecuteReader();
+        List<string> plan = [];
+        while (reader.Read())
+        {
+            plan.Add(reader.GetString(3));
+        }
+
+        Assert.Contains(plan, step => step.Contains("SEARCH seed USING PRIMARY KEY", StringComparison.Ordinal));
+        Assert.Contains(plan, step => step.Contains("SEARCH term USING COVERING INDEX search_tokens_by_place",
+            StringComparison.Ordinal));
+        Assert.DoesNotContain(plan, step => step.Contains("TEMP B-TREE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TypoProbesUseTokenEqualityAndIndexedContext()
+    {
+        using SearchMap map = new();
+        using SqliteConnection connection = map.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + SqlitePlaceSearch.CandidateSql(2, 0,
+            exact: false, includeHouses: false, priorCount: 0, variantCount: 2);
+        command.Parameters.AddWithValue("$variant0", "садовая");
+        command.Parameters.AddWithValue("$variant1", "садоваяя");
+        command.Parameters.AddWithValue("$term1", "мін");
+        command.Parameters.AddWithValue("$end1", "мін\uffff");
+        command.Parameters.AddWithValue("$limit", PlaceSearchLimits.CandidateCount);
+        using SqliteDataReader reader = command.ExecuteReader();
+        List<string> plan = [];
+        while (reader.Read())
+        {
+            plan.Add(reader.GetString(3));
+        }
+
+        Assert.Contains(plan, step => step.Contains("SEARCH seed USING PRIMARY KEY (token=?)", StringComparison.Ordinal));
+        Assert.Contains(plan, step => step.Contains("SEARCH term USING COVERING INDEX search_tokens_by_place",
+            StringComparison.Ordinal));
+        Assert.DoesNotContain(plan, step => step.Contains("TEMP B-TREE", StringComparison.Ordinal));
+    }
+
+    private sealed class SearchMap : IDisposable
+    {
+        private readonly string _directory = Directory.CreateTempSubdirectory().FullName;
+
+        public SearchMap(bool indexed = true)
+        {
+            using SqliteConnection connection = Open();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = indexed
+                ? """
+                  CREATE TABLE search_metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                  INSERT INTO search_metadata VALUES ('version','1');
+                  CREATE TABLE search_places(
+                      id INTEGER PRIMARY KEY, source_id TEXT UNIQUE NOT NULL, kind TEXT NOT NULL,
+                      name TEXT NOT NULL, context TEXT NOT NULL, house_number TEXT NOT NULL, names TEXT NOT NULL,
+                      wkb BLOB NOT NULL, minx REAL NOT NULL, miny REAL NOT NULL, maxx REAL NOT NULL, maxy REAL NOT NULL,
+                      longitude REAL NOT NULL, latitude REAL NOT NULL, anchor TEXT NOT NULL);
+                  CREATE TABLE search_tokens(token TEXT NOT NULL, place_id INTEGER NOT NULL,
+                      PRIMARY KEY(token,place_id)) WITHOUT ROWID;
+                  CREATE INDEX search_tokens_by_place ON search_tokens(place_id,token);
+                  """
+                : "CREATE TABLE terrain(id INTEGER PRIMARY KEY);";
+            command.ExecuteNonQuery();
+            Search = new SqlitePlaceSearch(_directory);
+        }
+
+        public SqlitePlaceSearch Search { get; }
+
+        public string DatabasePath => Path.Combine(_directory, "geodata.sqlite");
+
+        public void Add(int id, string kind, string name, string context, string house, params string[] tokens)
+        {
+            using SqliteConnection connection = Open();
+            using SqliteTransaction transaction = connection.BeginTransaction();
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO search_places VALUES($id, $id, $kind, $name, $context, $house, '[]',
+                    X'01010000000000000000003B400000000000804A40', 27, 53, 27, 53, 27, 53, '');
+                """;
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$kind", kind);
+            command.Parameters.AddWithValue("$name", name);
+            command.Parameters.AddWithValue("$context", context);
+            command.Parameters.AddWithValue("$house", house);
+            command.ExecuteNonQuery();
+            command.Parameters.Clear();
+            command.CommandText = "INSERT INTO search_tokens VALUES($token, $id);";
+            command.Parameters.AddWithValue("$id", id);
+            SqliteParameter token = command.Parameters.Add("$token", SqliteType.Text);
+            foreach (string value in tokens)
+            {
+                token.Value = value;
+                command.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+        }
+
+        public void Execute(string sql)
+        {
+            using SqliteConnection connection = Open();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
+
+        public SqliteConnection Open()
+        {
+            SqliteConnection connection = new(new SqliteConnectionStringBuilder
+            {
+                DataSource = DatabasePath,
+                Pooling = false
+            }.ToString());
+            connection.Open();
+            return connection;
+        }
+
+        public void Dispose() => Directory.Delete(_directory, recursive: true);
+    }
+}

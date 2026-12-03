@@ -98,6 +98,40 @@ def write_osm(path):
         points = [node(x, 500), node(x + 20, 500), node(x + 20, 520), node(x, 520)]
         way([*points, points[0]], tags)
     node(700, 700, {"place": "town", "name": "Contract town"})
+    node(750, 730, {"place": "village", "name:ru": "Ёлки", "name:be": "Елкі"})
+    line(
+        [(770, 730), (800, 730)],
+        {
+            "highway": "pedestrian",
+            "name:ru": "Лесная улица",
+            "name:be": "Лясная вуліца",
+            "addr:village": "Ёлки",
+        },
+    )
+    node(
+        785,
+        730,
+        {
+            "addr:street": "Лесная улица",
+            "addr:village": "Ёлки",
+            "addr:housenumber": "12А корп. 2",
+        },
+    )
+    for index in range(105):
+        x = 20 + 4 * index
+        line(
+            [(x, 820), (x + 1, 820)],
+            {
+                "highway": "pedestrian",
+                "name": f"Тестовая {index}",
+                "addr:village": "Позняя",
+            },
+        )
+    late = [node(700, 820), node(710, 820), node(710, 830), node(700, 830)]
+    way(
+        [*late, late[0]],
+        {"place": "village", "name": "Позняя", "landuse": "residential"},
+    )
     ET.ElementTree(osm).write(path, encoding="utf-8", xml_declaration=True)
 
 
@@ -138,6 +172,54 @@ class CrossLanguageContracts(unittest.TestCase):
         output = self.folder / "inspection.json"
         run("dotnet", str(VERIFY), "--inspect-features", str(package), str(output))
         return json.loads(output.read_text(encoding="utf-8"))
+
+    def inspect_search(self, package, query):
+        output = self.folder / "place-search.json"
+        queries = self.folder / "place-queries.json"
+        queries.write_text(json.dumps([query]), encoding="utf-8")
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--inspect-place-search",
+            str(package),
+            str(queries),
+            str(output),
+        )
+        return json.loads(output.read_text(encoding="utf-8"))["searches"][0]
+
+    def test_python_address_package_is_searchable_with_shipped_reader(self):
+        manifest = json.loads(
+            (self.package / "manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["search_index_version"], 1)
+        loaded = self.inspect_search(self.package, "№ 12а к 2 вул. Лясная Ёлки")
+        self.assertEqual(loaded["availability"], "Available")
+        self.assertEqual(len(loaded["results"]), 1)
+        address = loaded["results"][0]
+        self.assertEqual(address["kind"], "House")
+        self.assertEqual(address["houseNumber"], "12А корп. 2")
+        self.assertEqual(address["context"], "Ёлки")
+        self.assertGreater(address["wkbBytes"], 0)
+        self.assertTrue(address["markerInBounds"])
+
+        typo = self.inspect_search(self.package, "Ляснаа Ёлки")
+        self.assertEqual([item["kind"] for item in typo["results"]], ["Street"])
+        self.assertEqual(self.inspect_search(self.package, "Лясная 999")["results"], [])
+        shutil.copytree(self.package, self.folder / "legacy")
+        with closing(
+            sqlite3.connect(self.folder / "legacy" / "geodata.sqlite")
+        ) as connection:
+            connection.executescript(
+                "DROP TABLE search_tokens; DROP TABLE search_places; DROP TABLE search_metadata;"
+            )
+        legacy = self.inspect_search(self.folder / "legacy", "Лясная")
+        self.assertEqual(legacy, {"availability": "MissingIndex", "results": []})
+
+    def test_late_named_settlement_precedes_more_than_one_hundred_context_matches(self):
+        result = self.inspect_search(self.package, "позняя")
+        self.assertEqual(len(result["results"]), 20)
+        self.assertEqual(result["results"][0]["kind"], "Settlement")
+        self.assertEqual(result["results"][0]["name"], "Позняя")
 
     def test_python_v3_reader_preserves_kinds_road_links_and_source_topology(self):
         loaded = self.inspect(self.package)
@@ -250,6 +332,10 @@ class CrossLanguageContracts(unittest.TestCase):
             (self.package / "geodata.sqlite").read_bytes(),
         )
         self.assertEqual(self.inspect(installed), self.inspect(self.package))
+        self.assertEqual(
+            self.inspect_search(installed, "Лясная"),
+            self.inspect_search(self.package, "Лясная"),
+        )
         self.assertFalse((installed / "geodata.sqlite.tmp").exists())
 
     def test_v3_missing_required_links_table_is_rejected_by_csharp_reader(self):

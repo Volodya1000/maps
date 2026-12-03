@@ -44,6 +44,8 @@ public interface IMapAdapter : IDisposable
 
     void SetElevationCursor(GeoCoordinate? coordinate);
 
+    void SetSearchResult(PlaceSearchResult? result) { }
+
     void SetProgress(RouteProgressState? progress);
 
     void SetLocation(LocationMeasurement? location, HeadingMeasurement? heading, bool isInsideCoverage);
