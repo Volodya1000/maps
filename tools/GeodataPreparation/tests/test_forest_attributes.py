@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -86,7 +87,10 @@ class ForestAttributePackages(unittest.TestCase):
                     "forest_attributes_version"
                 ),
             )
-            with sqlite3.connect(output / "geodata.sqlite") as connection:
+            with (
+                closing(sqlite3.connect(output / "geodata.sqlite")) as connection,
+                connection,
+            ):
                 connection.execute("DROP TABLE forest_attributes")
             subprocess.run([*args, "--finalize-only"], check=True, capture_output=True)
             self.assertNotIn(
@@ -125,7 +129,12 @@ class ForestAttributePackages(unittest.TestCase):
                     )
                     manifest = json.loads((output / "manifest.json").read_text())
                     self.assertEqual(1, manifest.get("forest_attributes_version"))
-                    with sqlite3.connect(output / "geodata.sqlite") as connection:
+                    with (
+                        closing(
+                            sqlite3.connect(output / "geodata.sqlite")
+                        ) as connection,
+                        connection,
+                    ):
                         self.assertEqual(
                             6,
                             connection.execute(

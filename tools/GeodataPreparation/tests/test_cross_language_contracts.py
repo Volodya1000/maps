@@ -180,7 +180,7 @@ class CrossLanguageContracts(unittest.TestCase):
             manifest_path = output / "manifest.json"
             manifest = json.loads(manifest_path.read_text())
             database = output / "geodata.sqlite"
-            with sqlite3.connect(database) as connection:
+            with closing(sqlite3.connect(database)) as connection, connection:
                 connection.execute("PRAGMA ignore_check_constraints=ON")
                 connection.execute(
                     "UPDATE forest_attributes SET leaf_type=99 WHERE feature_id=(SELECT id FROM features WHERE source_id='way/1')"
@@ -215,7 +215,7 @@ class CrossLanguageContracts(unittest.TestCase):
         manifest_path = self.package / "manifest.json"
         manifest = json.loads(manifest_path.read_text())
         database = self.package / "geodata.sqlite"
-        with sqlite3.connect(database) as connection:
+        with closing(sqlite3.connect(database)) as connection, connection:
             connection.execute("DROP TABLE forest_attributes")
         manifest["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
         for version in (1, 2):
