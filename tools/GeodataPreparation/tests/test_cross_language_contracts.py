@@ -230,7 +230,11 @@ class CrossLanguageContracts(unittest.TestCase):
         )
 
     def test_synthetic_conditional_road_tags_never_become_proposals(self):
-        for key in ("oneway:conditional", "lanes:both_ways:conditional"):
+        for key in (
+            "oneway:conditional",
+            "lanes:both_ways:conditional",
+            "surface:conditional",
+        ):
             with self.subTest(key=key):
                 source = self.folder / "conditional.osm"
                 document = ET.parse(ROOT / "samples/synthetic-enclosed-forest.osm")

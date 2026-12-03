@@ -85,7 +85,7 @@ class RoadAttributePackages(unittest.TestCase):
                 rows.append(row)
             self.assertEqual(rows[0], rows[1])
 
-    def test_conditional_lane_and_direction_tags_are_retained_and_ineligible(self):
+    def test_all_conditional_road_tags_are_retained_and_ineligible(self):
         sys.path.insert(0, str(TOOLS))
         from road_attributes import normalize
 
@@ -95,6 +95,9 @@ class RoadAttributePackages(unittest.TestCase):
             "lanes:forward:conditional",
             "lanes:backward:conditional",
             "lanes:both_ways:conditional",
+            "surface:conditional",
+            "highway:conditional",
+            "turn:lanes:conditional",
         ):
             with self.subTest(key=key):
                 result = normalize(
