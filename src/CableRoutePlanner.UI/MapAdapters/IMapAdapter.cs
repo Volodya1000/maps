@@ -36,6 +36,8 @@ public interface IMapAdapter : IDisposable
 
     Task SetFeaturesAsync(IReadOnlyList<MapFeature> features);
 
+    Task<MapFeature?> FindForestAsync(GeoCoordinate coordinate, CancellationToken cancellationToken);
+
     void SetPoints(IReadOnlyList<WaypointRow> points);
 
     void SetRouteVertices(IReadOnlyList<RouteVertexRow> vertices, bool showAll = false);

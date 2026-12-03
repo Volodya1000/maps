@@ -30,7 +30,8 @@ internal static class MapLayerBindings
             .DistinctUntilChanged()
             .Subscribe(adapter.SetElevationCursor)
             .DisposeWith(lifetime);
-        viewModel.WhenAnyValue(vm => vm.AddMode).Subscribe(adapter.SetAddMode).DisposeWith(lifetime);
+        viewModel.WhenAnyValue(vm => vm.AddMode, vm => vm.IsForestInspectionEnabled)
+            .Subscribe(state => adapter.SetAddMode(state.Item1 || state.Item2)).DisposeWith(lifetime);
         if (viewModel.Tracking is { } tracking)
         {
             tracking.WhenAnyValue(vm => vm.CurrentLocation, vm => vm.CurrentHeading)

@@ -2,6 +2,13 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:CableRoutePlanner.UI.Controls">
+    <Style Selector="Border.forest-information">
+        <Setter Property="Margin" Value="14" />
+        <Setter Property="Padding" Value="10" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Background" Value="{DynamicResource AppOverlayBrush}" />
+        <Setter Property="CornerRadius" Value="8" />
+    </Style>
     <Style Selector="TabControl.map-tool-tabs TabItem">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Padding" Value="8,10" />

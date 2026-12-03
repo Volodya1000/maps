@@ -43,6 +43,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private const double MapReloadResolutionRatio = 1.25;
     private readonly MapControl _control;
+    private readonly IGeodataRepository? _geodata;
+    private IReadOnlyList<MapFeature> _inspectionFeatures = [];
 
     private readonly MemoryLayer _base;
 
@@ -154,6 +156,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
+        _geodata = geodata;
         _base = new MemoryLayer("Офлайн OSM")
         {
             Style = null
@@ -319,6 +322,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 }
 
                 _base.Features = prepared.Terrain;
+                _inspectionFeatures = snapshot;
                 _annotations.SetFeatures(prepared.Annotations);
                 _base.DataHasChanged();
                 _control.RefreshGraphics();
@@ -337,6 +341,25 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         {
             // A newer viewport or disposal replaced this preparation.
         }
+    }
+
+    public async Task<MapFeature?> FindForestAsync(GeoCoordinate coordinate, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MapFeature> features = _inspectionFeatures;
+        if (_geodata is not null)
+        {
+            // Source polygons preserve holes and attributes omitted from raster/display LOD.
+            GeoBounds pointBounds = new(coordinate.Longitude, coordinate.Latitude, coordinate.Longitude, coordinate.Latitude);
+            features = await _geodata.QueryAsync(pointBounds, cancellationToken).ConfigureAwait(false);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        WKBReader reader = new();
+        NetTopologySuite.Geometries.Point point = new(coordinate.Longitude, coordinate.Latitude);
+        return features.Where(feature => feature.Kind == TerrainKind.Forest)
+            .Select(feature => (Feature: feature, Geometry: reader.Read(feature.Wkb)))
+            .Where(hit => hit.Geometry is Polygon or MultiPolygon && hit.Geometry.Covers(point))
+            .OrderBy(hit => hit.Geometry.Area).ThenBy(hit => hit.Feature.Id)
+            .Select(hit => hit.Feature).FirstOrDefault();
     }
 
     internal static IFeature[] PrepareFeatures(
