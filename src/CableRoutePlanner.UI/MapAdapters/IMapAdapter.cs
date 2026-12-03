@@ -14,6 +14,9 @@ public interface IMapAdapter : IDisposable
     IObservable<int> RouteVertexSelectedStream { get; }
     IObservable<MapViewportState> ViewportStateChangedStream { get; }
 
+    IObservable<PlaceSearchResult> SearchFocusFailedStream =>
+        System.Reactive.Linq.Observable.Empty<PlaceSearchResult>();
+
     MapViewportState? CurrentViewportState { get; }
 
     bool IsFollowing { get; }
@@ -43,6 +46,8 @@ public interface IMapAdapter : IDisposable
     void SetRoutes(IReadOnlyList<RouteAlternative> routes, Guid? selectedId);
 
     void SetElevationCursor(GeoCoordinate? coordinate);
+
+    void SetSearchResult(PlaceSearchResult? result) { }
 
     void SetProgress(RouteProgressState? progress);
 

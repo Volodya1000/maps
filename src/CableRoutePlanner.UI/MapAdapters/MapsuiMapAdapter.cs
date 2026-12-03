@@ -22,7 +22,7 @@ using System.Reactive.Subjects;
 
 namespace CableRoutePlanner.UI.MapAdapters;
 
-public sealed class MapsuiMapAdapter : IMapAdapter
+public sealed partial class MapsuiMapAdapter : IMapAdapter
 {
     private readonly Subject<(GeoBounds Bounds, double Resolution)> _viewportChanged = new();
     private readonly Subject<GeoCoordinate> _pointAdded = new();
@@ -187,6 +187,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         control.Map.Layers.Add(_progress);
         control.Map.Layers.Add(_roadContacts);
         control.Map.Layers.Add(_routeVertices);
+        control.Map.Layers.Add(_placeSearch);
         control.Map.Layers.Add(_points);
         control.Map.Layers.Add(_elevationCursor);
         control.Map.Layers.Add(_location);
@@ -264,6 +265,10 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             Viewport viewport = _control.Map.Navigator.Viewport;
             if (viewport.Width > 0 && viewport.Height > 0)
             {
+                if (TryFocusPendingSearchExtent())
+                {
+                    return;
+                }
                 if (_restoredViewportState is { } restored)
                 {
                     _control.Map.Navigator.SetViewport(viewport with
@@ -1054,6 +1059,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             return;
         }
         _disposed = true;
+        _searchFocusFailed.OnCompleted();
+        _searchFocusFailed.Dispose();
         _viewportChanged.OnCompleted();
         _pointAdded.OnCompleted();
         _pointMoved.OnCompleted();

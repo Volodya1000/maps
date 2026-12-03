@@ -12,6 +12,7 @@ public static class PersistenceServiceCollectionExtensions
         string? elevationTemporaryDirectory = null)
     {
         services.AddSingleton<IGeodataRepository>(_ => new SqliteGeodataRepository(dataDirectory));
+        services.AddSingleton<IPlaceSearch>(_ => new SqlitePlaceSearch(dataDirectory));
         services.AddSingleton<IElevationProvider>(_ => File.Exists(Path.Combine(dataDirectory, "elevation", "index.json"))
             ? new TiledElevationProvider(dataDirectory, elevationTemporaryDirectory)
             : new SqliteElevationProvider(dataDirectory, elevationTemporaryDirectory));

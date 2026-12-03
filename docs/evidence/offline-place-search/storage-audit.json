@@ -1,0 +1,387 @@
+{
+  "measured_head": "5a6f946cfc4813c560eba94a10a5b6cc363a9c0a",
+  "baseline": "8cf77fd75f8253858acbe6bdc3621390a4313eb5",
+  "source_sha256": "a6c023fe71f4516695e221679a45ecd6d1bec1f84c13d8e9adc68d09613e82d1",
+  "bounds": [
+    27.48,
+    53.93,
+    27.53,
+    53.96
+  ],
+  "sqlite_version": "3.53.1",
+  "python": "3.12.14",
+  "feature_count": 2120,
+  "feature_rows_sha256": "bfe722f3135a29cff7616ded0ca79ebf7c478420bf49a97621a9e2ba324ff81f",
+  "baseline_size": {
+    "raw_bytes": 684032,
+    "gzip_level6_mtime0_bytes": 355675,
+    "sha256": "58be415316486af542d5790940e2a211155ec47156e3592a850eb62eb4516671"
+  },
+  "search_size": {
+    "raw_bytes": 1085440,
+    "gzip_level6_mtime0_bytes": 522469,
+    "sha256": "30058b96772db8c57d8d15ef8803c28c2baa78a4702258a8008ac4666a3e0f19"
+  },
+  "increase": {
+    "raw_bytes": {
+      "delta": 401408,
+      "increase_percent": 58.68263473053892
+    },
+    "gzip_level6_mtime0_bytes": {
+      "delta": 166794,
+      "increase_percent": 46.895058691220925
+    }
+  },
+  "dbstat_current": [
+    {
+      "name": "features",
+      "pages": 135,
+      "allocated_bytes": 552960,
+      "payload_bytes": 492408,
+      "unused_bytes": 47178
+    },
+    {
+      "name": "search_places",
+      "pages": 69,
+      "allocated_bytes": 282624,
+      "payload_bytes": 252577,
+      "unused_bytes": 25127
+    },
+    {
+      "name": "feature_index_node",
+      "pages": 24,
+      "allocated_bytes": 98304,
+      "payload_bytes": 83776,
+      "unused_bytes": 13838
+    },
+    {
+      "name": "search_tokens_by_place",
+      "pages": 11,
+      "allocated_bytes": 45056,
+      "payload_bytes": 33370,
+      "unused_bytes": 4478
+    },
+    {
+      "name": "search_tokens",
+      "pages": 11,
+      "allocated_bytes": 45056,
+      "payload_bytes": 33370,
+      "unused_bytes": 4478
+    },
+    {
+      "name": "feature_index_rowid",
+      "pages": 6,
+      "allocated_bytes": 24576,
+      "payload_bytes": 8480,
+      "unused_bytes": 5539
+    },
+    {
+      "name": "sqlite_autoindex_search_places_1",
+      "pages": 5,
+      "allocated_bytes": 20480,
+      "payload_bytes": 11188,
+      "unused_bytes": 7289
+    },
+    {
+      "name": "sqlite_schema",
+      "pages": 1,
+      "allocated_bytes": 4096,
+      "payload_bytes": 2104,
+      "unused_bytes": 1837
+    },
+    {
+      "name": "sqlite_autoindex_search_metadata_1",
+      "pages": 1,
+      "allocated_bytes": 4096,
+      "payload_bytes": 52,
+      "unused_bytes": 4027
+    },
+    {
+      "name": "search_metadata",
+      "pages": 1,
+      "allocated_bytes": 4096,
+      "payload_bytes": 53,
+      "unused_bytes": 4023
+    },
+    {
+      "name": "feature_index_parent",
+      "pages": 1,
+      "allocated_bytes": 4096,
+      "payload_bytes": 266,
+      "unused_bytes": 3554
+    }
+  ],
+  "logical_geometry": [
+    {
+      "kind": "House",
+      "rows": 600,
+      "wkb_payload_bytes": 111392
+    },
+    {
+      "kind": "Street",
+      "rows": 49,
+      "wkb_payload_bytes": 18607
+    }
+  ],
+  "exact_duplicate_original_geometry": [
+    {
+      "kind": "House",
+      "rows": 185,
+      "wkb_payload_bytes": 21429
+    },
+    {
+      "kind": "Street",
+      "rows": 23,
+      "wkb_payload_bytes": 4963
+    }
+  ],
+  "decision": "No versioned production change: the largest component is place records with mostly distinct exact geometry, not one dominant redundant representation. Required token B-trees alone exceed this small fixture allowance; a budget-compliant reduction would require a separately designed representation change. No speculative rewrite.",
+  "queries_at_measured_head": [
+    {
+      "case": "numeric-street",
+      "query": "Минск 8 Марта",
+      "measurements": {
+        "firstSearchMilliseconds": 59.9218,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.8206,
+        "warmP95Milliseconds": 2.3745,
+        "allocatedBytes": 7484680,
+        "peakWorkingSetBytes": 54206464
+      }
+    },
+    {
+      "case": "late-exact-house",
+      "query": "Минск 8 Марта 8",
+      "measurements": {
+        "firstSearchMilliseconds": 59.6568,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.8239,
+        "warmP95Milliseconds": 2.3846,
+        "allocatedBytes": 7494832,
+        "peakWorkingSetBytes": 53858304
+      }
+    },
+    {
+      "case": "reordered-exact-house",
+      "query": "8 8 Марта Минск",
+      "measurements": {
+        "firstSearchMilliseconds": 81.987,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.5186,
+        "warmP95Milliseconds": 1.8877,
+        "allocatedBytes": 7496880,
+        "peakWorkingSetBytes": 53940224
+      }
+    },
+    {
+      "case": "earlier-number-house",
+      "query": "Минск 8 Марта 1105",
+      "measurements": {
+        "firstSearchMilliseconds": 53.9924,
+        "warmCount": 40,
+        "warmP50Milliseconds": 0.8398,
+        "warmP95Milliseconds": 0.9857,
+        "allocatedBytes": 2451504,
+        "peakWorkingSetBytes": 48816128
+      }
+    },
+    {
+      "case": "unmapped-number",
+      "query": "Минск 8 Марта 9999",
+      "measurements": {
+        "firstSearchMilliseconds": 45.8999,
+        "warmCount": 40,
+        "warmP50Milliseconds": 0.7602,
+        "warmP95Milliseconds": 1.2686,
+        "allocatedBytes": 2233688,
+        "peakWorkingSetBytes": 48566272
+      }
+    },
+    {
+      "case": "corpus-by",
+      "query": "Ёлки Лясная 12Ак2",
+      "measurements": {
+        "firstSearchMilliseconds": 51.7784,
+        "warmCount": 40,
+        "warmP50Milliseconds": 0.7263,
+        "warmP95Milliseconds": 1.0082,
+        "allocatedBytes": 2186016,
+        "peakWorkingSetBytes": 48869376
+      }
+    },
+    {
+      "case": "long-object-own-name",
+      "query": "8 Марта",
+      "measurements": {
+        "firstSearchMilliseconds": 60.6153,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.3156,
+        "warmP95Milliseconds": 2.0387,
+        "allocatedBytes": 9942104,
+        "peakWorkingSetBytes": 57540608
+      }
+    },
+    {
+      "case": "public-house",
+      "query": "Піянерская 9",
+      "measurements": {
+        "firstSearchMilliseconds": 49.4558,
+        "warmCount": 40,
+        "warmP50Milliseconds": 0.6979,
+        "warmP95Milliseconds": 0.9496,
+        "allocatedBytes": 1910880,
+        "peakWorkingSetBytes": 48926720
+      }
+    },
+    {
+      "case": "public-street",
+      "query": "Тихая",
+      "measurements": {
+        "firstSearchMilliseconds": 44.3845,
+        "warmCount": 40,
+        "warmP50Milliseconds": 0.5397,
+        "warmP95Milliseconds": 0.8928,
+        "allocatedBytes": 1290352,
+        "peakWorkingSetBytes": 48140288
+      }
+    }
+  ],
+  "limitations": [
+    "Small public Minsk fragment only; no national extrapolation",
+    "OS file cache uncontrolled; first query includes JIT",
+    "Linux shipped reader; not Android device latency",
+    "Allocations include report projections",
+    "No isolated search/no-search country baseline; country +10% not established"
+  ],
+  "ranking_fix": {
+    "base_head": "5a6f946cfc4813c560eba94a10a5b6cc363a9c0a",
+    "reader_source_sha256": "b86a0e5cb1a5e439db208888d867954db551ebe159321f378a02d6edf4416cb1",
+    "data_recipe_changed": false,
+    "schema_version_changed": false,
+    "fixed_suite_fixture_sha256": "a4bd74a41b346003f9ca1d92fc9b6b55ebbf02af9430ff10403c6e7e0f0176af",
+    "queries_per_case": 41,
+    "warm_per_case": 40,
+    "queries": [
+      {
+        "case": "numeric-street",
+        "query": "Минск 8 Марта",
+        "measurements": {
+          "firstSearchMilliseconds": 56.8901,
+          "warmCount": 40,
+          "warmP50Milliseconds": 1.7801,
+          "warmP95Milliseconds": 2.4368,
+          "allocatedBytes": 12378856,
+          "peakWorkingSetBytes": 59957248
+        }
+      },
+      {
+        "case": "late-exact-house",
+        "query": "Минск 8 Марта 8",
+        "measurements": {
+          "firstSearchMilliseconds": 62.6628,
+          "warmCount": 40,
+          "warmP50Milliseconds": 1.6645,
+          "warmP95Milliseconds": 2.0128,
+          "allocatedBytes": 9358432,
+          "peakWorkingSetBytes": 56897536
+        }
+      },
+      {
+        "case": "reordered-exact-house",
+        "query": "8 8 Марта Минск",
+        "measurements": {
+          "firstSearchMilliseconds": 75.3507,
+          "warmCount": 40,
+          "warmP50Milliseconds": 1.6853,
+          "warmP95Milliseconds": 3.7486,
+          "allocatedBytes": 9358488,
+          "peakWorkingSetBytes": 57372672
+        }
+      },
+      {
+        "case": "earlier-number-house",
+        "query": "Минск 8 Марта 1105",
+        "measurements": {
+          "firstSearchMilliseconds": 135.1059,
+          "warmCount": 40,
+          "warmP50Milliseconds": 1.2328,
+          "warmP95Milliseconds": 2.1322,
+          "allocatedBytes": 3983952,
+          "peakWorkingSetBytes": 51466240
+        }
+      },
+      {
+        "case": "unmapped-number",
+        "query": "Минск 8 Марта 9999",
+        "measurements": {
+          "firstSearchMilliseconds": 47.0287,
+          "warmCount": 40,
+          "warmP50Milliseconds": 0.9502,
+          "warmP95Milliseconds": 1.2472,
+          "allocatedBytes": 3754048,
+          "peakWorkingSetBytes": 50147328
+        }
+      },
+      {
+        "case": "corpus-by",
+        "query": "Ёлки Лясная 12Ак2",
+        "measurements": {
+          "firstSearchMilliseconds": 54.2373,
+          "warmCount": 40,
+          "warmP50Milliseconds": 0.8732,
+          "warmP95Milliseconds": 1.2173,
+          "allocatedBytes": 3110912,
+          "peakWorkingSetBytes": 50110464
+        }
+      },
+      {
+        "case": "long-object-own-name",
+        "query": "8 Марта",
+        "measurements": {
+          "firstSearchMilliseconds": 54.6417,
+          "warmCount": 40,
+          "warmP50Milliseconds": 1.5722,
+          "warmP95Milliseconds": 1.7943,
+          "allocatedBytes": 11801888,
+          "peakWorkingSetBytes": 59076608
+        }
+      },
+      {
+        "case": "public-house",
+        "query": "Піянерская 9",
+        "measurements": {
+          "firstSearchMilliseconds": 57.1146,
+          "warmCount": 40,
+          "warmP50Milliseconds": 0.8824,
+          "warmP95Milliseconds": 1.15,
+          "allocatedBytes": 2564872,
+          "peakWorkingSetBytes": 49696768
+        }
+      },
+      {
+        "case": "public-street",
+        "query": "Тихая",
+        "measurements": {
+          "firstSearchMilliseconds": 52.8172,
+          "warmCount": 40,
+          "warmP50Milliseconds": 0.5076,
+          "warmP95Milliseconds": 0.7358,
+          "allocatedBytes": 1335376,
+          "peakWorkingSetBytes": 48320512
+        }
+      }
+    ],
+    "observed_numeric_street_result": "way/90000000 first; exact 65,561-byte WKB, 4,097 vertices",
+    "observed_house_result": "House8 first for Минск8Марта8 after105 earlier houses;9999 absent",
+    "comparison_limit": "Previous contextual numeric-street output omitted the long geometry. Current measurement includes it; not identical payload performance. OS cache uncontrolled; not a country/Android claim.",
+    "limits": {
+      "query_tokens": 12,
+      "own_name_keys_maximum": 4095,
+      "keys_per_sql_batch": 400,
+      "exact_street_slots_maximum": 20,
+      "total_candidate_limit": 100,
+      "result_limit": 20
+    },
+    "tradeoff": "Up to20 exact street interpretations consume the shared100-slot pool; matching explicit-house interpretations still rank first. Visited SQLite rows/callback invocations are not guaranteed constant, although probes use own-name equality and indexed context."
+  }
+}

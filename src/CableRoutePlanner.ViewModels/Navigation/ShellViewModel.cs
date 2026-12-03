@@ -155,6 +155,16 @@ public sealed class ShellViewModel : ReactiveObject, IDisposable
         });
     }
 
+    public bool TryClosePlaceSearch()
+    {
+        if (!IsMap || !_map.Search.IsOpen)
+        {
+            return false;
+        }
+        _map.Search.Close.Execute().Subscribe();
+        return true;
+    }
+
     public bool RequestClose(Action close)
     {
         if (_allowCloseWithUnsavedChanges)

@@ -24,6 +24,13 @@
                 x:Name="MapOverlay"
                 Grid.RowSpan="2"
                 DataContext="{Binding}" />
+            <local:PlaceSearchView
+                Grid.RowSpan="2"
+                Margin="14,14,72,0"
+                MaxWidth="560"
+                VerticalAlignment="Top"
+                HorizontalAlignment="Stretch"
+                ViewModel="{Binding Search}" />
         </Grid>
         <Border
             x:Name="SidePanel"

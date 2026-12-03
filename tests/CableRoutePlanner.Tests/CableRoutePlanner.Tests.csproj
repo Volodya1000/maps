@@ -2,6 +2,8 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- Preserve per-test progress if the outer timeout prevents TRX completion. -->
+    <VSTestVerbosity Condition="'$(VSTestVerbosity)' == ''">normal</VSTestVerbosity>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/CableRoutePlanner.UI/CableRoutePlanner.UI.csproj" />
