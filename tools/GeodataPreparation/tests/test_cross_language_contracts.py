@@ -295,6 +295,124 @@ class CrossLanguageContracts(unittest.TestCase):
             self.inspect_search(package, "Минск 8 Марта 9999")["results"], []
         )
 
+    def _assert_generated_crowded_address(self, literal_street):
+        for mapped_alias in (False, True):
+            with self.subTest(literal_street=literal_street, mapped_alias=mapped_alias):
+                root = ET.Element(
+                    "osm", version="0.6", generator="crowded-address-regression"
+                )
+                ET.SubElement(
+                    root,
+                    "bounds",
+                    minlon="27",
+                    minlat="54",
+                    maxlon="27.01",
+                    maxlat="54.01",
+                )
+
+                def node(ident, x, y, tags=None, parent=root):
+                    item = ET.SubElement(
+                        parent,
+                        "node",
+                        id=str(ident),
+                        version="1",
+                        lon=str(27 + x / 100000),
+                        lat=str(54 + y / 100000),
+                    )
+                    for key, value in (tags or {}).items():
+                        ET.SubElement(item, "tag", k=key, v=value)
+
+                for index in range(105):
+                    node(
+                        index + 1,
+                        20 + 4 * index,
+                        100,
+                        {
+                            "addr:street": f"8 Марта Северная {1001 + index}",
+                            "addr:city": "Минск",
+                            "addr:housenumber": "8",
+                        },
+                    )
+                primary = "Восьмого Марта" if mapped_alias else "8 Марта"
+                node(
+                    1000,
+                    500,
+                    100,
+                    {
+                        "addr:street": primary,
+                        "addr:city": "Минск",
+                        "addr:housenumber": "8",
+                    },
+                )
+                for ident, x, y in (
+                    (2001, 10, 200),
+                    (2002, 900, 200),
+                    (2003, 10, 300),
+                    (2004, 900, 300),
+                ):
+                    node(ident, x, y)
+
+                for index in range(105):
+                    node(4000 + 2 * index, 20 + 4 * index, 350)
+                    node(4001 + 2 * index, 22 + 4 * index, 350)
+
+                def street(ident, refs, names, parent=root):
+                    item = ET.SubElement(parent, "way", id=str(ident), version="1")
+                    for ref in refs:
+                        ET.SubElement(item, "nd", ref=str(ref))
+                    for key, value in {
+                        "highway": "residential",
+                        "addr:city": "Минск",
+                        **names,
+                    }.items():
+                        ET.SubElement(item, "tag", k=key, v=value)
+
+                street(2000, (2001, 2002), {"name": primary, "alt_name": "8 Марта"})
+                if literal_street:
+                    street(2005, (2003, 2004), {"name": "8 Марта 8"})
+                for index in range(105):
+                    street(
+                        4000 + index,
+                        (4000 + 2 * index, 4001 + 2 * index),
+                        {"name": f"8 Марта Северная {1001 + index}"},
+                    )
+                source = self.folder / f"crowded-{literal_street}-{mapped_alias}.osm"
+                package = source.with_suffix("")
+                ET.ElementTree(root).write(
+                    source, encoding="utf-8", xml_declaration=True
+                )
+                run(
+                    sys.executable,
+                    str(ROOT / "tools/GeodataPreparation/prepare.py"),
+                    "--osm",
+                    str(source),
+                    "--expected-sha256",
+                    hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "--bounds",
+                    "27",
+                    "54",
+                    "27.01",
+                    "54.01",
+                    "--output",
+                    str(package),
+                )
+                for query in ("Минск 8 Марта 8", "8 Минск Марта 8"):
+                    result = self.inspect_search(package, query)
+                    self.assertEqual(result["availability"], "Available")
+                    self.assertEqual(len(result["results"]), 20)
+                    self.assertEqual(result["results"][0]["sourceId"], "node/1000")
+                    self.assertEqual(result["results"][0]["houseNumber"], "8")
+                    if literal_street:
+                        self.assertEqual(result["results"][1]["sourceId"], "way/2005")
+                no_house = self.inspect_search(package, "Минск 8 Марта")
+                self.assertEqual(no_house["results"][0]["sourceId"], "way/2000")
+
+    def test_generated_crowded_exact_address_without_literal_street(self):
+        self._assert_generated_crowded_address(False)
+
+    def test_generated_crowded_exact_address_with_literal_street(self):
+        self._assert_generated_crowded_address(True)
+
     def test_python_v3_reader_preserves_kinds_road_links_and_source_topology(self):
         loaded = self.inspect(self.package)
         self.assertEqual(loaded["schemaVersion"], 3)
