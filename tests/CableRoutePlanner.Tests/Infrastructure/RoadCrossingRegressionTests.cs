@@ -2,6 +2,8 @@ using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.Infrastructure.Geography;
 using CableRoutePlanner.Infrastructure.Routing;
+using CableRoutePlanner.Persistence;
+using CableRoutePlanner.ViewModels;
 using NetTopologySuite.Geometries;
 using Xunit;
 
@@ -10,6 +12,183 @@ namespace CableRoutePlanner.Tests;
 public sealed class RoadCrossingRegressionTests
 {
     private static readonly LocalProjection Projection = new(TestData.P(0, 0));
+
+    [Theory]
+    [InlineData(RoadSurface.Dirt, TerrainKind.Forest)]
+    [InlineData(RoadSurface.Sand, TerrainKind.Forest)]
+    [InlineData(RoadSurface.Dirt, TerrainKind.Field)]
+    [InlineData(RoadSurface.Sand, TerrainKind.Field)]
+    public async Task VerifiedSurfaceOpensTheEnclosedRingWithoutRemovingTerrainCost(RoadSurface surface, TerrainKind terrain)
+    {
+        MapFeature ring = WithSurface(TestData.Line(1, TerrainKind.Road,
+            (60, 60), (220, 60), (220, 220), (60, 220), (60, 60)), surface);
+        IReadOnlyList<RouteAlternative> routes = await TestData.Planner(ring,
+            TestData.Polygon(2, terrain, 65, 65, 215, 215)).PlanAsync(
+                [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default);
+
+        Assert.All(routes, route =>
+        {
+            Assert.Equal(1, route.Metrics.RoadCrossings);
+            RoadCrossingEvent crossing = Assert.Single(route.RoadCrossingEvents!);
+            Assert.Equal(surface == RoadSurface.Dirt ? RoadCrossingKind.DirectDirt : RoadCrossingKind.DirectSand, crossing.Kind);
+            Assert.True((terrain == TerrainKind.Forest ? route.Metrics.ForestMetres : route.Metrics.FieldMetres) > 60);
+            Assert.Equal(0, route.Metrics.PotentialBridgeCrossings);
+            Assert.Equal(0, route.Metrics.ApprovedWaterCrossings);
+            Assert.Equal(0, route.Metrics.PotentialGasPipelineCrossings);
+        });
+    }
+
+    [Theory]
+    [InlineData(RoadSurface.Dirt, true)]
+    [InlineData(RoadSurface.Sand, true)]
+    [InlineData(RoadSurface.Asphalt, false)]
+    [InlineData(RoadSurface.Unknown, false)]
+    [InlineData(RoadSurface.Other, false)]
+    [InlineData(RoadSurface.Conflict, false)]
+    public void SurfaceAllowanceIsIdenticalForSearchAndFinalSegments(RoadSurface surface, bool permitted)
+    {
+        TerrainEvaluator evaluator = new([WithSurface(TestData.Line(1, TerrainKind.Road,
+            (100, -100), (100, 100)), surface)], Projection);
+        Assert.Equal(permitted, evaluator.Evaluate(At(50, 0), At(150, 0)) is not null);
+        Assert.Equal(permitted, evaluator.EvaluateForSearch(At(50, 0), At(150, 0)) is not null);
+    }
+
+    [Theory]
+    [InlineData(TerrainKind.Lake)]
+    [InlineData(TerrainKind.Building)]
+    [InlineData(TerrainKind.River)]
+    [InlineData(TerrainKind.Marsh)]
+    [InlineData(TerrainKind.Road)]
+    public void DirectSurfaceCannotRemoveAnIndependentBlocker(TerrainKind blocker)
+    {
+        MapFeature road = WithSurface(TestData.Line(1, TerrainKind.Road, (100, -100), (100, 100)), RoadSurface.Dirt);
+        MapFeature other = blocker == TerrainKind.Road
+            ? TestData.Line(2, blocker, (101, -100), (101, 100))
+            : TestData.Polygon(2, blocker, 95, -10, 105, 10);
+        TerrainEvaluator evaluator = new([road, other], Projection);
+
+        Assert.Null(evaluator.Evaluate(At(50, 0), At(150, 0)));
+        Assert.Null(evaluator.EvaluateForSearch(At(50, 0), At(150, 0)));
+    }
+
+    [Fact]
+    public void DirectSurfaceCannotApproveTouchObliqueOrUncoveredPassage()
+    {
+        MapFeature road = WithSurface(TestData.Line(1, TerrainKind.Road, (100, -100), (100, 100)), RoadSurface.Sand);
+        TerrainEvaluator evaluator = new([road], Projection);
+        Assert.Null(evaluator.Evaluate(At(50, 0), At(100, 0)));
+        Assert.Null(evaluator.Evaluate(At(50, -50), At(150, 50)));
+        Assert.Null(evaluator.Evaluate(At(50, 100), At(150, 100)));
+        Assert.NotNull(evaluator.Evaluate(At(100, -20), At(100, 20)));
+        Geometry coverage = new GeometryFactory().ToGeometry(new Envelope(At(0, -100), At(120, 100)));
+        TerrainEvaluator bounded = new([road], Projection, coverage: coverage);
+        Assert.Null(bounded.Evaluate(At(50, 0), At(150, 0)));
+    }
+
+    private static MapFeature WithSurface(MapFeature feature, RoadSurface surface) => feature with
+    {
+        RoadAttributes = new("way/1", surface, surface.ToString(), RoadDirection.Unknown,
+            null, null, null, null, [], "{}")
+    };
+
+    [Theory]
+    [InlineData(RoadSurface.Dirt)]
+    [InlineData(RoadSurface.Sand)]
+    public void AdjacentEdgesCountOneActualSurfaceEventAndSaveReloadIt(RoadSurface surface)
+    {
+        MapFeature road = WithSurface(TestData.Line(1, TerrainKind.Road, (100, -100), (100, 100)), surface);
+        TerrainEvaluator evaluator = new([road], Projection);
+        RouteAlternativeBuilder builder = new(evaluator, new(evaluator, evaluator.Terrain), evaluator.Terrain, TestData.Options);
+        Assert.Null(builder.Add([At(50, 0), At(100, 0), At(150, 0)], CostProfile.Defaults[0], default));
+        RouteAlternative route = Assert.Single(builder.Complete());
+        Assert.Single(route.RoadCrossingEvents!);
+        Assert.Equal(1, route.Metrics.RoadCrossings);
+        Assert.Equal(surface == RoadSurface.Dirt ? 1 : 0, route.Metrics.DirectDirtCrossings);
+        Assert.Equal(surface == RoadSurface.Sand ? 1 : 0, route.Metrics.DirectSandCrossings);
+        string label = surface == RoadSurface.Dirt ? "Напрямую через грунт: 1" : "Напрямую через песок: 1";
+        Assert.Contains(label, RouteMetricsFormatter.Format(route, TestData.Options), StringComparison.Ordinal);
+
+        using TemporaryDirectory folder = new();
+        string path = Path.Combine(folder.DirectoryPath, "routes.json");
+        SavedRoute saved = new(Guid.NewGuid(), "Кольцо", DateTimeOffset.UtcNow,
+            [new(Guid.NewGuid(), route.Geometry[0]), new(Guid.NewGuid(), route.Geometry[^1])],
+            [route], route.Id, TestData.Options);
+        new JsonSavedRouteStore(path).Add(saved);
+        RouteAlternative restored = Assert.Single(new JsonSavedRouteStore(path).Read(saved.Id).Alternatives);
+        Assert.Equal(route.Metrics, restored.Metrics);
+        Assert.Equal(route.RoadCrossingEvents, restored.RoadCrossingEvents);
+        Assert.Equal(RouteMetricsFormatter.Format(route, TestData.Options), RouteMetricsFormatter.Format(restored, TestData.Options));
+    }
+
+    [Fact]
+    public void TwoCrossingsOfTheSameRoadAreTwoEventsButATouchIsRejected()
+    {
+        TerrainEvaluator evaluator = new([WithSurface(TestData.Line(1, TerrainKind.Road,
+            (100, -100), (100, 100)), RoadSurface.Dirt)], Projection);
+        RouteAlternativeBuilder builder = new(evaluator, new(evaluator, evaluator.Terrain), evaluator.Terrain, TestData.Options);
+        Assert.Null(builder.Add([At(50, -20), At(150, -20), At(150, 20), At(50, 20)], CostProfile.Defaults[0], default));
+        RouteAlternative route = Assert.Single(builder.Complete());
+        Assert.Equal(2, route.Metrics.RoadCrossings);
+        Assert.Equal(2, route.Metrics.DirectDirtCrossings);
+        RouteAlternativeBuilder touching = new(evaluator, new(evaluator, evaluator.Terrain), evaluator.Terrain, TestData.Options);
+        Assert.Throws<PlanningException>(() => touching.Add([At(50, 0), At(100, 0), At(50, 0)], CostProfile.Defaults[0], default));
+    }
+
+    [Fact]
+    public void AReturnVisitToTheSameCrossingLocationIsANewEvent()
+    {
+        TerrainEvaluator evaluator = new([WithSurface(TestData.Line(1, TerrainKind.Road,
+            (100, -100), (100, 100)), RoadSurface.Dirt)], Projection);
+        RouteAlternativeBuilder builder = new(evaluator, new(evaluator, evaluator.Terrain), evaluator.Terrain, TestData.Options);
+        Assert.Null(builder.Add([At(50, 0), At(150, 0), At(150, 50), At(50, 50), At(50, 0), At(150, 0)],
+            CostProfile.Defaults[0], default));
+        Assert.Equal(3, Assert.Single(builder.Complete()).Metrics.DirectDirtCrossings);
+    }
+
+    [Theory]
+    [InlineData(RoadSurface.Asphalt)]
+    [InlineData(RoadSurface.Unknown)]
+    [InlineData(RoadSurface.Other)]
+    [InlineData(RoadSurface.Conflict)]
+    public async Task UnverifiedRingRetainsItsNoRouteOutcomeWithOptionalFlagsDisabled(RoadSurface surface)
+    {
+        MapFeature ring = WithSurface(TestData.Line(1, TerrainKind.Road,
+            (60, 60), (220, 60), (220, 220), (60, 220), (60, 60)), surface);
+        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => TestData.Planner(ring).PlanAsync(
+            [TestData.P(140, 140), TestData.P(300, 140)],
+            TestData.Options with { PreferOverheadGasCrossings = false, AllowExperimentalPedestrianUnderpasses = false }, default));
+        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+    }
+
+    [Theory]
+    [InlineData(RoadSurface.Asphalt)]
+    [InlineData(RoadSurface.Unknown)]
+    public void OverlappingAndAdjacentRoadsKeepTheirIndependentProhibitions(RoadSurface otherSurface)
+    {
+        MapFeature dirt = WithSurface(TestData.Line(1, TerrainKind.Road, (100, -100), (100, 100)), RoadSurface.Dirt);
+        foreach (double x in new[] { 100d, 101d })
+        {
+            MapFeature other = WithSurface(TestData.Line(2, TerrainKind.Road, (x, -100), (x, 100)), otherSurface);
+            TerrainEvaluator evaluator = new([dirt, other], Projection);
+            Assert.Null(evaluator.Evaluate(At(50, 0), At(150, 0)));
+            Assert.Null(evaluator.EvaluateForSearch(At(50, 0), At(150, 0)));
+        }
+    }
+
+    [Fact]
+    public void SimplificationCannotCutAnObliqueShortcutThroughVerifiedDirt()
+    {
+        TerrainEvaluator evaluator = new([WithSurface(TestData.Line(1, TerrainKind.Road,
+            (100, -100), (100, 100)), RoadSurface.Dirt)], Projection);
+        RouteGeometryPostProcessor processor = new(evaluator, evaluator.Terrain);
+        Coordinate[] path = [At(50, -50), At(50, 0), At(150, 0), At(150, 50)];
+        IReadOnlyList<Coordinate> result = processor.SimplifyPath(path, CostProfile.Defaults[0]);
+        Assert.True(result.Count > 2);
+        for (int index = 1; index < result.Count; index++)
+        {
+            Assert.NotNull(evaluator.Evaluate(result[index - 1], result[index]));
+        }
+    }
 
     [Fact]
     public void MixedIntersectionCannotHideAnUnmappedPointCrossing()

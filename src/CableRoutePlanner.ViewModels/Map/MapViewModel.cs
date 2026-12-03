@@ -227,6 +227,19 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
     [Reactive]
     public string MapStatus { get; private set; } = "";
 
+    private string _roadInformation = "";
+    public string RoadInformation
+    {
+        get => _roadInformation;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _roadInformation, value);
+            this.RaisePropertyChanged(nameof(HasRoadInformation));
+        }
+    }
+
+    public bool HasRoadInformation => !string.IsNullOrEmpty(RoadInformation);
+
     [Reactive]
     public string LatitudeText { get; set; } = "";
 

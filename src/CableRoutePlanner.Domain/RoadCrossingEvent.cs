@@ -5,7 +5,9 @@ public enum RoadCrossingKind
 {
     OverheadGasPipeline,
     PedestrianUnderpass,
-    Bridge
+    Bridge,
+    DirectDirt,
+    DirectSand
 }
 
 /// <summary>Retains the route-local evidence for one physical road crossing.</summary>

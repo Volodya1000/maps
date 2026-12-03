@@ -20,6 +20,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
     private readonly string _connectionString;
 
     private readonly int _schemaVersion;
+    private readonly bool _hasRoadAttributes;
     private readonly Lazy<HashSet<string>> _tables;
     private readonly Lazy<UnderpassData> _underpasses;
     private readonly Lazy<MapPreviewImage?> _overview;
@@ -40,6 +41,15 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         if (_schemaVersion is not (1 or 2 or 3) || root.GetProperty("coordinate_system").GetString() != "EPSG:4326")
         {
             throw new PlanningException("Версия или система координат офлайн-пакета не поддерживается.");
+        }
+
+        if (root.TryGetProperty("road_attributes_version", out JsonElement roadVersion))
+        {
+            if (roadVersion.ValueKind != JsonValueKind.Number || !roadVersion.TryGetInt32(out int version) || version != 1)
+            {
+                throw new PlanningException("Неподдерживаемая версия road_attributes_version: требуется 1.");
+            }
+            _hasRoadAttributes = true;
         }
 
         string db = Path.Combine(directory, "geodata.sqlite");
@@ -82,6 +92,10 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             Pooling = false
         }.ToString();
         _tables = new(ReadTableNames);
+        if (_hasRoadAttributes)
+        {
+            ValidateRoadAttributesTable();
+        }
         _underpasses = new(ReadUnderpasses);
         _overview = new(ReadOverview);
     }
@@ -184,12 +198,15 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         string id = indexedLabels && !lod.HasValue ? "-i.id" : "i.id";
         string approval = lod.HasValue ? "NULL" : "f.approval_id";
         bool bridges = !lod.HasValue && !settlementsOnly && _tables.Value.Contains("bridge_approaches");
+        bool roadAttributes = _hasRoadAttributes && !lod.HasValue && !settlementsOnly;
         string bridgeJoin = bridges ? "LEFT JOIN bridge_approaches b ON b.candidate_id=f.id" : string.Empty;
+        string roadJoin = roadAttributes ? "LEFT JOIN road_attributes r ON r.feature_id=f.id" : string.Empty;
         // CROSS JOIN starts with the viewport R-tree bounds even on a freshly prepared country
         // with statistics for the low-cardinality display_lod index.
         command.CommandText = $"""
             SELECT f.id,f.kind,f.wkb,f.name,{approval},{(bridges ? "b.wkb" : "NULL")}
-            FROM {index} i CROSS JOIN {table} f ON f.id={id} {bridgeJoin}
+            {(roadAttributes ? ",r.source_id,r.geometry_direction,r.surface,r.surface_value,r.direction,r.lanes_total,r.lanes_forward,r.lanes_backward,r.lanes_centre,r.conflicts,r.source_tags" : string.Empty)}
+            FROM {index} i CROSS JOIN {table} f ON f.id={id} {bridgeJoin} {roadJoin}
             WHERE i.minx <= $east AND i.maxx >= $west AND i.miny <= $north AND i.maxy >= $south
             {(lod.HasValue ? "AND f.lod=$lod" : string.Empty)}
             {(settlementsOnly ? "AND f.kind='Settlement' AND trim(f.name)<>''" : string.Empty)}
@@ -219,7 +236,9 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 underpasses?.Roads.GetValueOrDefault(featureId)?.AsReadOnly(), underpasses?.Topology.GetValueOrDefault(featureId))
             {
-                WaterCrossingWkb = reader.IsDBNull(5) ? null : (byte[])reader[5]
+                WaterCrossingWkb = reader.IsDBNull(5) ? null : (byte[])reader[5],
+                RoadAttributes = roadAttributes && kind is TerrainKind.Road or TerrainKind.BridgeCandidate
+                    ? ReadRoadAttributes(reader) : null
             };
             result.Add(routing && underpasses is not null ? AttachUnderpassRoof(feature, underpasses.Roofs) : feature);
         }

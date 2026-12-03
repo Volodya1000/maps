@@ -111,5 +111,5 @@ public sealed record RouteAlternative(
         && GasPipelineCandidateIds is not { Count: > 0 }
         && UnderpassCandidateIds is not { Count: > 0 }
         && UnderpassPassages is not { Count: > 0 }
-        && RoadCrossingEvents is not { Count: > 0 };
+        && RoadCrossingEvents?.Any(crossing => crossing.Kind is not (RoadCrossingKind.DirectDirt or RoadCrossingKind.DirectSand)) != true;
 }

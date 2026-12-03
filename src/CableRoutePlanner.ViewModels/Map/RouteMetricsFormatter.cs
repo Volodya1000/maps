@@ -32,6 +32,8 @@ public static class RouteMetricsFormatter
                     RoadCrossingKind.OverheadGasPipeline => "По надземному газопроводу",
                     RoadCrossingKind.PedestrianUnderpass => "Через подземный пешеходный переход",
                     RoadCrossingKind.Bridge => "По мосту",
+                    RoadCrossingKind.DirectDirt => "Напрямую через грунт",
+                    RoadCrossingKind.DirectSand => "Напрямую через песок",
                     _ => throw new ArgumentOutOfRangeException(nameof(route))
                 };
                 int count = crossings.Key == RoadCrossingKind.PedestrianUnderpass

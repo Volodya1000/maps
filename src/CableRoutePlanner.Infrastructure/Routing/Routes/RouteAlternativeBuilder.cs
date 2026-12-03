@@ -37,7 +37,6 @@ internal sealed class RouteAlternativeBuilder(
         }
 
         double length = 0, forest = 0, field = 0, cost = 0;
-        var roads = new HashSet<long>();
         var crossings = new HashSet<long>();
         var bridgeCandidates = new HashSet<long>();
         HashSet<long> gasCandidates = [];
@@ -47,13 +46,18 @@ internal sealed class RouteAlternativeBuilder(
         double projectedOffset = 0;
         for (int i = 1; i < route.Count; i++)
         {
-            EdgeEvaluation edge = evaluator.Evaluate(route[i - 1], route[i])
+            // Adjacent vertices distinguish a crossing split across two edges from
+            // a touch. Distant return visits must not change this local decision.
+            int firstContextVertex = Math.Max(0, i - 2);
+            int lastContextVertex = Math.Min(route.Count - 1, i + 1);
+            LineString routeContext = new(Enumerable.Range(firstContextVertex, lastContextVertex - firstContextVertex + 1)
+                .Select(index => route[index]).ToArray());
+            EdgeEvaluation edge = evaluator.Evaluate(route[i - 1], route[i], routeContext)
                 ?? throw new PlanningException("Маршрут не прошёл проверку препятствий.");
             length += edge.Length;
             forest += edge.Forest;
             field += edge.Field;
             cost += edge.Cost(profile);
-            roads.UnionWith(edge.Roads);
             crossings.UnionWith(edge.Crossings);
             bridgeCandidates.UnionWith(edge.BridgeCandidates);
             gasCandidates.UnionWith(edge.GasCandidates);
@@ -105,13 +109,15 @@ internal sealed class RouteAlternativeBuilder(
                     length,
                     forest,
                     field,
-                    roads.Count,
+                    roadCrossingEvents.Count,
                     crossings.Count,
                     bridgeCandidates.Count,
                     cost,
                     null,
                     gasCandidates.Count,
-                    terrain.RailwayCrossings.Count(route, ct)),
+                    terrain.RailwayCrossings.Count(route, ct),
+                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectDirt),
+                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectSand)),
                 Array.AsReadOnly(postProcessor.BridgeTransitionPoints(route)
                     .Select(projection.Inverse).ToArray()),
                 terrain.RoadContacts.Analyze(route, ct),

@@ -32,14 +32,15 @@ internal sealed class TerrainEvaluator
         : this(new PreparedTerrainData(features, projection, coverage, fullyCoveredArea), rules, preferGas, allowUnderpasses) { }
 
     /// <summary>Returns complete segment facts with geodesic length, or null when coverage or policy forbids it.</summary>
-    public EdgeEvaluation? Evaluate(Coordinate a, Coordinate b)
-        => Evaluate(a, b, useProjectedLength: false, traversingUnderpassPortal: true);
+    public EdgeEvaluation? Evaluate(Coordinate a, Coordinate b, LineString? routeContext = null)
+        => Evaluate(a, b, useProjectedLength: false, traversingUnderpassPortal: true, routeContext);
 
     /// <summary>Uses planar metres; a mapped underground network may be entered only through its portal graph.</summary>
     public EdgeEvaluation? EvaluateForSearch(Coordinate a, Coordinate b, bool traversingUnderpassPortal = false)
         => Evaluate(a, b, useProjectedLength: true, traversingUnderpassPortal);
 
-    private EdgeEvaluation? Evaluate(Coordinate a, Coordinate b, bool useProjectedLength, bool traversingUnderpassPortal)
+    private EdgeEvaluation? Evaluate(Coordinate a, Coordinate b, bool useProjectedLength, bool traversingUnderpassPortal,
+        LineString? routeContext = null)
     {
         LineString line = _factory.CreateLineString([a, b]);
         if (Terrain.Coverage is not null && !(Terrain.FullyCoveredArea?.Covers(line.EnvelopeInternal) ?? false)
@@ -99,7 +100,10 @@ internal sealed class TerrainEvaluator
                     bool underpass = underpassCandidateIds.Count > 0;
                     bool permittedByExistingRoadCrossing = TerrainTraversalPolicy.AllowsRoadCrossing(
                         bridgeCandidates.Length > 0, gasCandidateIds.Count > 0);
+                    bool directSurface = RoadContactAnalyzer.AllowsDirectSurfaceCrossing(
+                        obstacle.RoadAttributes, geometry, routeContext ?? line, crossing);
                     if (!permittedByExistingRoadCrossing
+                        && !directSurface
                         && !TerrainTraversalPolicy.AllowsPedestrianUnderpass(_allowUnderpasses, underpass))
                     {
                         return null;
@@ -123,7 +127,9 @@ internal sealed class TerrainEvaluator
                         ? RoadCrossingKind.OverheadGasPipeline
                         : underpassCandidateIds.Count > 0 && !permittedByExistingRoadCrossing
                             ? RoadCrossingKind.PedestrianUnderpass
-                            : bridgeCandidates.Length > 0 ? RoadCrossingKind.Bridge : null;
+                            : bridgeCandidates.Length > 0 ? RoadCrossingKind.Bridge
+                                : directSurface ? obstacle.RoadAttributes!.Surface == RoadSurface.Dirt
+                                    ? RoadCrossingKind.DirectDirt : RoadCrossingKind.DirectSand : null;
                     if (crossingKind.HasValue)
                     {
                         roadCrossingEvents ??= [];

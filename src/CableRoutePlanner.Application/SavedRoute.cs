@@ -60,6 +60,8 @@ public sealed record SavedRoute(
             metrics.PotentialBridgeCrossings, metrics.PotentialGasPipelineCrossings];
         if (distances.Any(value => !double.IsFinite(value) || value < 0)
             || counts.Any(value => value < 0)
+            || metrics.DirectDirtCrossings is < 0 || metrics.DirectSandCrossings is < 0
+            || (long)(metrics.DirectDirtCrossings ?? 0) + (metrics.DirectSandCrossings ?? 0) > metrics.RoadCrossings
             || metrics.AscentMetres is { } ascent && (!double.IsFinite(ascent) || ascent < 0))
         {
             throw new ArgumentException($"RouteAlternative.Id={route.Id}, Metrics={metrics}: расстояния и счётчики должны быть конечными и неотрицательными.");

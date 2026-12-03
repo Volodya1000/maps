@@ -31,7 +31,8 @@ public sealed class RouteAlternativeBuilderTests
         Assert.Null(builder.Add(points.Select(projection.Forward).ToArray(), CostProfile.Defaults[0], default));
         RouteAlternative route = Assert.Single(builder.Complete());
         Assert.Equal(expected, route.UnderpassPassages!.Count);
-        Assert.Equal(2, route.Metrics.RoadCrossings);
+        Assert.Equal(reenter ? 4 : 2, route.Metrics.RoadCrossings);
+        Assert.Equal(route.Metrics.RoadCrossings, route.RoadCrossingEvents!.Count);
         Assert.Equal(reenter ? 4 : 2, route.RoadCrossingEvents!.Count);
         Assert.All(route.UnderpassPassages, passage => Assert.Equal(2, passage.NetworkId));
         string text = CableRoutePlanner.ViewModels.RouteMetricsFormatter.Format(route, TestData.Options);
