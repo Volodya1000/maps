@@ -10,6 +10,7 @@ using CableRoutePlanner.UI.Views;
 using CableRoutePlanner.ViewModels;
 using Mapsui;
 using Mapsui.Layers;
+using Mapsui.Limiting;
 using Mapsui.Extensions;
 using Mapsui.Nts;
 using NetTopologySuite.Geometries;
@@ -92,6 +93,192 @@ public sealed class PlaceSearchUiTests
             .SelectMany(feature => feature.Geometry!.Coordinates).ToArray();
         Assert.NotEmpty(coordinates);
         AssertScreenContainment(viewport, coordinates);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(26.001, 54, 45, false)]
+    [InlineData(26.001, 54, 45, true)]
+    [InlineData(27.9981, 54, 45, false)]
+    [InlineData(27, 53.001, 135, false)]
+    [InlineData(27, 54.9463, 315, false)]
+    [InlineData(26.001, 53.001, 45, false)]
+    [InlineData(27.9981, 54.9463, 225, false)]
+    [InlineData(26, 54, 45, false)]
+    public void BoundarySearchFitsFinalLimitedViewportWithoutResettingRotation(
+        double west, double south, double rotation, bool beforeLayout)
+    {
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, new GeoBounds(26, 53, 28, 55));
+        adapter.InitializeViewport();
+        Window window = new() { Content = control, Width = 412, Height = 860 };
+        if (!beforeLayout)
+        {
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+        control.Map.Navigator.SetViewport(control.Map.Navigator.Viewport with { Rotation = rotation }, 0);
+        adapter.SetSearchResult(NarrowArea(west, south));
+        if (beforeLayout)
+        {
+            window.Show();
+        }
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Viewport viewport = control.Map.Navigator.Viewport;
+        Assert.Equal(rotation, viewport.Rotation, 6);
+        MemoryLayer selection = control.Map.Layers.OfType<MemoryLayer>().Single(layer => layer.Name == "Результат поиска");
+        Coordinate[] coordinates = selection.Features.OfType<GeometryFeature>()
+            .SelectMany(feature => feature.Geometry!.Coordinates).ToArray();
+        Assert.NotEmpty(coordinates);
+        AssertScreenContainment(viewport, coordinates);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PackageSizedGeometryAndCornerMarkerFitTheFinalOverview(bool markerOnly)
+    {
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, new GeoBounds(26, 53, 28, 55));
+        Window window = new() { Content = control, Width = 412, Height = 860 };
+        window.Show();
+        adapter.InitializeViewport();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        control.Map.Navigator.SetViewport(control.Map.Navigator.Viewport with { Rotation = 45 }, 0);
+        GeometryFactory factory = new();
+        Geometry geometry = markerOnly ? factory.CreatePoint(new Coordinate(26, 55))
+            : factory.CreatePolygon([new Coordinate(26, 53), new Coordinate(28, 53),
+                new Coordinate(28, 55), new Coordinate(26, 55), new Coordinate(26, 53)]);
+        PlaceSearchResult result = new("relation/102", PlaceKind.Settlement, "Граница пакета",
+            "Геометрическая фикстура", "", new WKBWriter().Write(geometry), new(26, 53, 28, 55),
+            markerOnly ? new(55, 26) : new(54, 27), "Отмеченная точка");
+
+        adapter.SetSearchResult(result);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Viewport viewport = control.Map.Navigator.Viewport;
+        Assert.Equal(45, viewport.Rotation, 6);
+        MemoryLayer selection = control.Map.Layers.OfType<MemoryLayer>().Single(layer => layer.Name == "Результат поиска");
+        Coordinate[] coordinates = selection.Features.OfType<GeometryFeature>()
+            .SelectMany(feature => feature.Geometry!.Coordinates).ToArray();
+        Assert.NotEmpty(coordinates);
+        AssertScreenContainment(viewport, coordinates);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ImpossibleFocusBeforeLayoutKeepsTheRestoredCameraAndReportsTheResult()
+    {
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, new GeoBounds(26, 53, 28, 55));
+        Coordinate center = MapsuiMapAdapter.Project(new(54.1, 27.1));
+        MapViewportState saved = new(center.X, center.Y, 100, 30);
+        adapter.InitializeViewport(saved);
+        PlaceSearchResult? failure = null;
+        using IDisposable subscription = adapter.SearchFocusFailedStream.Subscribe(result => failure = result);
+        PlaceSearchResult outside = NarrowArea(29);
+        adapter.SetSearchResult(outside);
+        Assert.Same(outside, failure);
+        Window window = new() { Content = control, Width = 412, Height = 860 };
+
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Viewport viewport = control.Map.Navigator.Viewport;
+        Assert.Equal(saved.CenterX, viewport.CenterX, 6);
+        Assert.Equal(saved.CenterY, viewport.CenterY, 6);
+        Assert.Equal(saved.Resolution, viewport.Resolution, 6);
+        Assert.Equal(saved.Rotation, viewport.Rotation, 6);
+        MemoryLayer selection = control.Map.Layers.OfType<MemoryLayer>().Single(layer => layer.Name == "Результат поиска");
+        Assert.Empty(selection.Features);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnavailableFocusUnderAnActiveCameraConstraintReportsFailure(bool beforeLayout)
+    {
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, new GeoBounds(26, 53, 28, 55));
+        adapter.InitializeViewport();
+        Window window = new() { Content = control, Width = 412, Height = 860 };
+        if (!beforeLayout)
+        {
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+        control.Map.Navigator.SetViewport(control.Map.Navigator.Viewport with { Resolution = 1, Rotation = 45 }, 0);
+        Viewport fixedCamera = control.Map.Navigator.Viewport;
+        control.Map.Navigator.Limiter = new FixedCameraLimiter(fixedCamera);
+        PlaceSearchResult? failure = null;
+        using IDisposable subscription = adapter.SearchFocusFailedStream.Subscribe(result => failure = result);
+        PlaceSearchResult result = NarrowArea(26.001);
+        adapter.SetSearchResult(result);
+        if (beforeLayout)
+        {
+            window.Show();
+        }
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Same(result, failure);
+        Viewport viewport = control.Map.Navigator.Viewport;
+        Assert.Equal(fixedCamera.CenterX, viewport.CenterX);
+        Assert.Equal(fixedCamera.CenterY, viewport.CenterY);
+        Assert.Equal(fixedCamera.Resolution, viewport.Resolution);
+        Assert.Equal(fixedCamera.Rotation, viewport.Rotation);
+        MemoryLayer selection = control.Map.Layers.OfType<MemoryLayer>().Single(layer => layer.Name == "Результат поиска");
+        Assert.Empty(selection.Features);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("geometry")]
+    [InlineData("false-bounds")]
+    [InlineData("marker")]
+    public async Task ImpossibleSearchFocusReportsFailureWithoutChangingCameraOrRoute(string scenario)
+    {
+        PlaceSearchResult outside = scenario switch
+        {
+            "marker" => PlaceSearchViewModelTests.Result("way/1", "Город") with { Coordinate = new(54, 29) },
+            "false-bounds" => NarrowArea(29) with { Bounds = new(27, 54, 27.002, 54.001), Coordinate = TestData.P(50, 0) },
+            _ => NarrowArea(29)
+        };
+        using PlaceSearchViewModel search = new(new SearchFixture(firstResult: outside));
+        NavigationHost host = new();
+        PlanningSession session = new(TestData.Planner(), TestData.AllowAllValidator);
+        MemoryData data = new();
+        using MapViewModel vm = new(host, session, new MapAreaLoader(data),
+            new RouteCalculationService(session, new MemorySettings(), () => data.Info.Bounds), new MemoryClipboard(),
+            placeSearch: search);
+        MapView view = new((map, bounds) => new MapsuiMapAdapter(map, bounds)) { ViewModel = vm };
+        using Mapsui.UI.Avalonia.MapControl control = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+        Window window = new() { Content = view, Width = 412, Height = 860 };
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        await vm.AddPoint.Execute(TestData.P(10, 10)).ToTask();
+        await search.Open.Execute().ToTask();
+        search.Query = "Место";
+        await search.Completion;
+        Viewport previous = control.Map.Navigator.Viewport;
+
+        await search.Choose.Execute(search.Results[0]).ToTask();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(search.SelectedResult);
+        Assert.True(search.IsOpen);
+        Assert.Contains("целиком", search.Status);
+        Assert.Equal(previous, control.Map.Navigator.Viewport);
+        Assert.Single(vm.Points);
+        MemoryLayer selection = control.Map.Layers.OfType<MemoryLayer>().Single(layer => layer.Name == "Результат поиска");
+        Assert.Empty(selection.Features);
+        search.Query = "Садовая";
+        await search.Completion;
+        await search.Choose.Execute(search.Results[1]).ToTask();
+        Assert.Equal("way/2", search.SelectedResult!.SourceId);
+        Assert.False(search.IsOpen);
         window.Close();
     }
 
@@ -206,15 +393,16 @@ public sealed class PlaceSearchUiTests
         window.Close();
     }
 
-    private static PlaceSearchResult NarrowArea(double west)
+    private static PlaceSearchResult NarrowArea(double west, double south = 54)
     {
         double east = west + 0.0009;
+        double north = south + 0.0527;
         Polygon geometry = new GeometryFactory().CreatePolygon([
-            new Coordinate(west, 54), new Coordinate(east, 54),
-            new Coordinate(east, 54.0527), new Coordinate(west, 54.0527), new Coordinate(west, 54)]);
+            new Coordinate(west, south), new Coordinate(east, south),
+            new Coordinate(east, north), new Coordinate(west, north), new Coordinate(west, south)]);
         return new("relation/101", PlaceKind.Settlement, "Условный участок",
-            "Геометрическая фикстура", "", new WKBWriter().Write(geometry), new(west, 54, east, 54.0527),
-            new(54.02635, west + 0.00045), "Точка внутри участка");
+            "Геометрическая фикстура", "", new WKBWriter().Write(geometry), new(west, south, east, north),
+            new((south + north) / 2, west + 0.00045), "Точка внутри участка");
     }
 
     private static void AssertScreenContainment(Viewport viewport, IEnumerable<Coordinate> coordinates)
@@ -228,11 +416,22 @@ public sealed class PlaceSearchUiTests
         }
     }
 
-    private sealed class SearchFixture(bool invalid = false) : IPlaceSearch
+    private sealed class FixedCameraLimiter(Viewport camera) : IViewportLimiter
+    {
+        public Viewport Limit(Viewport viewport, MRect? panBounds, MMinMax? zoomBounds) => viewport with
+        {
+            CenterX = camera.CenterX,
+            CenterY = camera.CenterY,
+            Resolution = camera.Resolution,
+            Rotation = camera.Rotation
+        };
+    }
+
+    private sealed class SearchFixture(bool invalid = false, PlaceSearchResult? firstResult = null) : IPlaceSearch
     {
         public Task<PlaceSearchResponse> SearchAsync(string query, CancellationToken cancellationToken) =>
             Task.FromResult(new PlaceSearchResponse(PlaceSearchAvailability.Available,
-                [PlaceSearchViewModelTests.Result("way/1", "Город") with
+                [firstResult ?? PlaceSearchViewModelTests.Result("way/1", "Город") with
                 { Wkb = invalid ? [1, 2] : PlaceSearchViewModelTests.Result("way/1", "Город").Wkb },
                 PlaceSearchViewModelTests.Result("way/2", "Деревня")]));
     }

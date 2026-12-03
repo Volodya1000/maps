@@ -196,6 +196,17 @@ public sealed class PlaceSearchViewModel : ReactiveObject, IDisposable
         Status = "Не удалось показать геометрию места. Проверьте офлайн-пакет";
     }
 
+    public void ReportFocusUnavailable(PlaceSearchResult result)
+    {
+        if (!ReferenceEquals(SelectedResult, result))
+        {
+            return;
+        }
+        SelectedResult = null;
+        IsOpen = true;
+        Status = "Не удалось целиком показать место в пределах офлайн-карты";
+    }
+
     private string Distance(PlaceSearchResult result) => _tracking is { IsLocationEnabled: true } tracking
         ? PlaceSearchDistance.Format(tracking.IsLocationSupported, tracking.LocationState, tracking.CurrentLocation, result, _clock())
         : "";

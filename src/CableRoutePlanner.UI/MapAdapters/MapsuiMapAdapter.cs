@@ -1059,6 +1059,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             return;
         }
         _disposed = true;
+        _searchFocusFailed.OnCompleted();
+        _searchFocusFailed.Dispose();
         _viewportChanged.OnCompleted();
         _pointAdded.OnCompleted();
         _pointMoved.OnCompleted();

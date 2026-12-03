@@ -1,5 +1,6 @@
 using CableRoutePlanner.Application;
-using CableRoutePlanner.Domain;
+using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using Mapsui;
 using Mapsui.Layers;
 using Mapsui.Nts;
@@ -12,18 +13,30 @@ namespace CableRoutePlanner.UI.MapAdapters;
 public sealed partial class MapsuiMapAdapter
 {
     private readonly MemoryLayer _placeSearch = new("Результат поиска") { Style = null };
-    private MRect? _pendingSearchExtent;
+    private readonly Subject<PlaceSearchResult> _searchFocusFailed = new();
+    private PendingSearchFocus? _pendingSearchFocus;
+
+    public IObservable<PlaceSearchResult> SearchFocusFailedStream => _searchFocusFailed.AsObservable();
 
     public void SetSearchResult(PlaceSearchResult? result)
     {
         if (result is null)
         {
-            _pendingSearchExtent = null;
+            _pendingSearchFocus = null;
             _placeSearch.Features = [];
         }
         else
         {
             Geometry geometry = new MercatorTransformer().Transform(new WKBReader().Read(result.Wkb));
+            Coordinate markerCoordinate = Project(result.Coordinate);
+            Envelope envelope = new(geometry.EnvelopeInternal);
+            envelope.ExpandToInclude(markerCoordinate);
+            MRect content = new(envelope.MinX, envelope.MinY, envelope.MaxX, envelope.MaxY);
+            if (geometry.IsEmpty || !SearchViewportFit.IsCovered(content, _extent))
+            {
+                RejectSearchFocus(result);
+                return;
+            }
             GeometryFeature outline = new(geometry);
             Color highlight = new(163, 64, 13);
             outline.Styles.Add(new VectorStyle
@@ -32,7 +45,7 @@ public sealed partial class MapsuiMapAdapter
                 Outline = new Pen(highlight, 3),
                 Line = new Pen(highlight, 5)
             });
-            GeometryFeature marker = new(new Point(Project(result.Coordinate)));
+            GeometryFeature marker = new(new Point(markerCoordinate));
             marker.Styles.Add(new SymbolStyle
             {
                 SymbolType = SymbolType.Ellipse,
@@ -41,12 +54,10 @@ public sealed partial class MapsuiMapAdapter
                 Outline = new Pen(Color.White, 3)
             });
             _placeSearch.Features = [outline, marker];
-            Coordinate lower = Project(new GeoCoordinate(result.Bounds.South, result.Bounds.West));
-            Coordinate upper = Project(new GeoCoordinate(result.Bounds.North, result.Bounds.East));
-            double padding = Math.Max(100, Math.Max(upper.X - lower.X, upper.Y - lower.Y) * 0.15);
+            double padding = Math.Max(100, Math.Max(content.Width, content.Height) * 0.15);
             _following = false;
-            _pendingSearchExtent = new MRect(lower.X - padding, lower.Y - padding,
-                upper.X + padding, upper.Y + padding);
+            _pendingSearchFocus = new(result, content, new MRect(content.MinX - padding, content.MinY - padding,
+                content.MaxX + padding, content.MaxY + padding));
             TryFocusPendingSearchExtent();
         }
         _placeSearch.DataHasChanged();
@@ -55,24 +66,40 @@ public sealed partial class MapsuiMapAdapter
 
     private bool TryFocusPendingSearchExtent()
     {
-        Viewport viewport = _control.Map.Navigator.Viewport;
-        if (_pendingSearchExtent is not { } extent || viewport.Width <= 0 || viewport.Height <= 0)
+        Viewport previous = _control.Map.Navigator.Viewport;
+        if (_pendingSearchFocus is not { } pending || previous.Width <= 0 || previous.Height <= 0)
         {
             return false;
         }
 
-        // Consume before navigation emits viewport events. Later resizes and map
-        // gestures preserve the user's camera; only a new selection requests a fit.
-        _pendingSearchExtent = null;
+        // Consume before navigation emits viewport events. Later gestures and
+        // resizes preserve the camera; a new selection alone requests another fit.
+        _pendingSearchFocus = null;
+        if (!SearchViewportFit.TryFit(_control.Map.Navigator, pending.Content, pending.Padded, _extent,
+            out Viewport fitted))
+        {
+            RejectSearchFocus(pending.Result);
+            return false;
+        }
+        // Apply the already-limited witness. Submitting the original goal can
+        // trigger Mapsui's additional proportional pan adjustment when zoom clamps.
+        _control.Map.Navigator.SetViewport(fitted, 0);
+        if (!SearchViewportFit.Contains(_control.Map.Navigator.Viewport, pending.Content))
+        {
+            _control.Map.Navigator.SetViewport(previous, 0);
+            RejectSearchFocus(pending.Result);
+            return false;
+        }
         _cameraWasUsed = true;
         _restoredViewportState = null;
-        double radians = viewport.Rotation * Math.PI / 180;
-        double cosine = Math.Abs(Math.Cos(radians));
-        double sine = Math.Abs(Math.Sin(radians));
-        double resolution = Math.Max((extent.Width * cosine + extent.Height * sine) / viewport.Width,
-            (extent.Width * sine + extent.Height * cosine) / viewport.Height);
-        _control.Map.Navigator.CenterOnAndZoomTo(new MPoint((extent.MinX + extent.MaxX) / 2,
-            (extent.MinY + extent.MaxY) / 2), resolution);
         return true;
     }
+
+    private void RejectSearchFocus(PlaceSearchResult result)
+    {
+        SetSearchResult(null);
+        _searchFocusFailed.OnNext(result);
+    }
+
+    private sealed record PendingSearchFocus(PlaceSearchResult Result, MRect Content, MRect Padded);
 }

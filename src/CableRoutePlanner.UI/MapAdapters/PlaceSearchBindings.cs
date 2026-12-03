@@ -8,7 +8,9 @@ namespace CableRoutePlanner.UI.MapAdapters;
 
 internal static class PlaceSearchBindings
 {
-    public static void Bind(PlaceSearchViewModel search, IMapAdapter adapter, CompositeDisposable lifetime) =>
+    public static void Bind(PlaceSearchViewModel search, IMapAdapter adapter, CompositeDisposable lifetime)
+    {
+        adapter.SearchFocusFailedStream.Subscribe(search.ReportFocusUnavailable).DisposeWith(lifetime);
         search.WhenAnyValue(vm => vm.SelectedResult)
             .Subscribe(result =>
             {
@@ -21,4 +23,5 @@ internal static class PlaceSearchBindings
                     search.ReportInvalidGeometry(result);
                 }
             }).DisposeWith(lifetime);
+    }
 }
