@@ -237,6 +237,64 @@ class CrossLanguageContracts(unittest.TestCase):
         self.assertEqual(result["results"][0]["kind"], "House")
         self.assertEqual(result["results"][0]["houseNumber"], "8")
 
+    def test_contextual_numeric_long_street_preserves_explicit_house_priority(self):
+        tree = ET.parse(self.osm)
+        root = tree.getroot()
+        node_ids = []
+        for index in range(4097):
+            ident = str(90000000 + index)
+            ET.SubElement(
+                root,
+                "node",
+                id=ident,
+                version="1",
+                lon=str(27.0001 + 0.0098 * index / 4096),
+                lat=str(54.0092 + 0.0001 * (index % 2)),
+            )
+            node_ids.append(ident)
+        street = ET.SubElement(root, "way", id="90000000", version="1")
+        for ident in node_ids:
+            ET.SubElement(street, "nd", ref=ident)
+        for key, value in {
+            "highway": "residential",
+            "name": "8 Марта",
+            "name:be": "8 Сакавіка",
+            "addr:city": "Минск",
+        }.items():
+            ET.SubElement(street, "tag", k=key, v=value)
+        source = self.folder / "numeric-long.osm"
+        tree.write(source, encoding="utf-8", xml_declaration=True)
+        package = self.folder / "numeric-long"
+        run(
+            sys.executable,
+            str(ROOT / "tools/GeodataPreparation/prepare.py"),
+            "--osm",
+            str(source),
+            "--expected-sha256",
+            hashlib.sha256(source.read_bytes()).hexdigest(),
+            "--bounds",
+            "27",
+            "54",
+            "27.01",
+            "54.01",
+            "--output",
+            str(package),
+        )
+        for query in ("Минск 8 Марта", "8 Сакавіка Минск"):
+            result = self.inspect_search(package, query)
+            self.assertEqual(result["availability"], "Available")
+            self.assertEqual(len(result["results"]), 20)
+            self.assertEqual(result["results"][0]["sourceId"], "way/90000000")
+            self.assertEqual(result["results"][0]["kind"], "Street")
+            self.assertEqual(result["results"][0]["wkbBytes"], 65561)
+        for query in ("Минск 8 Марта 8", "8 Минск 8 Марта"):
+            result = self.inspect_search(package, query)
+            self.assertEqual(result["results"][0]["kind"], "House")
+            self.assertEqual(result["results"][0]["houseNumber"], "8")
+        self.assertEqual(
+            self.inspect_search(package, "Минск 8 Марта 9999")["results"], []
+        )
+
     def test_python_v3_reader_preserves_kinds_road_links_and_source_topology(self):
         loaded = self.inspect(self.package)
         self.assertEqual(loaded["schemaVersion"], 3)

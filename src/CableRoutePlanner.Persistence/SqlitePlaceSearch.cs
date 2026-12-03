@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using CableRoutePlanner.Application;
 using Microsoft.Data.Sqlite;
@@ -69,14 +70,17 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
             string[] distinctTerms = terms.Distinct(StringComparer.Ordinal).ToArray();
             string[] numberTerms = distinctTerms.Where(term => char.IsDigit(term[0])).ToArray();
             bool includeHouses = numberTerms.Length > 0;
+            int seed = 0;
+            StreetInterpretation[] streetInterpretations = [];
             if (includeHouses)
             {
+                streetInterpretations = AddStreetCandidates(connection, distinctTerms, terms, candidates, cancellationToken);
                 AddExactHouseCandidates(connection, distinctTerms, numberTerms, exact: true, candidates, cancellationToken);
             }
 
             if (candidates.Count < PlaceSearchLimits.CandidateCount)
             {
-                string ownName = OwnNameTokenPrefix + string.Join(' ', distinctTerms.OrderBy(term => term, StringComparer.Ordinal));
+                string ownName = OwnNameSignature(distinctTerms);
                 AddCandidates(connection, [ownName], 0, MatchTier.OwnName, includeHouses: false, candidates, cancellationToken);
             }
 
@@ -85,7 +89,6 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
                 AddExactHouseCandidates(connection, distinctTerms, numberTerms, exact: false, candidates, cancellationToken);
             }
 
-            int seed = 0;
             if (candidates.Count < PlaceSearchLimits.CandidateCount)
             {
                 seed = SelectSeed(connection, distinctTerms);
@@ -102,12 +105,16 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
                 AddTypoCandidates(connection, distinctTerms, seed, includeHouses, candidates, cancellationToken);
             }
 
-            return new(availability, ReadResults(connection, candidates, terms, cancellationToken));
+            return new(availability, ReadResults(connection, candidates, terms, streetInterpretations, cancellationToken));
         }
         catch (SqliteException exception) when (exception.SqliteErrorCode == SqliteInterrupted
             && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(null, exception, cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return new(PlaceSearchAvailability.UnsupportedIndex, []);
         }
         catch (SqliteException)
         {
@@ -159,7 +166,7 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
 
         // Compile the required projection even for an empty query.
         command.CommandText = """
-            SELECT id, source_id, kind, name, context, house_number, wkb, minx, miny, maxx, maxy,
+            SELECT id, source_id, kind, name, context, house_number, names, wkb, minx, miny, maxx, maxy,
                    longitude, latitude, anchor FROM search_places LIMIT 0;
             """;
         using SqliteDataReader reader = command.ExecuteReader();
@@ -195,10 +202,10 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
     }
 
     internal static string CandidateSql(int count, int seed, bool exact, bool includeHouses, int priorCount,
-        int variantCount = 0)
+        int variantCount = 0, bool streetsOnly = false)
     {
         StringBuilder sql = new("""
-            SELECT place.id, place.source_id, place.kind, place.name, place.context, place.house_number
+            SELECT place.id, place.source_id, place.kind, place.name, place.context, place.house_number, place.names
             FROM search_tokens AS seed
             CROSS JOIN search_places AS place ON place.id=seed.place_id
             WHERE
@@ -235,7 +242,20 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
                 """);
         }
 
-        if (!includeHouses)
+        if (streetsOnly)
+        {
+            sql.Append(" AND place.kind = 'Street'");
+            sql.Append(" AND seed.token = (SELECT own.token FROM search_tokens AS own INDEXED BY ");
+            sql.Append(PlaceTokenIndex).Append(" WHERE own.place_id=seed.place_id AND own.token IN (");
+            sql.AppendJoin(", ", Enumerable.Range(0, variantCount).Select(VariantParameter));
+            sql.Append(" ) ORDER BY own.token LIMIT 1)");
+            sql.Append(CultureInfo.InvariantCulture, $"""
+                 AND exact_street(place.id, place.name, place.context, place.names,
+                     (SELECT group_concat(own.token, char(10)) FROM search_tokens AS own INDEXED BY {PlaceTokenIndex}
+                      WHERE own.place_id=seed.place_id AND own.token >= char(31) AND own.token < char(31) || char(65535)))
+                """);
+        }
+        else if (!includeHouses)
         {
             sql.Append(" AND place.kind <> 'House'");
         }
@@ -268,6 +288,81 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
         BindCandidateFilters(command, terms, exact, candidates);
         ReadCandidates(command, match, candidates, cancellationToken);
     }
+
+    private static StreetInterpretation[] AddStreetCandidates(SqliteConnection connection,
+        string[] distinctTerms, string[] terms, List<Candidate> candidates, CancellationToken cancellationToken)
+    {
+        string[] sortedQuery = terms.OrderBy(term => term, StringComparer.Ordinal).ToArray();
+        Dictionary<long, StreetInterpretation> interpretations = [];
+        connection.CreateFunction<long, string, string, string, string?, bool>("exact_street",
+            (id, name, context, aliases, ownNames) =>
+            {
+                if (interpretations.ContainsKey(id))
+                {
+                    return true;
+                }
+                StreetInterpretation interpretation = ReadStreetInterpretation(name, context, aliases, ownNames);
+                if (!interpretation.Names.Any(alias => SameTokens(Normalize(alias), sortedQuery)
+                    || interpretation.Contexts.Any(locality => SameTokens(Normalize(alias).Concat(Normalize(locality)), sortedQuery))))
+                {
+                    return false;
+                }
+                interpretations.Add(id, interpretation);
+                return true;
+            }, isDeterministic: true);
+
+        // At most 2^12-1 exact own-name keys, batched under SQLite's parameter
+        // limit. Metadata validation follows indexed own-name/context matches,
+        // before LIMIT; longer names cannot consume the exact-street slots.
+        string[] orderedTerms = distinctTerms.OrderBy(term => term, StringComparer.Ordinal).ToArray();
+        IEnumerable<string> variants = Enumerable.Range(1, (1 << orderedTerms.Length) - 1)
+            .Select(mask => OwnNameSignature(orderedTerms.Where((_, index) => (mask & (1 << index)) != 0)))
+            .OrderByDescending(value => value.Length).ThenBy(value => value, StringComparer.Ordinal);
+        foreach (string[] batch in variants.Chunk(VariantBatchSize))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = CandidateSql(distinctTerms.Length, AllTermsRequired, exact: true,
+                includeHouses: false, candidates.Count, batch.Length, streetsOnly: true);
+            BindCandidateFilters(command, distinctTerms, exact: true, candidates);
+            command.Parameters["$limit"].Value = PlaceSearchLimits.ResultCount - candidates.Count;
+            for (int index = 0; index < batch.Length; index++)
+            {
+                command.Parameters.AddWithValue(VariantParameter(index), batch[index]);
+            }
+            ReadCandidates(command, MatchTier.ExactTokens, candidates, cancellationToken);
+            if (candidates.Count == PlaceSearchLimits.ResultCount)
+            {
+                break;
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        for (int index = 0; index < candidates.Count; index++)
+        {
+            candidates[index] = candidates[index] with { ExactStreet = true };
+        }
+        return candidates.Select(place => interpretations[place.Id]).ToArray();
+    }
+
+    private static StreetInterpretation ReadStreetInterpretation(string name, string context, string rawAliases, string? rawOwnNames)
+    {
+        string[] aliases = ReadAliases(rawAliases);
+        HashSet<string> ownNames = new((rawOwnNames ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+        string[] names = aliases.Where(alias => ownNames.Contains(OwnNameSignature(Normalize(alias))))
+            .Prepend(name).Distinct(StringComparer.Ordinal).ToArray();
+        string[] contexts = aliases.Where(alias => !ownNames.Contains(OwnNameSignature(Normalize(alias))))
+            .Prepend(context).Distinct(StringComparer.Ordinal).ToArray();
+        return new(names, contexts, ownNames);
+    }
+
+    private static string[] ReadAliases(string rawAliases) =>
+        (JsonSerializer.Deserialize<string?[]>(rawAliases) ?? []).OfType<string>().ToArray();
+
+    private static bool SameTokens(IEnumerable<string> tokens, string[] sortedQuery) =>
+        tokens.OrderBy(term => term, StringComparer.Ordinal).SequenceEqual(sortedQuery, StringComparer.Ordinal);
+
+    private static string OwnNameSignature(IEnumerable<string> terms) =>
+        OwnNameTokenPrefix + string.Join(' ', terms.Distinct(StringComparer.Ordinal).OrderBy(term => term, StringComparer.Ordinal));
 
     private static void AddExactHouseCandidates(SqliteConnection connection, string[] terms, string[] numberTerms,
         bool exact, List<Candidate> candidates, CancellationToken cancellationToken)
@@ -356,7 +451,7 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
             if (ids.Add(id) && Enum.TryParse(reader.GetString(2), out PlaceKind kind) && Enum.IsDefined(typeof(PlaceKind), kind))
             {
                 candidates.Add(new(id, reader.GetString(1), kind, reader.GetString(3),
-                    reader.GetString(4), reader.GetString(5), match));
+                    reader.GetString(4), reader.GetString(5), reader.GetString(6), match));
             }
         }
 
@@ -407,7 +502,8 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
     }
 
     private static List<PlaceSearchResult> ReadResults(SqliteConnection connection,
-        List<Candidate> candidates, string[] terms, CancellationToken cancellationToken)
+        List<Candidate> candidates, string[] terms, StreetInterpretation[] streetInterpretations,
+        CancellationToken cancellationToken)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
@@ -419,7 +515,8 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
         command.Parameters.AddWithValue("$maxBytes", MaximumGeometryBytes);
         SqliteParameter id = command.Parameters.Add("$id", SqliteType.Integer);
         List<PlaceSearchResult> results = [];
-        foreach (Candidate place in candidates.OrderByDescending(place => HasExactHouse(place, terms))
+        foreach (Candidate place in candidates.OrderByDescending(place => HasExactHouse(place, terms, streetInterpretations))
+            .ThenByDescending(place => place.ExactStreet)
             .ThenByDescending(place => place.Match)
             .ThenBy(place => place.Kind)
             .ThenBy(place => place.Name, StringComparer.Ordinal)
@@ -454,9 +551,54 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
         return results;
     }
 
-    private static bool HasExactHouse(Candidate place, string[] terms) =>
-        place.Kind == PlaceKind.House && Normalize(place.HouseNumber) is [string number]
-        && terms.Contains(number, StringComparer.Ordinal);
+    private static bool HasExactHouse(Candidate place, string[] terms, StreetInterpretation[] interpretations)
+    {
+        if (place.Kind != PlaceKind.House || Normalize(place.HouseNumber) is not [string number]
+            || !terms.Contains(number, StringComparer.Ordinal))
+        {
+            return false;
+        }
+        if (interpretations.Length == 0)
+        {
+            return true;
+        }
+
+        // A mapped digit-based alias can consume a number absent from the display
+        // name. Keep an extra occurrence for a genuine requested house number.
+        HashSet<string> ownNames = interpretations.SelectMany(value => value.OwnNames).ToHashSet(StringComparer.Ordinal);
+        IEnumerable<string> aliases = ReadAliases(place.Names).Where(alias => ownNames.Contains(OwnNameSignature(Normalize(alias))))
+            .Prepend(place.Name).Distinct(StringComparer.Ordinal);
+        string[][] contexts = interpretations.SelectMany(value => value.Contexts).Prepend(place.Context)
+            .Distinct(StringComparer.Ordinal).Select(Normalize).ToArray();
+        foreach (string alias in aliases)
+        {
+            string[]? remainder = RemoveTokens(terms, Normalize(alias));
+            if (remainder is null)
+            {
+                continue;
+            }
+            string[] afterContext = contexts.Select(context => RemoveTokens(remainder, context)).OfType<string[]>()
+                .OrderBy(value => value.Length).FirstOrDefault(remainder);
+            if (afterContext is [string remaining] && remaining == number)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string[]? RemoveTokens(IEnumerable<string> source, IEnumerable<string> consumed)
+    {
+        List<string> remainder = source.ToList();
+        foreach (string token in consumed)
+        {
+            if (!remainder.Remove(token))
+            {
+                return null;
+            }
+        }
+        return remainder.ToArray();
+    }
 
     private static string[] Normalize(string query)
     {
@@ -474,7 +616,9 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
     }
 
     private sealed record Candidate(long Id, string SourceId, PlaceKind Kind, string Name, string Context,
-        string HouseNumber, MatchTier Match);
+        string HouseNumber, string Names, MatchTier Match, bool ExactStreet = false);
+
+    private sealed record StreetInterpretation(string[] Names, string[] Contexts, HashSet<string> OwnNames);
 
     private enum MatchTier
     {

@@ -152,6 +152,190 @@ public sealed class SqlitePlaceSearchTests
         Assert.All(result.Results, place => Assert.Equal("Минск", place.Context));
     }
 
+    [Theory]
+    [InlineData("Минск 8 Марта", false)]
+    [InlineData("УЛ. МАРТА МИНСК 8", false)]
+    [InlineData("8 Марта Минск 8", true)]
+    [InlineData("№ 8 МИНСК ул. 8 МАРТА", true)]
+    public async Task LocalityAndNumericStreetReserveItsSuggestionWhileAnExtraNumberPrioritizesTheHouse(
+        string query, bool requestsHouse)
+    {
+        using SearchMap map = new();
+        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        {
+            string number = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            map.Add(index, "House", "8 Марта", "Минск", number, "8", "марта", "минск", number, "\u001e" + number);
+        }
+        map.Add(998, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
+        map.Add(999, "Street", "8 Марта", "Минск", "", "8", "марта", "минск", "\u001f8 марта");
+        map.Add(1000, "Street", "8 Марта", "Ивье", "", "8", "марта", "ивье", "\u001f8 марта");
+
+        PlaceSearchResponse response = await map.Search.SearchAsync(query, CancellationToken.None);
+
+        Assert.Equal(PlaceSearchLimits.ResultCount, response.Results.Count);
+        Assert.Equal(requestsHouse ? "998" : "999", response.Results[0].SourceId);
+        Assert.All(response.Results, result => Assert.Equal("Минск", result.Context));
+        if (!requestsHouse)
+        {
+            Assert.Equal(PlaceKind.Street, response.Results[0].Kind);
+        }
+    }
+
+    [Theory]
+    [InlineData("МІНСК вул. 8 САКАВІКА")]
+    [InlineData("8 сакавіка мінск")]
+    public async Task NumericStreetUsesCompleteMappedAliasesForNameAndLocality(string query)
+    {
+        using SearchMap map = new();
+        map.Add(1, "House", "8 Марта", "Минск", "8", "8", "марта", "сакавіка", "минск", "мінск", "\u001e8");
+        map.Add(999, "Street", "8 Марта", "Минск", "", "8", "марта", "сакавіка", "минск", "мінск",
+            "\u001f8 марта", "\u001f8 сакавіка");
+        map.Execute("UPDATE search_places SET names='[\"8 Марта\",\"8 Сакавіка\",\"Минск\",\"Мінск\"]' WHERE id=999;");
+
+        PlaceSearchResponse response = await map.Search.SearchAsync(query, CancellationToken.None);
+
+        Assert.Equal("999", response.Results[0].SourceId);
+        Assert.Equal(PlaceKind.Street, response.Results[0].Kind);
+    }
+
+    [Theory]
+    [InlineData("Минск Садовая", "Садовая", "Минск", "садовая", "минск")]
+    [InlineData("Старые Дороги 8 Марта", "8 Марта", "Старые Дороги", "8", "марта")]
+    public async Task LocalityAndStreetPreserveNonnumericAndMultiwordContext(
+        string query, string street, string locality, string first, string second)
+    {
+        using SearchMap map = new();
+        map.Add(1, "House", street, locality, "8", first, second, "старые", "дороги", "\u001e8");
+        map.Add(999, "Street", street, locality, "", first, second, "старые", "дороги",
+            street == "8 Марта" ? "\u001f8 марта" : "\u001fсадовая");
+        PlaceSearchResponse response = await map.Search.SearchAsync(query, CancellationToken.None);
+        Assert.Equal("999", response.Results[0].SourceId);
+    }
+
+    [Fact]
+    public async Task LiteralLongerNumericStreetAndExplicitHouseRemainSeparateInterpretations()
+    {
+        using SearchMap map = new();
+        map.Add(1, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
+        map.Add(2, "Street", "8 Марта", "Минск", "", "8", "марта", "минск", "\u001f8 марта");
+        map.Add(3, "Street", "8 Марта 8", "Минск", "", "8", "марта", "минск", "\u001f8 марта");
+        PlaceSearchResponse response = await map.Search.SearchAsync("Минск 8 Марта 8", CancellationToken.None);
+        Assert.Equal("1", response.Results[0].SourceId);
+        Assert.Equal("3", response.Results[1].SourceId);
+        Assert.Contains(response.Results, result => result.SourceId == "2");
+    }
+
+    [Fact]
+    public async Task ExactNumericStreetOwnNamePrecedesEarlierLongerNamesBeforeTheCandidateCap()
+    {
+        using SearchMap map = new();
+        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        {
+            string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            map.Add(index, "Street", "8 Марта Северная " + suffix, "Минск", "", "8", "марта", "минск", "северная", suffix,
+                "\u001f" + suffix + " 8 марта северная");
+        }
+        map.Add(998, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
+        map.Add(999, "Street", "8 Марта", "Минск", "", "8", "марта", "минск", "\u001f8 марта");
+        PlaceSearchResponse result = await map.Search.SearchAsync("Минск 8 Марта", CancellationToken.None);
+        Assert.Equal("999", result.Results[0].SourceId);
+        Assert.Equal(PlaceSearchLimits.ResultCount, result.Results.Count);
+    }
+
+    [Theory]
+    [InlineData("Минск 8 Марта", "999")]
+    [InlineData("Минск 8 Марта 8", "1")]
+    public async Task HousePriorityConsumesTheActuallyMatchedStreetAlias(string query, string firstId)
+    {
+        using SearchMap map = new();
+        map.Add(1, "House", "Восьмого Марта", "Минск", "8", "восьмого", "8", "марта", "минск", "\u001e8");
+        map.Add(999, "Street", "Восьмого Марта", "Минск", "", "восьмого", "8", "марта", "минск",
+            "\u001fвосьмого марта", "\u001f8 марта");
+        map.Execute("UPDATE search_places SET names='[\"Восьмого Марта\",\"8 Марта\",\"Минск\"]';");
+        PlaceSearchResponse result = await map.Search.SearchAsync(query, CancellationToken.None);
+        Assert.Equal(firstId, result.Results[0].SourceId);
+    }
+
+    [Fact]
+    public async Task HousePriorityDoesNotCombineFragmentsOfDifferentStreetAliases()
+    {
+        using SearchMap map = new();
+        map.Add(1, "House", "Марта", "Минск", "8", "марта", "северная", "8", "минск", "\u001e8");
+        map.Execute("UPDATE search_places SET names='[\"Марта\",\"Северная улица\",\"Минск\"]';");
+        map.Add(2, "Street", "Марта", "Минск", "", "марта", "северная", "минск", "\u001fмарта", "\u001fсеверная");
+        map.Add(999, "Street", "8 Марта Северная", "Минск", "", "8", "марта", "северная", "минск", "\u001f8 марта северная");
+        Assert.Equal("999", (await map.Search.SearchAsync("Минск 8 Марта Северная", CancellationToken.None)).Results[0].SourceId);
+        Assert.Equal("1", (await map.Search.SearchAsync("Минск Марта 8", CancellationToken.None)).Results[0].SourceId);
+    }
+
+    [Fact]
+    public async Task MissingAliasColumnReportsUnsupportedForBlankAndPopulatedQueries()
+    {
+        using SearchMap map = new();
+        map.Execute("ALTER TABLE search_places DROP COLUMN names;");
+        Assert.Equal(PlaceSearchAvailability.UnsupportedIndex,
+            (await map.Search.SearchAsync("", CancellationToken.None)).Availability);
+        Assert.Equal(PlaceSearchAvailability.UnsupportedIndex,
+            (await map.Search.SearchAsync("Минск 8 Марта", CancellationToken.None)).Availability);
+    }
+
+    [Fact]
+    public async Task ExactStreetDoesNotCombineFragmentsOfDifferentOwnAliases()
+    {
+        using SearchMap map = new();
+        map.Add(1, "Street", "8 Марта", "Минск", "", "8", "марта", "минск", "лесная",
+            "\u001f8 марта", "\u001fлесная");
+        map.Execute("UPDATE search_places SET names='[\"8 Марта\",\"Лесная\",\"Минск\"]' WHERE id=1;");
+        map.Add(999, "Street", "8 Марта Лесная", "Минск", "", "8", "марта", "лесная", "минск",
+            "\u001f8 лесная марта");
+        PlaceSearchResponse response = await map.Search.SearchAsync("Минск 8 Марта Лесная", CancellationToken.None);
+        Assert.Equal("999", response.Results[0].SourceId);
+    }
+
+    [Fact]
+    public async Task NumericLocalityTokenIsNotAlsoTreatedAsARequestedHouse()
+    {
+        using SearchMap map = new();
+        map.Add(1, "House", "Садовая", "Город 8", "8", "садовая", "город", "8", "\u001e8");
+        map.Add(999, "Street", "Садовая", "Город 8", "", "садовая", "город", "8", "\u001fсадовая");
+        Assert.Equal("999", (await map.Search.SearchAsync("Город 8 Садовая", CancellationToken.None)).Results[0].SourceId);
+        Assert.Equal("1", (await map.Search.SearchAsync("Город 8 Садовая 8", CancellationToken.None)).Results[0].SourceId);
+    }
+
+    [Fact]
+    public async Task MalformedMappedAliasesReportAnUnsupportedIndex()
+    {
+        using SearchMap map = new();
+        map.Add(1, "Street", "8 Марта", "Минск", "", "8", "сакавіка", "мінск", "\u001f8 сакавіка");
+        map.Execute("UPDATE search_places SET names='invalid JSON';");
+        PlaceSearchResponse response = await map.Search.SearchAsync("Мінск 8 Сакавіка", CancellationToken.None);
+        Assert.Equal(PlaceSearchAvailability.UnsupportedIndex, response.Availability);
+        Assert.Empty(response.Results);
+    }
+
+    [Fact]
+    public async Task MaximumTokenQueryBatchesOwnNamesWithinTheExistingRequestLimit()
+    {
+        using SearchMap map = new();
+        string[] words = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "минск"];
+        map.Add(1, "House", "1 2 3 4 5 6 7 8 9 10 11", "Минск", "8", [.. words, "\u001e8"]);
+        map.Add(999, "Street", "1 2 3 4 5 6 7 8 9 10 11", "Минск", "", [.. words, "\u001f1 10 11 2 3 4 5 6 7 8 9"]);
+        PlaceSearchResponse response = await map.Search.SearchAsync("Минск 1 2 3 4 5 6 7 8 9 10 11", CancellationToken.None);
+        Assert.Equal(PlaceSearchAvailability.Available, response.Availability);
+        Assert.Equal("999", response.Results[0].SourceId);
+        Assert.Equal(2, response.Results.Count);
+    }
+
+    [Fact]
+    public async Task BareNumberKeepsExistingHousePriorityWithoutAnExactStreetInterpretation()
+    {
+        using SearchMap map = new();
+        map.Add(1, "Street", "8 Марта", "Минск", "", "8", "марта", "минск", "\u001f8 марта");
+        map.Add(2, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
+        PlaceSearchResponse response = await map.Search.SearchAsync("8", CancellationToken.None);
+        Assert.Equal("2", response.Results[0].SourceId);
+    }
+
     [Fact]
     public async Task ExactHouseNumberWithExactContextPrecedesContextPrefixMatches()
     {
@@ -238,13 +422,24 @@ public sealed class SqlitePlaceSearchTests
             CancellationToken.None)).Results).Name);
     }
 
-    [Fact]
-    public void PrefixIntersectionUsesBothBTreesWithoutTemporarySort()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrefixIntersectionUsesBothBTreesWithoutTemporarySort(bool streetsOnly)
     {
         using SearchMap map = new();
         using SqliteConnection connection = map.Open();
+        connection.CreateFunction<long, string, string, string, string?, bool>("exact_street",
+            static (_, _, _, _, _) => true, isDeterministic: true);
         using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "EXPLAIN QUERY PLAN " + SqlitePlaceSearch.CandidateSql(2, 0, exact: false, includeHouses: false, priorCount: 1);
+        command.CommandText = "EXPLAIN QUERY PLAN " + SqlitePlaceSearch.CandidateSql(2,
+            streetsOnly ? SqlitePlaceSearch.AllTermsRequired : 0, exact: streetsOnly, includeHouses: false,
+            priorCount: 1, variantCount: streetsOnly ? 2 : 0, streetsOnly: streetsOnly);
+        if (streetsOnly)
+        {
+            command.Parameters.AddWithValue("$variant0", "\u001fсад");
+            command.Parameters.AddWithValue("$variant1", "\u001fмін сад");
+        }
         command.Parameters.AddWithValue("$prior0", 1);
         command.Parameters.AddWithValue("$term0", "сад");
         command.Parameters.AddWithValue("$end0", "сад\uffff");
