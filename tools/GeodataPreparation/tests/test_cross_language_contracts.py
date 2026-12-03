@@ -132,6 +132,16 @@ def write_osm(path):
         [*late, late[0]],
         {"place": "village", "name": "Позняя", "landuse": "residential"},
     )
+    for index, number in enumerate([*range(1001, 1106), 8]):
+        node(
+            20 + 4 * index,
+            890,
+            {
+                "addr:city": "Минск",
+                "addr:street": "8 Марта",
+                "addr:housenumber": str(number),
+            },
+        )
     ET.ElementTree(osm).write(path, encoding="utf-8", xml_declaration=True)
 
 
@@ -220,6 +230,12 @@ class CrossLanguageContracts(unittest.TestCase):
         self.assertEqual(len(result["results"]), 20)
         self.assertEqual(result["results"][0]["kind"], "Settlement")
         self.assertEqual(result["results"][0]["name"], "Позняя")
+
+    def test_late_exact_house_number_precedes_numeric_street_token_matches(self):
+        result = self.inspect_search(self.package, "Минск 8 Марта 8")
+        self.assertEqual(len(result["results"]), 20)
+        self.assertEqual(result["results"][0]["kind"], "House")
+        self.assertEqual(result["results"][0]["houseNumber"], "8")
 
     def test_python_v3_reader_preserves_kinds_road_links_and_source_topology(self):
         loaded = self.inspect(self.package)

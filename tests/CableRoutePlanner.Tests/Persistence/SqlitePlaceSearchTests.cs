@@ -130,6 +130,44 @@ public sealed class SqlitePlaceSearchTests
     }
 
     [Fact]
+    public async Task ExactHouseNumberPrecedesMoreThanOneHundredNumericStreetTokenMatches()
+    {
+        using SearchMap map = new();
+        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        {
+            string number = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            map.Add(index, "House", "8 Марта", "Минск", number, "8", "марта", "минск", number, "\u001e" + number);
+        }
+
+        for (int index = 200; index < 205; index++)
+        {
+            map.Add(index, "House", "8 Марта", "Ивье", "8", "8", "марта", "ивье", "\u001e8");
+        }
+
+        map.Add(999, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
+        PlaceSearchResponse result = await map.Search.SearchAsync("Минск 8 Марта 8", CancellationToken.None);
+        Assert.Equal(PlaceSearchLimits.ResultCount, result.Results.Count);
+        Assert.Equal("999", result.Results[0].SourceId);
+        Assert.Equal("8", result.Results[0].HouseNumber);
+        Assert.All(result.Results, place => Assert.Equal("Минск", place.Context));
+    }
+
+    [Fact]
+    public async Task ExactHouseNumberWithExactContextPrecedesContextPrefixMatches()
+    {
+        using SearchMap map = new();
+        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        {
+            map.Add(index, "House", "8 Марта", "Минская область", "8", "8", "марта", "минская", "\u001e8");
+        }
+
+        map.Add(999, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
+        PlaceSearchResponse result = await map.Search.SearchAsync("8 Марта 8 Минск", CancellationToken.None);
+        Assert.Equal("999", result.Results[0].SourceId);
+        Assert.Equal(PlaceSearchLimits.ResultCount, result.Results.Count);
+    }
+
+    [Fact]
     public async Task ContextIntersectionPrecedesCandidateCap()
     {
         using SearchMap map = new();
@@ -226,18 +264,34 @@ public sealed class SqlitePlaceSearchTests
         Assert.DoesNotContain(plan, step => step.Contains("TEMP B-TREE", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void TypoProbesUseTokenEqualityAndIndexedContext()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TypedHouseAndTypoProbesUseTokenEqualityAndIndexedContext(bool typedHouse, bool exact)
     {
         using SearchMap map = new();
         using SqliteConnection connection = map.Open();
         using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "EXPLAIN QUERY PLAN " + SqlitePlaceSearch.CandidateSql(2, 0,
-            exact: false, includeHouses: false, priorCount: 0, variantCount: 2);
-        command.Parameters.AddWithValue("$variant0", "садовая");
-        command.Parameters.AddWithValue("$variant1", "садоваяя");
+        command.CommandText = "EXPLAIN QUERY PLAN " + SqlitePlaceSearch.CandidateSql(2, typedHouse ? SqlitePlaceSearch.AllTermsRequired : 0,
+            exact, includeHouses: typedHouse, priorCount: 0, variantCount: 2);
+        command.Parameters.AddWithValue("$variant0", typedHouse ? "\u001e8" : "садовая");
+        command.Parameters.AddWithValue("$variant1", typedHouse ? "\u001e98" : "садоваяя");
+        if (typedHouse)
+        {
+            command.Parameters.AddWithValue("$term0", "8");
+        }
+
         command.Parameters.AddWithValue("$term1", "мін");
-        command.Parameters.AddWithValue("$end1", "мін\uffff");
+        if (!exact)
+        {
+            if (typedHouse)
+            {
+                command.Parameters.AddWithValue("$end0", "8\uffff");
+            }
+
+            command.Parameters.AddWithValue("$end1", "мін\uffff");
+        }
         command.Parameters.AddWithValue("$limit", PlaceSearchLimits.CandidateCount);
         using SqliteDataReader reader = command.ExecuteReader();
         List<string> plan = [];

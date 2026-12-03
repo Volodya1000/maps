@@ -11,6 +11,8 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
 {
     private const string IndexVersion = "1";
     private const char OwnNameTokenPrefix = '\u001f';
+    private const char HouseNumberTokenPrefix = '\u001e';
+    internal const int AllTermsRequired = -1;
     private const string PlaceTokenIndex = "search_tokens_by_place";
     private const int SeedCardinalityProbeLimit = 512;
     private const int ProgressInstructionInterval = 1_000;
@@ -65,10 +67,25 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
 
             List<Candidate> candidates = [];
             string[] distinctTerms = terms.Distinct(StringComparer.Ordinal).ToArray();
-            string ownName = OwnNameTokenPrefix + string.Join(' ', distinctTerms.OrderBy(term => term, StringComparer.Ordinal));
-            AddCandidates(connection, [ownName], 0, MatchTier.OwnName, includeHouses: false, candidates, cancellationToken);
+            string[] numberTerms = distinctTerms.Where(term => char.IsDigit(term[0])).ToArray();
+            bool includeHouses = numberTerms.Length > 0;
+            if (includeHouses)
+            {
+                AddExactHouseCandidates(connection, distinctTerms, numberTerms, exact: true, candidates, cancellationToken);
+            }
+
+            if (candidates.Count < PlaceSearchLimits.CandidateCount)
+            {
+                string ownName = OwnNameTokenPrefix + string.Join(' ', distinctTerms.OrderBy(term => term, StringComparer.Ordinal));
+                AddCandidates(connection, [ownName], 0, MatchTier.OwnName, includeHouses: false, candidates, cancellationToken);
+            }
+
+            if (includeHouses && candidates.Count < PlaceSearchLimits.CandidateCount)
+            {
+                AddExactHouseCandidates(connection, distinctTerms, numberTerms, exact: false, candidates, cancellationToken);
+            }
+
             int seed = 0;
-            bool includeHouses = Array.Exists(terms, term => char.IsDigit(term[0]));
             if (candidates.Count < PlaceSearchLimits.CandidateCount)
             {
                 seed = SelectSeed(connection, distinctTerms);
@@ -250,6 +267,23 @@ public sealed class SqlitePlaceSearch : IPlaceSearch
         command.CommandText = CandidateSql(terms.Length, seed, exact, includeHouses, candidates.Count);
         BindCandidateFilters(command, terms, exact, candidates);
         ReadCandidates(command, match, candidates, cancellationToken);
+    }
+
+    private static void AddExactHouseCandidates(SqliteConnection connection, string[] terms, string[] numberTerms,
+        bool exact, List<Candidate> candidates, CancellationToken cancellationToken)
+    {
+        // The typed seed is additional evidence. Every ordinary term, including
+        // a number also used in the street name, still constrains the match.
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = CandidateSql(terms.Length, AllTermsRequired, exact, includeHouses: true,
+            candidates.Count, numberTerms.Length);
+        BindCandidateFilters(command, terms, exact, candidates);
+        for (int index = 0; index < numberTerms.Length; index++)
+        {
+            command.Parameters.AddWithValue(VariantParameter(index), HouseNumberTokenPrefix + numberTerms[index]);
+        }
+
+        ReadCandidates(command, exact ? MatchTier.ExactTokens : MatchTier.Prefix, candidates, cancellationToken);
     }
 
     private static void AddTypoCandidates(SqliteConnection connection, string[] terms, int seed, bool includeHouses,

@@ -168,7 +168,7 @@ class AddressIndexTests(unittest.TestCase):
             "SELECT token FROM search_tokens JOIN search_places ON place_id=id WHERE source_id='node/1'"
         ).fetchall()
         self.assertEqual(
-            {"12ак2", "елки", "елкі", "лесная", "лясная"},
+            {"\x1e12ак2", "12ак2", "елки", "елкі", "лесная", "лясная"},
             {token for (token,) in found},
         )
 

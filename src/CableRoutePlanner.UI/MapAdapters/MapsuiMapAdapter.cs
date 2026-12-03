@@ -265,6 +265,10 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             Viewport viewport = _control.Map.Navigator.Viewport;
             if (viewport.Width > 0 && viewport.Height > 0)
             {
+                if (TryFocusPendingSearchExtent())
+                {
+                    return;
+                }
                 if (_restoredViewportState is { } restored)
                 {
                     _control.Map.Navigator.SetViewport(viewport with

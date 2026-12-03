@@ -16,6 +16,7 @@ from shapely.geometry import MultiLineString, Point
 
 VERSION = 1
 _OWN_NAME_TOKEN_PREFIX = "\x1f"
+_HOUSE_NUMBER_TOKEN_PREFIX = "\x1e"
 _MAX_STREET_GROUP_SEGMENTS = 2048
 _MAX_STREET_GROUP_GEOMETRY_BYTES = 8 * 1024 * 1024
 _SETTLEMENTS = {"city", "town", "village", "hamlet", "isolated_dwelling"}
@@ -547,11 +548,14 @@ def finalize_index(connection):
     for row, names, number in connection.execute(
         "SELECT id,names,house_number FROM search_places"
     ):
+        number_tokens = search_tokens(number)
         tokens = {
-            token
-            for value in [*json.loads(names), number]
-            for token in search_tokens(value)
+            token for value in json.loads(names) for token in search_tokens(value)
         }
+        tokens.update(number_tokens)
+        if len(number_tokens) == 1 and number_tokens[0][0].isdecimal():
+            # Exact house probes use this role marker before ambiguous street tokens.
+            tokens.add(_HOUSE_NUMBER_TOKEN_PREFIX + number_tokens[0])
         connection.executemany(
             "INSERT INTO search_tokens VALUES(?,?)",
             ((token, row) for token in sorted(tokens)),
@@ -562,6 +566,7 @@ def finalize_index(connection):
            CROSS JOIN search_places p ON p.id=own.place_id"""
     )
     connection.execute("INSERT INTO search_metadata VALUES('own_name_tokens','1')")
+    connection.execute("INSERT INTO search_metadata VALUES('house_number_tokens','1')")
     connection.execute(
         "CREATE INDEX search_tokens_by_place ON search_tokens(place_id,token)"
     )
