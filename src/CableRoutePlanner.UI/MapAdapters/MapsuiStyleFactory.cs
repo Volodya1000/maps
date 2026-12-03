@@ -10,8 +10,18 @@ internal static class MapsuiStyleFactory
     public const double UnderpassLabelMaxResolution = 2;
     public const double UnderpassLineMaxResolution = 10;
     internal const double DetailedRailwayMaxResolution = 2;
-    private const double DetailedBridgeMaxResolution = 10;
+    internal const double DetailedBridgeMaxResolution = 10;
     public static Color MapBackground { get; } = new(244, 242, 233);
+
+    public static VectorStyle BridgeApproach() => new()
+    {
+        Line = new Pen(new Color(161, 123, 80), 1.6)
+        {
+            PenStrokeCap = PenStrokeCap.Butt,
+            StrokeJoin = StrokeJoin.Round
+        },
+        MaxVisible = DetailedBridgeMaxResolution
+    };
 
     public static int DrawingOrder(TerrainKind kind) => kind switch
     {

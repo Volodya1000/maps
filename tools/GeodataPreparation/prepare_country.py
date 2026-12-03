@@ -14,14 +14,27 @@ from collections import Counter
 from pathlib import Path
 
 import osmium
+from bridge_approaches import recover_bridge_approaches, reuse_bridge_package
 from display_lod import include_in_display_lod
-from feature_classification import GAS_CROSSING_KIND, SETTLEMENT_KIND, classify
+from feature_classification import (
+    GAS_CROSSING_KIND,
+    LINE_WATERWAYS,
+    SETTLEMENT_KIND,
+    classify,
+)
+from map_preview import prepare_map_preview
 from pipeline_crossings import pipeline_road_candidates
 from prepare import METRES_PER_DEGREE
 from shapely import from_wkb, make_valid, to_wkb
 from shapely.affinity import scale
 from shapely.geometry import Point
-from underpass import create_staging, import_candidates, is_underpass, stage
+from underpass import (
+    create_staging,
+    import_candidates,
+    is_underpass,
+    stage,
+    stage_roof_perimeter,
+)
 
 
 def main():
@@ -39,6 +52,11 @@ def main():
     parser.add_argument("--audit-only", action="store_true")
     parser.add_argument("--finalize-only", action="store_true")
     parser.add_argument("--audit-report", type=Path)
+    parser.add_argument(
+        "--reuse-package-for-bridge-approaches",
+        type=Path,
+        help="Create a routing test package from a verified unpacked country database",
+    )
     args = parser.parse_args()
 
     def digest(algorithm):
@@ -50,8 +68,24 @@ def main():
 
     algorithm = "sha256" if args.expected_sha256 else "md5"
     expected = args.expected_sha256 or args.expected_md5
-    if digest(algorithm) != expected.lower():
+    actual = digest(algorithm)
+    if actual != expected.lower():
         raise ValueError(f"Geofabrik PBF {algorithm} checksum mismatch: {args.pbf}")
+    if args.reuse_package_for_bridge_approaches:
+        if (
+            not args.expected_sha256
+            or args.compress
+            or args.audit_only
+            or args.finalize_only
+        ):
+            parser.error(
+                "Bridge recovery of a cached package requires SHA-256 and unpacked output"
+            )
+        count = reuse_bridge_package(
+            args.reuse_package_for_bridge_approaches, args.output, args.pbf, actual
+        )
+        print(f"Recovered bridge approaches: {count}", flush=True)
+        return
     args.output.mkdir(parents=True, exist_ok=True)
     db = args.output / "geodata.sqlite"
     if db.exists() and not args.finalize_only:
@@ -162,13 +196,7 @@ def main():
                 "OverheadGasPipeline",
             ):
                 return
-            if kind == "River" and tags.get("waterway") not in (
-                "river",
-                "stream",
-                "canal",
-                "ditch",
-                "drain",
-            ):
+            if kind == "River" and tags.get("waterway") not in LINE_WATERWAYS:
                 return
             try:
                 geometry = from_wkb(bytes.fromhex(factory.create_linestring(way)))
@@ -216,12 +244,19 @@ def main():
                 return
             try:
                 geometry = from_wkb(bytes.fromhex(factory.create_multipolygon(area)))
-                add(
+                feature_id = add(
                     kind,
                     geometry,
                     tags,
                     ("way/" if area.from_way() else "relation/") + str(area.orig_id()),
                 )
+                if kind == "Building" and feature_id is not None:
+                    stage_roof_perimeter(
+                        connection,
+                        tags,
+                        feature_id,
+                        (node.ref for ring in area.outer_rings() for node in ring),
+                    )
             except (RuntimeError, ValueError) as error:
                 errors[kind + ":" + type(error).__name__] += 1
 
@@ -255,13 +290,16 @@ def main():
             if source_counts != audited["feature_counts"]:
                 raise ValueError("Independent audit feature counts differ")
             errors.update(audited["conversion_errors"])
+    if not args.audit_only:
+        count = recover_bridge_approaches(connection, args.pbf)
+        if count:
+            print(f"Recovered bridge approaches: {count}", flush=True)
     connection.commit()
     connection.execute(
         "CREATE INDEX IF NOT EXISTS display_lod ON display_features(lod)"
     )
     connection.execute("ANALYZE")
     connection.commit()
-    connection.close()
     reader = osmium.io.Reader(str(args.pbf))
     header = reader.header()
     boxes = [header.box()]
@@ -275,6 +313,10 @@ def main():
             b.top_right.lat,
         ]
     reader.close()
+    if not args.audit_only:
+        prepare_map_preview(connection, bounds)
+        connection.commit()
+    connection.close()
     h = hashlib.sha256()
     if not args.audit_only:
         with db.open("rb") as stream:
@@ -324,6 +366,10 @@ def main():
             ) as compressed:
                 shutil.copyfileobj(source, compressed, 1024 * 1024)
     print(json.dumps(manifest, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
     # pyosmium/libosmium may leave its native reader thread alive after all work
     # is complete on Windows. Every database and archive stream is closed here;
     # terminate before libosmium's affected DLL finalization path. os._exit()
@@ -337,7 +383,3 @@ def main():
         kernel32.TerminateProcess.restype = ctypes.c_int
         kernel32.TerminateProcess(kernel32.GetCurrentProcess(), 0)
         raise OSError(ctypes.get_last_error(), "TerminateProcess failed")
-
-
-if __name__ == "__main__":
-    main()

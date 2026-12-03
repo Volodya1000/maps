@@ -72,6 +72,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Verify restore failed' }
           dotnet run --project tools/CableRoutePlanner.Verify -c Release --no-restore -- --inspect artifacts/demo-extracted/Data artifacts/demo-evidence/country.json
           if ($LASTEXITCODE -ne 0) { throw 'Final ZIP regional probes failed' }
+          python -m tools.verify_offline_demo routes artifacts/demo-extracted/Data tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll artifacts/demo-evidence/routes
+          if ($LASTEXITCODE -ne 0) { throw 'Final ZIP crossing routes failed' }
       - name: Launch extracted EXE and wait for bundled Belarus map
         run: ./tools/smoke_offline_windows.ps1 -ApplicationDirectory artifacts/demo-extracted -EvidenceDirectory artifacts/demo-evidence
       - name: Record hosted OS acceptance boundary

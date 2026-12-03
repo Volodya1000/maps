@@ -8,6 +8,20 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class PersistenceTests
 {
+    [Theory]
+    [InlineData(2, 20)]
+    [InlineData(-1, 7)]
+    public async Task LegacyPackageReadsOnlyNamedSettlementsWithinViewport(int lod, double resolution)
+    {
+        MapFeature town = TestData.Polygon(12, TerrainKind.Settlement, 10, 10, 80, 80) with { Name = "Город" };
+        MapFeature distant = TestData.Polygon(14, TerrainKind.Settlement, 1200, 1200, 1300, 1300) with { Name = "Далеко" };
+        using SqliteGeodataFixture fixture = new([town, distant, town with { Id = 15, Name = " " },
+            town with { Id = 16, Kind = TerrainKind.Forest }], lod < 0 ? null : lod);
+        MapFeature actual = Assert.Single(await fixture.Repository.QuerySettlementsAsync(fixture.Repository.Info.Bounds, resolution, default));
+        Assert.Equal(town.Id, actual.Id);
+        Assert.Equal(town.Wkb, actual.Wkb);
+    }
+
     [Fact]
     public async Task OptionalTopologyRoundTripsForRoutingAndDetailMap()
     {

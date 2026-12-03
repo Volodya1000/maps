@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -129,6 +130,62 @@ def pack(directory, output):
                 archive.write(item, item.relative_to(directory).as_posix())
 
 
+def verify_routes(data, verify_dll, evidence):
+    """Replay reported crossings on the data actually extracted from the demo ZIP."""
+    scenarios = (
+        ("volma-bridge", (53.920114, 27.914711), (53.920216, 27.915262), "bridge"),
+        (
+            "pritytskogo-underpass",
+            (53.909130, 27.418574),
+            (53.908668, 27.418371),
+            "underpass",
+        ),
+        ("r28-underpass", (53.979780, 27.308698), (53.979904, 27.309065), "underpass"),
+    )
+    evidence.mkdir(parents=True, exist_ok=True)
+    for name, start, end, crossing in scenarios:
+        scenario = evidence / f"{name}.input.json"
+        result = evidence / f"{name}.result.json"
+        points = [{"Latitude": lat, "Longitude": lon} for lat, lon in (start, end)]
+        scenario.write_text(
+            json.dumps(
+                {
+                    "points": points,
+                    "routingOptions": {"AllowExperimentalPedestrianUnderpasses": True},
+                }
+            ),
+            encoding="utf-8",
+        )
+        subprocess.run(
+            [
+                "dotnet",
+                str(verify_dll),
+                "--crossing",
+                str(data),
+                str(scenario),
+                str(result),
+            ],
+            check=True,
+            timeout=180,
+        )
+        report = json.loads(result.read_text(encoding="utf-8"))
+        if report["status"] != "success" or not any(
+            route["geometry"][0] == points[0]
+            and route["geometry"][-1] == points[1]
+            and route["metrics"]["ApprovedWaterCrossings"] == 0
+            and (
+                route["metrics"]["PotentialBridgeCrossings"] == 1
+                if crossing == "bridge"
+                else route["underpassPassages"]
+            )
+            for route in report["alternatives"]
+        ):
+            raise ValueError(
+                f"{name}: expected an end-to-end route using the reported {crossing}. See {result}"
+            )
+        print(f"Verified {name}: {result}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -140,6 +197,10 @@ def main():
     package = commands.add_parser("pack")
     package.add_argument("directory", type=Path)
     package.add_argument("output", type=Path)
+    routes = commands.add_parser("routes")
+    routes.add_argument("data", type=Path)
+    routes.add_argument("verify_dll", type=Path)
+    routes.add_argument("evidence", type=Path)
     record = commands.add_parser("record")
     record.add_argument("file", type=Path)
     record.add_argument("--sha", required=True)
@@ -153,6 +214,8 @@ def main():
         print(f"Verified exact producer data in {args.archive}")
     elif args.command == "pack":
         pack(args.directory, args.output)
+    elif args.command == "routes":
+        verify_routes(args.data, args.verify_dll, args.evidence)
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(

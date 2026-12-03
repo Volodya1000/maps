@@ -1,0 +1,11 @@
+{
+  "pages": 498,
+  "visits": 510,
+  "heldWrappers": 512,
+  "maxLive": 3,
+  "maxCache": 3,
+  "liveAfterDispose": 0,
+  "elapsedMs": 254704.4713,
+  "peakWorkingSetMiB": 92.29296875,
+  "exactQueries": "held for lifetime to isolate real regional PNG ownership"
+}

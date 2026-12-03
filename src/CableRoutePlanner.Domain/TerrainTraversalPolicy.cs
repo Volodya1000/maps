@@ -21,6 +21,10 @@ public static class TerrainTraversalPolicy
     public static bool AllowsPedestrianUnderpass(bool enabled, bool matchedRoadAndGeometry) =>
         enabled && matchedRoadAndGeometry;
 
+    /// <summary>A roof opening applies only to proven contact at a mapped entrance or its underground network.</summary>
+    public static bool AllowsUnderpassRoofContact(TerrainKind terrain, bool matchedRoofContact) =>
+        terrain == TerrainKind.Building && matchedRoofContact;
+
     /// <summary>Classifies every supported object explicitly; an unknown kind cannot silently acquire permission.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The source supplies a terrain kind without a declared policy.</exception>
     public static TerrainTraversalRule For(TerrainKind terrain) => terrain switch
