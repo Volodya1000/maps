@@ -93,6 +93,10 @@ internal sealed class EnclosedRoadProposal
                 continue;
             }
             EnclosedRoadProposal proposal = new(road, contact, terrain);
+            if (!ConceptualCrossingPolicy.MatchesSavedGeometry(proposal.Crossing, points))
+            {
+                continue;
+            }
             TerrainEvaluator evaluator = new(terrain, conceptualProposal: proposal);
             if (evaluator.Evaluate(route[0], route[1]) is null)
             {

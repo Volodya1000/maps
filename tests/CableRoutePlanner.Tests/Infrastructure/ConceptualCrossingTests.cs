@@ -281,11 +281,50 @@ public sealed class ConceptualCrossingTests
         store.Add(saved);
         RouteAlternative restored = Assert.Single(store.Read(saved.Id).Alternatives);
         Assert.True(restored.IsConceptual);
+        Assert.Equal(1, restored.Metrics.ProposedOverheadCrossings);
+        Assert.Equal(0, restored.Metrics.ApprovedWaterCrossings);
+        Assert.Equal(RoadCrossingKind.ConceptualOverhead, Assert.Single(restored.RoadCrossingEvents!).Kind);
         Assert.Equal(proposal.Metrics, restored.Metrics);
         Assert.Equal(Assert.Single(proposal.ConceptualCrossings!).Witness.Reason,
             Assert.Single(restored.ConceptualCrossings!).Witness.Reason);
         Assert.Equal(ViewModels.RouteMetricsFormatter.Format(proposal, TestData.Options),
             ViewModels.RouteMetricsFormatter.Format(restored, TestData.Options));
+    }
+
+    [Fact]
+    public async Task ReloadRejectsSyntheticObliqueContactThatFreshPlanningRejects()
+    {
+        GeoCoordinate start = TestData.P(140, 140);
+        GeoCoordinate end = TestData.P(300, 220);
+        GeoCoordinate contact = TestData.P(220, 180);
+        PlanningException freshError = await Assert.ThrowsAsync<PlanningException>(() => Planner(Ring()).PlanAsync(
+            [start, end], TestData.Options, default));
+        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, freshError.Reason);
+
+        RouteAlternative proposal = Assert.Single(await Planner(Ring()).PlanAsync(
+            [start, TestData.P(300, 140)], TestData.Options, default));
+        using TemporaryDirectory folder = new();
+        string path = Path.Combine(folder.DirectoryPath, "routes.json");
+        JsonSavedRouteStore store = new(path);
+        SavedRoute saved = new(Guid.NewGuid(), "Synthetic software eligibility", DateTimeOffset.UtcNow,
+            [new(Guid.NewGuid(), proposal.Geometry[0]), new(Guid.NewGuid(), proposal.Geometry[^1])], [proposal], proposal.Id, TestData.Options);
+        store.Add(saved);
+        System.Text.Json.Nodes.JsonNode file = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        System.Text.Json.Nodes.JsonNode snapshot = file["Routes"]![0]!;
+        System.Text.Json.Nodes.JsonNode alternative = snapshot["Alternatives"]![0]!;
+        snapshot["Points"]![1]!["Coordinate"] = System.Text.Json.JsonSerializer.SerializeToNode(end);
+        alternative["Geometry"]![1] = System.Text.Json.JsonSerializer.SerializeToNode(end);
+        alternative["RoadCrossingEvents"]![0]!["Location"] = System.Text.Json.JsonSerializer.SerializeToNode(contact);
+        alternative["ConceptualCrossings"]![0]!["Location"] = System.Text.Json.JsonSerializer.SerializeToNode(contact);
+        alternative["Metrics"]!["LengthMetres"] = start.DistanceTo(end);
+        alternative["Metrics"]!["WeightedCost"] = start.DistanceTo(end);
+        string modified = file.ToJsonString();
+        File.WriteAllText(path, modified);
+
+        Assert.Throws<PlanningException>(() => store.Read(saved.Id));
+        Assert.Equal(modified, File.ReadAllText(path));
+        Assert.True(proposal.IsConceptual);
+        Assert.Equal(0, proposal.Metrics.ApprovedWaterCrossings);
     }
 
     [Theory]

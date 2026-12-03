@@ -75,7 +75,8 @@ public static class ConceptualCrossingPolicy
             }
             if (GeoCoverage.Intersects(route[0], route[1], start, end))
             {
-                if (!GeoCoverage.OnSegment(start, end, crossing.Location))
+                if (!GeoCoverage.OnSegment(start, end, crossing.Location)
+                    || !IsTransverseContact(start, end, route[0], route[1], crossing.Location))
                 {
                     return false;
                 }
@@ -83,5 +84,21 @@ public static class ConceptualCrossingPolicy
             }
         }
         return contacts == 1;
+    }
+
+    private static bool IsTransverseContact(GeoCoordinate start, GeoCoordinate end,
+        GeoCoordinate routeStart, GeoCoordinate routeEnd, GeoCoordinate contact)
+    {
+        // Reconstruct local software vectors from the saved coordinates; apply the same Domain rule as fresh planning.
+        double longitudeScale = Math.Cos(contact.Latitude * Math.PI / 180);
+        double axisX = (end.Longitude - start.Longitude) * longitudeScale;
+        double axisY = end.Latitude - start.Latitude;
+        double routeX = (routeEnd.Longitude - routeStart.Longitude) * longitudeScale;
+        double routeY = routeEnd.Latitude - routeStart.Latitude;
+        double axisLength = Math.Sqrt(axisX * axisX + axisY * axisY);
+        double routeLength = Math.Sqrt(routeX * routeX + routeY * routeY);
+        double cosine = Math.Abs(axisX * routeX + axisY * routeY) / (axisLength * routeLength);
+        double angle = Math.Acos(Math.Min(1, cosine)) * 180 / Math.PI;
+        return TerrainTraversalPolicy.AllowsTransverseRoadContact(angle, sideToSide: true);
     }
 }

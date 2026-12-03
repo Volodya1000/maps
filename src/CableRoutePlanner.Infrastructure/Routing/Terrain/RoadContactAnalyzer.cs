@@ -51,7 +51,7 @@ internal sealed class RoadContactAnalyzer
             double length = Math.Sqrt(vector.X * vector.X + vector.Y * vector.Y);
             double cosine = Math.Abs(axis.X * vector.X + axis.Y * vector.Y) / (axisLength * length);
             double angle = Math.Acos(Math.Min(1, cosine)) * 180 / Math.PI;
-            return TerrainTraversalPolicy.AllowsDirectRoadCrossing(RoadSurface.Dirt, angle, sideToSide);
+            return TerrainTraversalPolicy.AllowsTransverseRoadContact(angle, sideToSide);
         });
     }
 
