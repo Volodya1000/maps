@@ -31,8 +31,16 @@ public sealed class ForestInformationTests
             [factory.CreateLinearRing(hole.ExteriorRing.Coordinates)]), second]);
         MapFeature source = new(1, TerrainKind.Forest, new WKBWriter().Write(geometry), "synthetic")
         { ForestAttributes = new(ForestLeafType.Mixed, "relation/10") };
+        MemoryData repository = new(source)
+        {
+            Info = new MemoryData().Info with
+            {
+                Bounds = new(TestData.P(0, 0).Longitude, TestData.P(0, 0).Latitude,
+                    TestData.P(700, 700).Longitude, TestData.P(700, 700).Latitude)
+            }
+        };
         using Mapsui.UI.Avalonia.MapControl control = new();
-        using MapsuiMapAdapter adapter = new(control, new MemoryData().Info.Bounds, new MemoryData(source));
+        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
         Assert.Same(source, await adapter.FindForestAsync(TestData.P(50, 50), default));
         Assert.Same(source, await adapter.FindForestAsync(TestData.P(550, 50), default));
         Assert.Null(await adapter.FindForestAsync(TestData.P(150, 150), default));

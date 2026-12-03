@@ -30,9 +30,11 @@ internal static class MapGestureBindings
                 {
                     viewModel.ReportUnexpectedError(error);
                     return Observable.Return<MapFeature?>(null);
-                }))
+                })
+                .Select(feature => (Coordinate: point, Feature: feature)))
             .Switch()
-            .Subscribe(viewModel.ShowForestInformation).DisposeWith(lifetime);
+            .Subscribe(hit => viewModel.ShowForestInformation(
+                viewModel.DataInfo.Contains(hit.Coordinate) ? hit.Feature : null)).DisposeWith(lifetime);
 
         adapter.WaypointSelectedStream
             .SelectMany(id => viewModel.SelectPoint.Execute(id))

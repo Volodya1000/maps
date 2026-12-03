@@ -43,6 +43,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private const double MapReloadResolutionRatio = 1.25;
     private readonly MapControl _control;
+    private readonly GeoBounds _bounds;
     private readonly IGeodataRepository? _geodata;
     private IReadOnlyList<MapFeature> _inspectionFeatures = [];
 
@@ -156,6 +157,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
+        _bounds = bounds;
         _geodata = geodata;
         _base = new MemoryLayer("Офлайн OSM")
         {
@@ -345,6 +347,11 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     public async Task<MapFeature?> FindForestAsync(GeoCoordinate coordinate, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!HasInspectionCoverage(coordinate))
+        {
+            return null;
+        }
         IReadOnlyList<MapFeature> features = _inspectionFeatures;
         if (_geodata is not null)
         {
@@ -353,6 +360,10 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             features = await _geodata.QueryAsync(pointBounds, cancellationToken).ConfigureAwait(false);
         }
         cancellationToken.ThrowIfCancellationRequested();
+        if (!HasInspectionCoverage(coordinate))
+        {
+            return null;
+        }
         WKBReader reader = new();
         NetTopologySuite.Geometries.Point point = new(coordinate.Longitude, coordinate.Latitude);
         return features.Where(feature => feature.Kind == TerrainKind.Forest)
@@ -361,6 +372,9 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             .OrderBy(hit => hit.Geometry.Area).ThenBy(hit => hit.Feature.Id)
             .Select(hit => hit.Feature).FirstOrDefault();
     }
+
+    private bool HasInspectionCoverage(GeoCoordinate coordinate) => !_disposed
+        && (_geodata?.Info.Contains(coordinate) ?? _bounds.Contains(coordinate));
 
     internal static IFeature[] PrepareFeatures(
         IReadOnlyList<MapFeature> features,
