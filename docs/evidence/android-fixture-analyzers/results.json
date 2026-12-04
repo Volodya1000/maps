@@ -1,0 +1,89 @@
+{
+  "harnessBase": "562b08510b2f904d2c0853904530042bee2f22dd",
+  "appSourceSha": "a6072d6e9e7e43b3c2d53463195e53643eb3ec49",
+  "sdk": "8.0.427",
+  "androidPlatform": "34",
+  "layout": "<harness>/app contains pinned app; external source stays in <harness>/tools/AndroidSearchFixture",
+  "cases": [
+    {
+      "name": "nested_original_publish",
+      "exitCode": 1,
+      "error": "CS8700",
+      "configs": [
+        "<harness>/.editorconfig|<harness>/.editorconfig",
+        "<harness>/app/.editorconfig|<harness>/app/.editorconfig",
+        "<harness>/tools/AndroidSearchFixture/../../.editorconfig|<harness>/.editorconfig",
+        "obj/Release/net8.0-android/CableRoutePlanner.Android.GeneratedMSBuildEditorConfig.editorconfig|<harness>/app/src/CableRoutePlanner.Android/obj/Release/net8.0-android/CableRoutePlanner.Android.GeneratedMSBuildEditorConfig.editorconfig"
+      ]
+    },
+    {
+      "name": "nested_fixed_publish",
+      "exitCode": 0,
+      "configs": [
+        "<harness>/.editorconfig|<harness>/.editorconfig",
+        "<harness>/app/.editorconfig|<harness>/app/.editorconfig",
+        "obj/Release/net8.0-android/CableRoutePlanner.Android.GeneratedMSBuildEditorConfig.editorconfig|<harness>/app/src/CableRoutePlanner.Android/obj/Release/net8.0-android/CableRoutePlanner.Android.GeneratedMSBuildEditorConfig.editorconfig"
+      ],
+      "signedApkBytes": 70055770,
+      "signedApkSha256": "89310f4b13676a2264c4b8798de7084d7cc899473bf4d17c3c5894bb259f6540"
+    },
+    {
+      "name": "external_source_policy_negative",
+      "exitCode": 1,
+      "error": "IDE0008",
+      "temporaryChange": "Require: var policyCondition = condition; if (!policyCondition)",
+      "sourceLine": 232
+    },
+    {
+      "name": "restored_source_compile",
+      "exitCode": 0,
+      "warnings": 0,
+      "errors": 0
+    }
+  ],
+  "configPolicySha256": "c6ace87d395f31fa303da5c78537c39050799282253b2a11f6cfd4994909d273",
+  "externalSourceSha256": "5ea2a05e8f2604f57e7c11b887ff453c5caab83f7844ae96d67788e8ea5b26df",
+  "sourceRestoredByteForByte": true,
+  "compileItemsBeforeEqualsAfter": true,
+  "analyzersBeforeEqualsAfter": true,
+  "analyzers": [
+    "<dotnet>/sdk/8.0.427/Sdks/Microsoft.NET.Sdk/analyzers/Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll",
+    "<dotnet>/sdk/8.0.427/Sdks/Microsoft.NET.Sdk/analyzers/Microsoft.CodeAnalysis.NetAnalyzers.dll",
+    "<dotnet>/sdk/8.0.427/Sdks/Microsoft.NET.Sdk/codestyle/cs/Microsoft.CodeAnalysis.CodeStyle.dll",
+    "<dotnet>/sdk/8.0.427/Sdks/Microsoft.NET.Sdk/codestyle/cs/Microsoft.CodeAnalysis.CodeStyle.Fixes.dll",
+    "<dotnet>/sdk/8.0.427/Sdks/Microsoft.NET.Sdk/codestyle/cs/Microsoft.CodeAnalysis.CSharp.CodeStyle.dll",
+    "<dotnet>/sdk/8.0.427/Sdks/Microsoft.NET.Sdk/codestyle/cs/Microsoft.CodeAnalysis.CSharp.CodeStyle.Fixes.dll",
+    "<dotnet>/packs/Microsoft.NETCore.App.Ref/8.0.33/analyzers/dotnet/cs/Microsoft.Interop.ComInterfaceGenerator.dll",
+    "<dotnet>/packs/Microsoft.NETCore.App.Ref/8.0.33/analyzers/dotnet/cs/Microsoft.Interop.JavaScript.JSImportGenerator.dll",
+    "<dotnet>/packs/Microsoft.NETCore.App.Ref/8.0.33/analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll",
+    "<dotnet>/packs/Microsoft.NETCore.App.Ref/8.0.33/analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration.dll",
+    "<dotnet>/packs/Microsoft.NETCore.App.Ref/8.0.33/analyzers/dotnet/cs/System.Text.Json.SourceGeneration.dll",
+    "<dotnet>/packs/Microsoft.NETCore.App.Ref/8.0.33/analyzers/dotnet/cs/System.Text.RegularExpressions.Generator.dll",
+    "<nuget>/avalonia/11.3.0/analyzers/dotnet/cs/Avalonia.Analyzers.dll",
+    "<nuget>/avalonia/11.3.0/analyzers/dotnet/cs/Avalonia.Generators.dll",
+    "<nuget>/meziantou.analyzer/2.0.190/analyzers/dotnet/roslyn4.8/cs/Meziantou.Analyzer.CodeFixers.dll",
+    "<nuget>/meziantou.analyzer/2.0.190/analyzers/dotnet/roslyn4.8/cs/Meziantou.Analyzer.dll",
+    "<nuget>/microsoft.extensions.logging.abstractions/8.0.2/analyzers/dotnet/roslyn4.4/cs/Microsoft.Extensions.Logging.Generators.dll",
+    "<nuget>/microsoft.extensions.options/8.0.2/analyzers/dotnet/roslyn4.4/cs/Microsoft.Extensions.Options.SourceGeneration.dll",
+    "<nuget>/microsoft.net.illink.tasks/8.0.33/analyzers/dotnet/cs/ILLink.CodeFixProvider.dll",
+    "<nuget>/microsoft.net.illink.tasks/8.0.33/analyzers/dotnet/cs/ILLink.RoslynAnalyzer.dll",
+    "<nuget>/sonaranalyzer.csharp/10.15.0.120848/analyzers/SonarAnalyzer.CSharp.dll"
+  ],
+  "policyBeforeEqualsAfter": true,
+  "policy": [
+    "EnableNETAnalyzers=true",
+    "AnalysisLevel=8.0",
+    "AnalysisMode=All",
+    "EnforceCodeStyleInBuild=true",
+    "TreatWarningsAsErrors=true",
+    "DiscoverEditorConfigFiles=",
+    "RunAnalyzers=",
+    "RunAnalyzersDuringBuild="
+  ],
+  "appWorkingTreeClean": true,
+  "workflowUnchanged": true,
+  "diagnosticImportsShipped": false,
+  "runtimeAcceptance": false,
+  "lint": "Passed tools/check.py lint; 140 tooling tests passed",
+  "fixtureEvidenceTests": "4 passed"
+}
