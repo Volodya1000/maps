@@ -577,7 +577,7 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         {
             RouteChoices.Add(new RouteChoice(
                 alternative.Id,
-                hasAlternatives || alternative.IsConceptual ? alternative.Name : "Маршрут",
+                alternative.IsConceptual ? "Воздушный переход (две мачты по 9 м)" : hasAlternatives ? alternative.Name : "Маршрут",
                 RouteMetricsFormatter.FormatChoiceLength(alternative),
                 alternative.Id == route?.Id,
                 $"Лес {alternative.Metrics.ForestMetres:N0} м",

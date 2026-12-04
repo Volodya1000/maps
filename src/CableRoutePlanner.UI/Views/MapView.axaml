@@ -111,18 +111,12 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding SaveStatus}" TextWrapping="Wrap" />
                                 <local:RouteChoicesView DataContext="{Binding}" />
-                                <Expander
+                                <TextBlock
                                     x:Name="ConceptualCrossingLegend"
-                                    IsVisible="{Binding HasConceptualRoute}">
-                                    <Expander.Header>
-                                        <TextBlock Classes="conceptual-legend-title" Text="Воздушный переход · проектный кандидат" />
-                                    </Expander.Header>
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="○ ┄┄ ○  Условный знак проектного кандидата" TextWrapping="Wrap" />
-                                        <TextBlock Text="Мачта 9 м — иллюстративная подпись." TextWrapping="Wrap" />
-                                        <TextBlock Text="Не построенный и не подтверждённый переход. Инженерная оценка и согласование не выполнены." TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Expander>
+                                    Classes="conceptual-legend-title"
+                                    Text="Воздушный переход (две мачты по 9 м)"
+                                    TextWrapping="Wrap"
+                                    IsVisible="{Binding HasConceptualRoute}" />
                                 <local:RouteElevationView DataContext="{Binding}" />
                                 <StackPanel IsVisible="{Binding HasRoute}" Spacing="4">
                                     <CheckBox

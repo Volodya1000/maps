@@ -9,11 +9,6 @@ public static class RouteMetricsFormatter
     {
         RouteMetrics metrics = route.Metrics;
         List<string> lines = [];
-        if (route.IsConceptual)
-        {
-            lines.Add("Воздушный переход · проектный кандидат");
-            lines.Add("Мачта 9 м — условная подпись; инженерная оценка и согласование не выполнены.");
-        }
         AddLengthLines(lines, route);
         string cableBasis = metrics.SurfaceLengthMetres.HasValue ? "по поверхности" : "2D";
         lines.Add($"Кабель с запасом {options.ReserveFraction:P0}: "

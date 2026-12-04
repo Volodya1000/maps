@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using System.Reactive.Linq;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.UI.MapAdapters;
@@ -36,24 +37,32 @@ public sealed class ConceptualCrossingUiTests
             await vm.BuildRoutes.Execute();
             await HeadlessTouch.UntilAsync(() => vm.HasRoute, "Proposal did not reach the shared map view.");
             Assert.True(vm.SelectedRoute!.IsConceptual);
-            Assert.Contains("проектный кандидат", Assert.Single(vm.RouteChoices).Name, StringComparison.Ordinal);
+            Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(vm.RouteChoices).Name);
+            Assert.Empty(vm.Elevation!.RouteName);
             Assert.Contains("обычный маршрут не найден", vm.Status, StringComparison.Ordinal);
             Assert.Contains("Предложенных воздушных пересечений: 1", vm.MetricsText, StringComparison.Ordinal);
             Assert.Contains("Подтверждённых переходов: 0", vm.MetricsText, StringComparison.Ordinal);
-            Expander legend = view.FindControl<Expander>("ConceptualCrossingLegend")!;
+            Assert.DoesNotContain("Воздушный переход", vm.MetricsText, StringComparison.Ordinal);
+            Assert.DoesNotContain("Мачта 9 м", vm.MetricsText, StringComparison.Ordinal);
+            TextBlock legend = view.FindControl<TextBlock>("ConceptualCrossingLegend")!;
             Assert.True(legend.IsVisible);
-            legend.IsExpanded = true;
+            Assert.Equal("Воздушный переход (две мачты по 9 м)", legend.Text);
+            string[] cardText = Assert.IsType<StackPanel>(legend.Parent).GetVisualDescendants()
+                .OfType<TextBlock>().Select(text => text.Text ?? "").ToArray();
+            Assert.DoesNotContain(cardText, text => text.Contains("проектный кандидат", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(cardText, text => text.Contains("Инженерная оценка и согласование", StringComparison.Ordinal));
             HeadlessTouch.Present();
             Layer annotations = Assert.Single(map.Map.Layers.OfType<Layer>());
             Mapsui.IFeature[] markers = annotations.GetFeatures(map.Map.Navigator.Viewport.ToExtent(), 1).ToArray();
             Assert.Contains(markers, feature => feature.Styles.OfType<SymbolStyle>().Any(style => style.SymbolType == SymbolType.Image));
-            Assert.Contains(markers, feature => feature.Styles.OfType<LabelStyle>().Any(label =>
-                label.GetLabelText(feature)?.Contains("проектный кандидат", StringComparison.Ordinal) == true));
+            Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(markers
+                .SelectMany(feature => feature.Styles.OfType<LabelStyle>().Select(label => label.GetLabelText(feature))),
+                text => text?.StartsWith("Воздушный переход", StringComparison.Ordinal) == true));
             vm.SelectedRoute = null;
             HeadlessTouch.Present();
             Assert.False(legend.IsVisible);
             Assert.DoesNotContain(annotations.GetFeatures(map.Map.Navigator.Viewport.ToExtent(), 1), feature =>
-                feature.Styles.OfType<LabelStyle>().Any(label => label.GetLabelText(feature)?.Contains("проектный кандидат", StringComparison.Ordinal) == true));
+                feature.Styles.OfType<LabelStyle>().Any(label => label.GetLabelText(feature) == "Воздушный переход (две мачты по 9 м)"));
         }
         finally
         {

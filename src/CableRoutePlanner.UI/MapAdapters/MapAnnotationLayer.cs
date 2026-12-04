@@ -58,7 +58,7 @@ internal sealed class MapAnnotationLayer : Layer
                 RotateWithMap = true,
                 SymbolRotation = -Math.Atan2(end.Y - start.Y, end.X - start.X) * 180 / Math.PI
             });
-            marker.Styles.Add(MapsuiStyleFactory.MapLabel("Воздушный переход · проектный кандидат\nМачта 9 м",
+            marker.Styles.Add(MapsuiStyleFactory.MapLabel("Воздушный переход (две мачты по 9 м)",
                 new Color(101, 64, 127), new Brush(Color.White), new Offset(0, 28), double.MaxValue));
             return (IFeature)marker;
         }).ToArray();
