@@ -100,10 +100,13 @@ public sealed class SqlitePlaceSearchTests
     public async Task StreetWithoutNumberDoesNotLoseMappedStreetToManyHouseRows()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "House", "Садовая", "Лагойск", "3", "садовая", "лагойск", "3");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "House", "Садовая", "Лагойск", "3", "садовая", "лагойск", "3");
+            }
+        });
 
         map.Add(200, "Street", "Садовая", "Лагойск", "", "садовая", "лагойск");
         Assert.Equal(PlaceKind.Street, Assert.Single((await map.Search.SearchAsync("Садовая",
@@ -117,10 +120,13 @@ public sealed class SqlitePlaceSearchTests
         string kind, string name, string alias)
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "Street", "Другая улица", alias, "", "другая", alias);
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "Street", "Другая улица", alias, "", "другая", alias);
+            }
+        });
 
         map.Add(999, kind, name, "", "", alias, "\u001f" + alias);
         PlaceSearchResponse response = await map.Search.SearchAsync(alias, CancellationToken.None);
@@ -133,11 +139,14 @@ public sealed class SqlitePlaceSearchTests
     public async Task ExactHouseNumberPrecedesMoreThanOneHundredNumericStreetTokenMatches()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            string number = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            map.Add(index, "House", "8 Марта", "Минск", number, "8", "марта", "минск", number, "\u001e" + number);
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                string number = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                seed.Add(index, "House", "8 Марта", "Минск", number, "8", "марта", "минск", number, "\u001e" + number);
+            }
+        });
 
         for (int index = 200; index < 205; index++)
         {
@@ -161,11 +170,14 @@ public sealed class SqlitePlaceSearchTests
         string query, bool requestsHouse)
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            string number = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            map.Add(index, "House", "8 Марта", "Минск", number, "8", "марта", "минск", number, "\u001e" + number);
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                string number = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                seed.Add(index, "House", "8 Марта", "Минск", number, "8", "марта", "минск", number, "\u001e" + number);
+            }
+        });
         map.Add(998, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
         map.Add(999, "Street", "8 Марта", "Минск", "", "8", "марта", "минск", "\u001f8 марта");
         map.Add(1000, "Street", "8 Марта", "Ивье", "", "8", "марта", "ивье", "\u001f8 марта");
@@ -246,12 +258,15 @@ public sealed class SqlitePlaceSearchTests
     public async Task ExactNumericStreetOwnNamePrecedesEarlierLongerNamesBeforeTheCandidateCap()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            map.Add(index, "Street", "8 Марта Северная " + suffix, "Минск", "", "8", "марта", "минск", "северная", suffix,
-                "\u001f" + suffix + " 8 марта северная");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                seed.Add(index, "Street", "8 Марта Северная " + suffix, "Минск", "", "8", "марта", "минск", "северная", suffix,
+                    "\u001f" + suffix + " 8 марта северная");
+            }
+        });
         map.Add(998, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
         map.Add(999, "Street", "8 Марта", "Минск", "", "8", "марта", "минск", "\u001f8 марта");
         PlaceSearchResponse result = await map.Search.SearchAsync("Минск 8 Марта", CancellationToken.None);
@@ -362,12 +377,15 @@ public sealed class SqlitePlaceSearchTests
         bool literalStreet, bool mappedAlias)
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            map.Add(index, "House", "8 Марта Северная " + suffix, "Минск", "8",
-                "8", "марта", "северная", suffix, "минск", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                seed.Add(index, "House", "8 Марта Северная " + suffix, "Минск", "8",
+                    "8", "марта", "северная", suffix, "минск", "\u001e8");
+            }
+        });
         string targetName = mappedAlias ? "Восьмого Марта" : "8 Марта";
         map.Add(998, "House", targetName, "Минск", "8", "8", "марта", "восьмого", "минск", "\u001e8");
         map.Add(999, "Street", targetName, "Минск", "", "8", "марта", "восьмого", "минск",
@@ -396,12 +414,15 @@ public sealed class SqlitePlaceSearchTests
     public async Task PrimaryAddressUsesMappedLocalityWithoutRequiringASeparateStreet()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            map.Add(index, "House", "8 Марта Северная " + suffix, "Минск, Центральный район", "8",
-                "8", "марта", "северная", suffix, "минск", "центральный", "район", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                seed.Add(index, "House", "8 Марта Северная " + suffix, "Минск, Центральный район", "8",
+                    "8", "марта", "северная", suffix, "минск", "центральный", "район", "\u001e8");
+            }
+        });
         map.Add(999, "House", "8 Марта", "Минск, Центральный район", "8",
             "8", "марта", "минск", "центральный", "район", "\u001e8");
         foreach (string query in new[] { "Минск 8 Марта 8", "8 Марта 8", "Центральный район Минск 8 Марта 8" })
@@ -414,11 +435,14 @@ public sealed class SqlitePlaceSearchTests
     public async Task AddressAliasCannotBorrowAnotherTownStreetThroughASharedDistrict()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "House", "Восьмого Марта", "Минск, Центральный район", "8",
-                "восьмого", "марта", "8", "минск", "центральный", "район", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "House", "Восьмого Марта", "Минск, Центральный район", "8",
+                    "восьмого", "марта", "8", "минск", "центральный", "район", "\u001e8");
+            }
+        });
         map.Execute("UPDATE search_places SET names='[\"Восьмого Марта\",\"8 Марта\",\"Минск\",\"Центральный район\"]';");
         map.Add(998, "Street", "Восьмого Марта", "Ивье, Центральный район", "",
             "восьмого", "марта", "8", "ивье", "центральный", "район", "\u001fвосьмого марта", "\u001f8 марта");
@@ -432,10 +456,13 @@ public sealed class SqlitePlaceSearchTests
     public async Task AddressAliasRequiresCompletePrimaryNameMultiplicity()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "House", "8 Марта 8", "Минск", "8", "8", "марта", "лесная", "минск", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "House", "8 Марта 8", "Минск", "8", "8", "марта", "лесная", "минск", "\u001e8");
+            }
+        });
         map.Execute("UPDATE search_places SET names='[\"8 Марта 8\",\"Лесная\",\"Минск\"]';");
         map.Add(997, "Street", "8 Марта", "Минск", "", "8", "марта", "лесная", "минск", "\u001f8 марта", "\u001fлесная");
         map.Execute("UPDATE search_places SET names='[\"8 Марта\",\"Лесная\",\"Минск\"]' WHERE id=997;");
@@ -448,12 +475,15 @@ public sealed class SqlitePlaceSearchTests
     public async Task PrimaryAddressCanUseAnIndexedSettlementAliasWithoutAStreetRow()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            map.Add(index, "House", "Садовая Северная " + suffix, "Минск", "8",
-                "садовая", "северная", suffix, "минск", "мінск", "8", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                seed.Add(index, "House", "Садовая Северная " + suffix, "Минск", "8",
+                    "садовая", "северная", suffix, "минск", "мінск", "8", "\u001e8");
+            }
+        });
         map.Add(998, "Settlement", "Минск", "", "", "минск", "мінск", "\u001fминск", "\u001fмінск");
         map.Execute("UPDATE search_places SET names='[\"Минск\",\"Мінск\"]' WHERE id=998;");
         map.Add(999, "House", "Садовая", "Минск", "8", "садовая", "минск", "мінск", "8", "\u001e8");
@@ -464,11 +494,14 @@ public sealed class SqlitePlaceSearchTests
     public async Task SettlementAliasCannotCrossKnownDistrictBeforeTheAddressLimit()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "House", "Садовая", "Заря, Восточная область", "8",
-                "садовая", "заря", "восточная", "область", "8", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "House", "Садовая", "Заря, Восточная область", "8",
+                    "садовая", "заря", "восточная", "область", "8", "\u001e8");
+            }
+        });
         map.Add(900, "Settlement", "Заря", "Восточная область", "", "заря", "восточная", "область", "\u001fзаря");
         map.Add(901, "Settlement", "Заря", "Южная область", "", "заря", "восточная", "южная", "область", "\u001fзаря", "\u001fвосточная");
         map.Execute("UPDATE search_places SET names='[\"Заря\",\"Восточная\",\"Южная область\"]' WHERE id=901;");
@@ -484,11 +517,14 @@ public sealed class SqlitePlaceSearchTests
     {
         using SearchMap map = new();
         string town = localityAlias ? "Зоря" : "Заря";
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "House", "Восьмого Марта", town + ", Восточная область", "8",
-                "восьмого", "марта", "8", "заря", "зоря", "восточная", "область", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "House", "Восьмого Марта", town + ", Восточная область", "8",
+                    "восьмого", "марта", "8", "заря", "зоря", "восточная", "область", "\u001e8");
+            }
+        });
         map.Execute("UPDATE search_places SET names='[\"Восьмого Марта\",\"8 Марта\",\"Заря\",\"Зоря\",\"Восточная область\"]';");
         map.Add(900, "Street", "Восьмого Марта", "Заря, Южная область", "",
             "восьмого", "марта", "8", "заря", "южная", "область", "\u001fвосьмого марта", "\u001f8 марта");
@@ -508,12 +544,15 @@ public sealed class SqlitePlaceSearchTests
     public async Task AddressStreetAndLocalityAliasesUseCompatibleDistrictEvidence(bool extraSuburb, bool localityAlias)
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            map.Add(index, "House", "8 Марта Северная " + suffix, "Мінск, Центральный район", "8",
-                "8", "марта", "северная", suffix, "мінск", "минск", "центральный", "район", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                string suffix = (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                seed.Add(index, "House", "8 Марта Северная " + suffix, "Мінск, Центральный район", "8",
+                    "8", "марта", "северная", suffix, "мінск", "минск", "центральный", "район", "\u001e8");
+            }
+        });
         map.Add(997, "Settlement", "Минск", "Центральный район", "", "минск", "мінск", "центральный", "район", "\u001fминск", "\u001fмінск");
         map.Execute("UPDATE search_places SET names='[\"Минск\",\"Мінск\",\"Центральный район\"]' WHERE id=997;");
         map.Add(998, "Street", "Восьмого Марта", "Минск, Центральный район", "",
@@ -533,11 +572,14 @@ public sealed class SqlitePlaceSearchTests
     public async Task EquallyDetailedConflictingSuburbsCannotSupplyAnAddressAlias()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "House", "Восьмого Марта", "Минск, Заречье, Центральный район", "8",
-                "восьмого", "марта", "8", "минск", "заречье", "центральный", "район", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "House", "Восьмого Марта", "Минск, Заречье, Центральный район", "8",
+                    "восьмого", "марта", "8", "минск", "заречье", "центральный", "район", "\u001e8");
+            }
+        });
         map.Execute("UPDATE search_places SET names='[\"Восьмого Марта\",\"8 Марта\",\"Минск\",\"Заречье\",\"Центральный район\"]';");
         map.Add(998, "Street", "Восьмого Марта", "Минск, Северный, Центральный район", "",
             "восьмого", "марта", "8", "минск", "северный", "центральный", "район", "\u001fвосьмого марта", "\u001f8 марта");
@@ -551,11 +593,14 @@ public sealed class SqlitePlaceSearchTests
     public async Task ConflictingParentTokensCannotPromoteAnUnprovenAliasAddress()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "House", "Восьмого Марта", "Городок, Центр, Южный", "8",
-                "восьмого", "марта", "8", "городок", "гарадок", "центр", "южный", "северный", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "House", "Восьмого Марта", "Городок, Центр, Южный", "8",
+                    "восьмого", "марта", "8", "городок", "гарадок", "центр", "южный", "северный", "\u001e8");
+            }
+        });
         map.Execute("UPDATE search_places SET names='[\"Восьмого Марта\",\"8 Марта\",\"Городок\",\"Гарадок\",\"Северный\"]';");
         map.Add(900, "Street", "Восьмого Марта", "Городок, Центр, Южный", "",
             "восьмого", "марта", "8", "городок", "гарадок", "центр", "южный", "\u001fвосьмого марта", "\u001f8 марта");
@@ -587,10 +632,13 @@ public sealed class SqlitePlaceSearchTests
     public async Task ExactHouseNumberWithExactContextPrecedesContextPrefixMatches()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "House", "8 Марта", "Минская область", "8", "8", "марта", "минская", "\u001e8");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "House", "8 Марта", "Минская область", "8", "8", "марта", "минская", "\u001e8");
+            }
+        });
 
         map.Add(999, "House", "8 Марта", "Минск", "8", "8", "марта", "минск", "\u001e8");
         PlaceSearchResponse result = await map.Search.SearchAsync("8 Марта 8 Минск", CancellationToken.None);
@@ -602,10 +650,13 @@ public sealed class SqlitePlaceSearchTests
     public async Task ContextIntersectionPrecedesCandidateCap()
     {
         using SearchMap map = new();
-        for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+        map.Seed(seed =>
         {
-            map.Add(index, "Street", "Садовая", "Лагойск", "", "садовая", "лагойск");
-        }
+            for (int index = 1; index <= PlaceSearchLimits.CandidateCount + 5; index++)
+            {
+                seed.Add(index, "Street", "Садовая", "Лагойск", "", "садовая", "лагойск");
+            }
+        });
 
         map.Add(200, "Street", "Садовая", "Мінск", "", "садовая", "мінск");
         Assert.Equal("Мінск", Assert.Single((await map.Search.SearchAsync("сад мін",
@@ -829,12 +880,28 @@ public sealed class SqlitePlaceSearchTests
 
         public string DatabasePath => Path.Combine(_directory, "geodata.sqlite");
 
+        public void Seed(Action<SeedWriter> seed)
+        {
+            using SqliteConnection connection = Open();
+            using SqliteTransaction transaction = connection.BeginTransaction();
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            seed(new SeedWriter(command));
+            transaction.Commit();
+        }
+
         public void Add(int id, string kind, string name, string context, string house, params string[] tokens)
         {
             using SqliteConnection connection = Open();
             using SqliteTransaction transaction = connection.BeginTransaction();
             using SqliteCommand command = connection.CreateCommand();
             command.Transaction = transaction;
+            WritePlace(command, id, kind, name, context, house, tokens);
+            transaction.Commit();
+        }
+
+        private static void WritePlace(SqliteCommand command, int id, string kind, string name, string context, string house, string[] tokens)
+        {
             command.CommandText = """
                 INSERT INTO search_places VALUES($id, $id, $kind, $name, $context, $house, '[]',
                     X'01010000000000000000003B400000000000804A40', 27, 53, 27, 53, 27, 53, '');
@@ -854,8 +921,6 @@ public sealed class SqlitePlaceSearchTests
                 token.Value = value;
                 command.ExecuteNonQuery();
             }
-
-            transaction.Commit();
         }
 
         public void Execute(string sql)
@@ -878,5 +943,14 @@ public sealed class SqlitePlaceSearchTests
         }
 
         public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+        public sealed class SeedWriter(SqliteCommand command)
+        {
+            public void Add(int id, string kind, string name, string context, string house, params string[] tokens)
+            {
+                command.Parameters.Clear();
+                WritePlace(command, id, kind, name, context, house, tokens);
+            }
+        }
     }
 }
