@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path
 
 from tools.AndroidSearchFixture.prepare import APP_ID, APP_SHA
+from tools.AndroidSearchFixture.radio import RadioGate
 
 
 def validate_proof(proof: dict, contract: dict) -> None:
@@ -124,27 +125,27 @@ def main() -> None:
         if device("uninstall", APP_ID).strip() != "Success":
             raise ValueError("Could not remove the previous isolated fixture")
     device("install", str(args.apk.resolve()))
-    device("shell", "cmd", "connectivity", "airplane-mode", "enable")
-    device("shell", "svc", "wifi", "disable")
-    device("shell", "svc", "data", "disable")
-    network = {
-        key: device("shell", "settings", "get", "global", key).strip()
-        for key in ("airplane_mode_on", "wifi_on", "mobile_data")
-    }
-    if network != {"airplane_mode_on": "1", "wifi_on": "0", "mobile_data": "0"}:
-        raise ValueError("Emulator radios not proven disabled")
-    package_state = device("shell", "dumpsys", "package", APP_ID)
-    if re.search(
-        r"android.permission.ACCESS_(?:FINE|COARSE)_LOCATION: granted=true",
-        package_state,
-    ):
-        raise ValueError("Fixture must run without granted location permission")
+    image = sdk / "system-images/android-34/google_apis/x86_64/source.properties"
+    (output / "system-image-source.properties").write_text(
+        image.read_text()
+        if image.is_file()
+        else "System-image source.properties unavailable\n",
+        encoding="utf-8",
+    )
     (output / "certificate.txt").write_text(certificate, encoding="utf-8")
     (output / "permissions.txt").write_text(permissions, encoding="utf-8")
     (output / "fixture.json").write_text(
         json.dumps(contract, indent=2) + "\n", encoding="utf-8"
     )
+    radios = RadioGate(device, output)
     try:
+        network = radios.disable()
+        package_state = device("shell", "dumpsys", "package", APP_ID)
+        if re.search(
+            r"android.permission.ACCESS_(?:FINE|COARSE)_LOCATION: granted=true",
+            package_state,
+        ):
+            raise ValueError("Fixture must run without granted location permission")
         instrument = device(
             "shell",
             "am",
@@ -176,6 +177,7 @@ def main() -> None:
         if not png.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError("Missing PNG screenshot")
         (output / "selected-address.png").write_bytes(png)
+        network_after = radios.verify_after()
         proof.update(
             {
                 "emulatorSerial": serial,
@@ -183,7 +185,11 @@ def main() -> None:
                     "shell", "getprop", "ro.build.version.release"
                 ).strip(),
                 "abi": device("shell", "getprop", "ro.product.cpu.abi").strip(),
-                "network": network,
+                "network": {
+                    "before": network,
+                    "after": network_after,
+                    "report": "network.json",
+                },
                 "apkBytes": args.apk.stat().st_size,
                 "apkSha256": hashlib.sha256(args.apk.read_bytes()).hexdigest(),
                 "screenshotSha256": hashlib.sha256(png).hexdigest(),
@@ -194,9 +200,7 @@ def main() -> None:
             json.dumps(proof, indent=2) + "\n", encoding="utf-8"
         )
     finally:
-        (output / "logcat.txt").write_text(
-            device("logcat", "-d", "-t", "2000"), encoding="utf-8"
-        )
+        radios.diagnostics()
 
 
 if __name__ == "__main__":
