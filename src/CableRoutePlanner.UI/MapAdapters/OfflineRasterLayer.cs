@@ -21,6 +21,7 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
     private readonly TileCacheLifetime _cacheLifetime;
     private readonly RasterFeature? _country;
     private readonly Layer? _region;
+    private readonly RegionalPreviewProvider? _previewProvider;
     private readonly Navigator? _navigator;
     private static readonly TimeSpan NavigationPause = TimeSpan.FromMilliseconds(100);
     private readonly object _fetchGate = new();
@@ -40,9 +41,10 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         if (previews?.Overview is { } image)
         {
             _country = RegionalPreviewProvider.ToRaster(image, _previewStyle);
+            _previewProvider = new RegionalPreviewProvider(previews, _country.Extent!, _previewStyle);
             _region = new Layer("Обзор региона")
             {
-                DataSource = new RegionalPreviewProvider(previews, _country.Extent!, _previewStyle),
+                DataSource = _previewProvider,
                 MaxVisible = RegionalPreviewProvider.MaxResolution,
                 Style = null
             };
@@ -117,9 +119,9 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         MPoint center = extent.Centroid;
         double radians = (camera?.Rotation ?? 0) * Math.PI / 180;
         double cosine = Math.Abs(Math.Cos(radians)), sine = Math.Abs(Math.Sin(radians));
-        // Mapsui.Layer.GetFeatures returns its whole last page, potentially
-        // from the previous viewport. The country always covers the periphery.
-        return _region!.GetFeatures(extent, resolution).OfType<RasterFeature>()
+        // Render one atomically published page, not Mapsui's worker-populated
+        // cache. The country always covers the periphery of the current page.
+        return _previewProvider!.PublishedFeatures
             .Where(feature => feature.Extent is { } bounds && extent.Intersects(bounds) && OnScreen(bounds))
             .OrderBy(feature => DistanceSquared(feature.Extent!.Centroid))
             .ThenBy(feature => feature.Extent!.MinX).ThenBy(feature => feature.Extent!.MinY)
@@ -207,6 +209,7 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
 
     void IAsyncDataFetcher.ClearCache()
     {
+        _previewProvider?.ClearCache();
         _region?.ClearCache();
         ClearCache();
     }
