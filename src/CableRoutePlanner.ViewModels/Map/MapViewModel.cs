@@ -118,18 +118,6 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
 
     public DataPackageInfo DataInfo => _mapLoader.Info;
 
-    [Reactive] public bool IsForestInspectionEnabled { get; set; }
-
-    [Reactive] public string ForestTypeText { get; private set; } = "нет данных";
-
-    public void ShowForestInformation(MapFeature? feature) => ForestTypeText = feature?.ForestAttributes?.LeafType switch
-    {
-        ForestLeafType.Broadleaved => "Лиственный",
-        ForestLeafType.Needleleaved => "Хвойный",
-        ForestLeafType.Mixed => "Смешанный",
-        _ => "нет данных"
-    };
-
     public MapViewportState? ViewportState
     {
         get => _viewportState;

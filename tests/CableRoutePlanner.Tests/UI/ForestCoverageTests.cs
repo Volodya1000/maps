@@ -1,20 +1,13 @@
-using System.Reactive.Concurrency;
-using System.Reactive.Disposables;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
-using Avalonia.Input;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.Persistence;
 using CableRoutePlanner.UI.MapAdapters;
-using CableRoutePlanner.ViewModels;
 using Mapsui;
+using Mapsui.Layers;
 using Microsoft.Data.Sqlite;
-using ReactiveUI;
 using Xunit;
 
 namespace CableRoutePlanner.Tests;
@@ -24,123 +17,90 @@ public sealed class ForestCoverageTests
     private static readonly GeoBounds PackageBounds = new(TestData.P(0, 0).Longitude, TestData.P(0, 0).Latitude,
         TestData.P(600, 600).Longitude, TestData.P(600, 600).Latitude);
 
-    [AvaloniaTheory]
-    [InlineData(200, 400, true)]
-    [InlineData(300, 400, true)]
-    [InlineData(400, 400, false)]
-    [InlineData(700, 200, false)]
-    public async Task SqliteForestInspectionHonoursPackageBoundsAndCoverageMask(double x, double y, bool covered)
+    [AvaloniaFact]
+    public async Task SqliteLabelsStayInsideSourcePolygonPackageBoundsAndCoverageMask()
     {
         using SqliteGeodataFixture fixture = CreatePackage(MaskedCoverage());
         SqliteGeodataRepository repository = new(fixture.DirectoryPath);
-        GeoCoordinate coordinate = TestData.P(x, y);
-        Assert.Equal(covered, repository.Info.Contains(coordinate));
-        // The original source polygon deliberately crosses both coverage boundaries.
-        MapFeature raw = Assert.Single(await repository.QueryAsync(
-            new(coordinate.Longitude, coordinate.Latitude, coordinate.Longitude, coordinate.Latitude), default));
+        MapFeature raw = Assert.Single(await repository.QueryAsync(PackageBounds, default));
         Assert.Equal(ForestLeafType.Mixed, raw.ForestAttributes!.LeafType);
         using Mapsui.UI.Avalonia.MapControl control = new();
         using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
-        MapFeature? inspected = await adapter.FindForestAsync(coordinate, default);
-        if (covered)
+        MapAnnotationLayer layer = Assert.Single(control.Map.Layers.OfType<MapAnnotationLayer>());
+        IFeature[] labels = await MapAnnotationRenderingTests.LoadOverlayAsync(layer, Fetch());
+        IFeature label = Assert.Single(labels, feature => ForestLabelTests.Texts([feature]).Length > 0);
+        Assert.Equal("Смешанный лес", Assert.Single(ForestLabelTests.Texts([label])));
+        (double longitude, double latitude) = Mapsui.Projections.SphericalMercator.ToLonLat(label.Extent!.Centroid.X, label.Extent.Centroid.Y);
+        Assert.True(repository.Info.Contains(new(latitude, longitude)));
+        Assert.True(new NetTopologySuite.IO.WKBReader().Read(raw.Wkb).Covers(new NetTopologySuite.Geometries.Point(longitude, latitude)));
+        foreach (GeoCoordinate outside in new[] { TestData.P(400, 400), TestData.P(700, 200) })
         {
-            Assert.Equal(ForestLeafType.Mixed, inspected?.ForestAttributes?.LeafType);
-        }
-        else
-        {
-            Assert.Null(inspected);
-            // Outside coverage must not need to open the underlying data at all.
-            File.Move(Path.Combine(fixture.DirectoryPath, "geodata.sqlite"), Path.Combine(fixture.DirectoryPath, "unavailable.sqlite"));
-            Assert.Null(await adapter.FindForestAsync(coordinate, default));
+            Assert.False(repository.Info.Contains(outside));
+            NetTopologySuite.Geometries.Coordinate point = MapsuiMapAdapter.Project(outside);
+            using SkiaSharp.SKBitmap bitmap = MapAnnotationRenderingTests.Render(new Viewport(point.X, point.Y, 1, 0, 8, 8), layer);
+            Assert.DoesNotContain(bitmap.Pixels, pixel => pixel.Alpha > 0);
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task LegacySqlitePackagesKeepTheForestUnlabelled(int schemaVersion)
+    {
+        using SqliteGeodataFixture fixture = new([TestData.Polygon(1, TerrainKind.Forest, 0, 0, 600, 600)], null,
+            bounds: PackageBounds, schemaVersion: schemaVersion);
+        SqliteGeodataRepository repository = fixture.Repository;
+        Assert.Equal(TerrainKind.Forest, Assert.Single(await repository.QueryMapAsync(PackageBounds, 1, default)).Kind);
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
+        MapAnnotationLayer layer = Assert.Single(control.Map.Layers.OfType<MapAnnotationLayer>());
+        Assert.Empty(ForestLabelTests.Texts(await MapAnnotationRenderingTests.LoadOverlayAsync(layer, Fetch())));
+    }
+
     [AvaloniaFact]
-    public async Task InFlightInspectionRechecksCoverageAfterPackageSwitch()
+    public async Task InFlightLabelsAreDiscardedAfterPackageSwitch()
     {
         using SqliteGeodataFixture original = CreatePackage(null);
         using SqliteGeodataFixture replacement = CreatePackage(MaskedCoverage());
         SwitchingRepository repository = new(new SqliteGeodataRepository(original.DirectoryPath), pause: true);
-        using Mapsui.UI.Avalonia.MapControl control = new();
-        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
-        GeoCoordinate coordinate = TestData.P(400, 400);
-        Assert.True(repository.Info.Contains(coordinate));
-        Task<MapFeature?> pending = adapter.FindForestAsync(coordinate, default);
+        MapAnnotationFeatureProvider provider = new(repository);
+        Task<IEnumerable<IFeature>> pending = provider.GetFeaturesAsync(Fetch());
         await repository.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         repository.Current = new SqliteGeodataRepository(replacement.DirectoryPath);
-        Assert.False(repository.Info.Contains(coordinate));
         repository.Resume();
-        Assert.Null(await pending);
+        Assert.Empty(await pending);
     }
 
     [AvaloniaFact]
-    public async Task QueuedInspectionCannotPublishOutsideNewCoverageAndNormalTapStillAdds()
+    public async Task AlreadyFetchedLabelsCannotPublishAfterPackageSwitchAndReplacementIsClipped()
     {
         using SqliteGeodataFixture original = CreatePackage(null);
         using SqliteGeodataFixture replacement = CreatePackage(MaskedCoverage());
         SwitchingRepository repository = new(new SqliteGeodataRepository(original.DirectoryPath));
-        using MapViewModel viewModel = TestData.CreateMapViewModel(new NavigationHost(),
-            new PlanningSession(TestData.Planner(), TestData.AllowAllValidator), new MapAreaLoader(repository),
-            new MemorySettings(), new MemoryClipboard());
-        viewModel.IsForestInspectionEnabled = true;
         using Mapsui.UI.Avalonia.MapControl control = new();
-        Window window = new() { Content = control, Width = 420, Height = 400 };
-        window.Show();
-        try
-        {
-            using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
-            using CompositeDisposable lifetime = new();
-            MapGestureBindings.Bind(viewModel, adapter, lifetime);
-            adapter.SetAddMode(true);
-            GeoCoordinate selected = TestData.P(400, 400);
-            CentreOn(selected);
-            QueuedScheduler publication = new();
-            IScheduler normal = RxApp.MainThreadScheduler;
-            try
-            {
-                RxApp.MainThreadScheduler = publication;
-                Tap();
-            }
-            finally
-            {
-                RxApp.MainThreadScheduler = normal;
-            }
-            await publication.Scheduled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.Equal("нет данных", viewModel.ForestTypeText);
-            repository.Current = new SqliteGeodataRepository(replacement.DirectoryPath);
-            Assert.False(viewModel.DataInfo.Contains(selected));
-            publication.Run();
-            Assert.Equal("нет данных", viewModel.ForestTypeText);
-            Assert.Empty(viewModel.Points);
+        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
+        MapAnnotationLayer layer = Assert.Single(control.Map.Layers.OfType<MapAnnotationLayer>());
+        // Fetch has completed, but its result is still queued for cache publication.
+        IFeature[] queued = (await layer.DataSource!.GetFeaturesAsync(Fetch())).ToArray();
+        Assert.Single(ForestLabelTests.Texts(queued));
+        repository.Current = new SqliteGeodataRepository(replacement.DirectoryPath);
+        layer.SetFeatures(queued);
+        Assert.Empty(ForestLabelTests.Texts(layer.GetFeatures(Fetch().Extent, 1)));
+        layer.SetFeatures((await layer.DataSource.GetFeaturesAsync(Fetch())).ToArray());
+        IFeature label = Assert.Single(layer.GetFeatures(Fetch().Extent, 1), feature => ForestLabelTests.Texts([feature]).Length > 0);
+        (double longitude, double latitude) = Mapsui.Projections.SphericalMercator.ToLonLat(label.Extent!.Centroid.X, label.Extent.Centroid.Y);
+        Assert.True(repository.Info.Contains(new(latitude, longitude)));
+        // A second switch invalidates labels already present in the render cache too.
+        repository.Current = new SqliteGeodataRepository(original.DirectoryPath);
+        Assert.Empty(ForestLabelTests.Texts(layer.GetFeatures(Fetch().Extent, 1)));
+    }
 
-            viewModel.IsForestInspectionEnabled = false;
-            GeoCoordinate normalPoint = TestData.P(200, 400);
-            CentreOn(normalPoint);
-            Tap();
-            await HeadlessTouch.UntilAsync(() => viewModel.Points.Count == 1, "Normal tap did not add a waypoint after inspection.");
-            Assert.InRange(normalPoint.DistanceTo(Assert.Single(viewModel.Points).Coordinate), 0, 0.01);
-
-            void CentreOn(GeoCoordinate coordinate)
-            {
-                HeadlessTouch.Present();
-                NetTopologySuite.Geometries.Coordinate centre = MapsuiMapAdapter.Project(coordinate);
-                control.Map.Navigator.SetViewport(new Viewport(centre.X, centre.Y, 1, 0,
-                    control.Bounds.Width, control.Bounds.Height), 0);
-                HeadlessTouch.Present();
-            }
-
-            void Tap()
-            {
-                Point point = new(control.Bounds.Width / 2, control.Bounds.Height / 2);
-                window.MouseDown(point, MouseButton.Left);
-                window.MouseUp(point, MouseButton.Left);
-                HeadlessTouch.Present();
-            }
-        }
-        finally
-        {
-            window.Close();
-        }
+    private static FetchInfo Fetch()
+    {
+        NetTopologySuite.Geometries.Coordinate first = MapsuiMapAdapter.Project(TestData.P(0, 0));
+        NetTopologySuite.Geometries.Coordinate last = MapsuiMapAdapter.Project(TestData.P(1000, 1000));
+        return new(new MSection(new MRect(first.X, first.Y, last.X, last.Y), 1));
     }
 
     private static GeoCoverage MaskedCoverage() => new([
@@ -198,30 +158,9 @@ public sealed class ForestCoverageTests
         }
 
         public Task<IReadOnlyList<MapFeature>> QueryMapAsync(GeoBounds bounds, double metresPerPixel, CancellationToken cancellationToken) =>
-            Current.QueryMapAsync(bounds, metresPerPixel, cancellationToken);
+            QueryAsync(bounds, cancellationToken);
 
         public void Resume() => _resume.TrySetResult();
     }
 
-    private sealed class QueuedScheduler : IScheduler
-    {
-        private readonly HistoricalScheduler _queue = new();
-        public TaskCompletionSource Scheduled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public DateTimeOffset Now => _queue.Now;
-
-        public IDisposable Schedule<TState>(TState state, Func<IScheduler, TState, IDisposable> action) =>
-            Schedule(state, TimeSpan.Zero, action);
-
-        public IDisposable Schedule<TState>(TState state, DateTimeOffset dueTime, Func<IScheduler, TState, IDisposable> action) =>
-            Schedule(state, dueTime - Now, action);
-
-        public IDisposable Schedule<TState>(TState state, TimeSpan dueTime, Func<IScheduler, TState, IDisposable> action)
-        {
-            IDisposable pending = _queue.Schedule(state, dueTime, action);
-            Scheduled.TrySetResult();
-            return pending;
-        }
-
-        public void Run() => _queue.Start();
-    }
 }

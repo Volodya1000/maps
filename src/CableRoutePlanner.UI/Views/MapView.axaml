@@ -15,26 +15,12 @@
         RowDefinitions="*">
         <Grid
             x:Name="MapArea"
-            Grid.Column="0"
-            RowDefinitions="*,Auto">
+            Grid.Column="0">
             <maps:MapControl
                 x:Name="MapControl" />
             <local:MapOverlayControlsView
                 x:Name="MapOverlay"
                 DataContext="{Binding}" />
-            <Border Grid.Row="1" Classes="forest-information">
-                <StackPanel Spacing="4">
-                    <CheckBox x:Name="ForestInspectionToggle" Content="Сведения о лесе"
-                              IsChecked="{Binding IsForestInspectionEnabled}" />
-                    <StackPanel IsVisible="{Binding IsForestInspectionEnabled}" Spacing="4">
-                        <TextBlock Text="Нажмите на лес на карте" Classes="view-hint" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="Тип леса" />
-                            <TextBlock x:Name="ForestTypeValue" Text="{Binding ForestTypeText}" />
-                        </StackPanel>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
         </Grid>
         <Border
             x:Name="SidePanel"

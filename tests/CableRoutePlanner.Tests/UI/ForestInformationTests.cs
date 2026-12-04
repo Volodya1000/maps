@@ -11,8 +11,6 @@ using CableRoutePlanner.UI.Views;
 using CableRoutePlanner.ViewModels;
 using Mapsui;
 using Mapsui.Extensions;
-using NetTopologySuite.Geometries;
-using NetTopologySuite.IO;
 using Xunit;
 using Point = Avalonia.Point;
 
@@ -20,45 +18,15 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class ForestInformationTests
 {
-    [AvaloniaFact]
-    public async Task InspectionUsesSourceMultipolygonAndExcludesItsHoleAndOutside()
-    {
-        Polygon outer = (Polygon)new WKBReader().Read(TestData.Polygon(1, TerrainKind.Forest, 0, 0, 400, 400).Wkb);
-        Polygon hole = (Polygon)new WKBReader().Read(TestData.Polygon(1, TerrainKind.Forest, 100, 100, 200, 200).Wkb);
-        Polygon second = (Polygon)new WKBReader().Read(TestData.Polygon(1, TerrainKind.Forest, 500, 0, 600, 100).Wkb);
-        GeometryFactory factory = new();
-        MultiPolygon geometry = factory.CreateMultiPolygon([factory.CreatePolygon(factory.CreateLinearRing(outer.ExteriorRing.Coordinates),
-            [factory.CreateLinearRing(hole.ExteriorRing.Coordinates)]), second]);
-        MapFeature source = new(1, TerrainKind.Forest, new WKBWriter().Write(geometry), "synthetic")
-        { ForestAttributes = new(ForestLeafType.Mixed, "relation/10") };
-        MemoryData repository = new(source)
-        {
-            Info = new MemoryData().Info with
-            {
-                Bounds = new(TestData.P(0, 0).Longitude, TestData.P(0, 0).Latitude,
-                    TestData.P(700, 700).Longitude, TestData.P(700, 700).Latitude)
-            }
-        };
-        using Mapsui.UI.Avalonia.MapControl control = new();
-        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
-        Assert.Same(source, await adapter.FindForestAsync(TestData.P(50, 50), default));
-        Assert.Same(source, await adapter.FindForestAsync(TestData.P(550, 50), default));
-        Assert.Null(await adapter.FindForestAsync(TestData.P(150, 150), default));
-        Assert.Null(await adapter.FindForestAsync(TestData.P(450, 50), default));
-        using CancellationTokenSource cancelled = new();
-        cancelled.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => adapter.FindForestAsync(TestData.P(50, 50), cancelled.Token));
-    }
-
     [AvaloniaTheory]
-    [InlineData(false, 1100, 1, "Лиственный", true)]
-    [InlineData(true, 390, 2, "Хвойный", true)]
-    [InlineData(true, 390, 3, "Смешанный", true)]
-    [InlineData(false, 1100, 0, "нет данных", true)]
-    [InlineData(true, 390, 99, "нет данных", true)]
-    [InlineData(false, 1100, 1, "Лиственный", false)]
-    [InlineData(true, 390, 2, "Хвойный", false)]
-    public async Task InspectionShowsReportedTypeWithoutAddingPointsAndNormalTapStillAdds(bool touchInput, double width, int leafType, string expected, bool addMode)
+    [InlineData(false, 1100, 1, "Лиственный лес", true)]
+    [InlineData(true, 390, 2, "Хвойный лес", true)]
+    [InlineData(true, 390, 3, "Смешанный лес", true)]
+    [InlineData(false, 1100, 0, null, true)]
+    [InlineData(true, 390, 99, null, true)]
+    [InlineData(false, 1100, 1, "Лиственный лес", false)]
+    [InlineData(true, 390, 2, "Хвойный лес", false)]
+    public async Task LabelsAreVisibleByDefaultWithoutToggleAndOrdinaryMouseOrTouchStillAdds(bool touchInput, double width, int leafType, string? expected, bool addMode)
     {
         MapFeature forest = TestData.Polygon(1, TerrainKind.Forest, 0, 0, 400, 400) with
         {
@@ -76,25 +44,24 @@ public sealed class ForestInformationTests
         try
         {
             HeadlessTouch.Present();
-            CheckBox? toggle = view.FindControl<CheckBox>("ForestInspectionToggle");
-            Assert.NotNull(toggle);
+            Assert.Null(view.FindControl<CheckBox>("ForestInspectionToggle"));
+            Assert.Null(view.FindControl<TextBlock>("ForestTypeValue"));
             using HeadlessTouch touch = new(window);
-            Point togglePoint = await touch.TargetAsync(toggle);
-            Tap(togglePoint);
-            Assert.True(toggle.IsChecked);
             NetTopologySuite.Geometries.Coordinate center = MapsuiMapAdapter.Project(TestData.P(200, 200));
             map.Map.Navigator.CenterOnAndZoomTo(new MPoint(center.X, center.Y), 1);
             HeadlessTouch.Present();
             Point mapPoint = map.TranslatePoint(new Point(map.Bounds.Width / 2, map.Bounds.Height / 2), window)!.Value;
-            Tap(mapPoint);
-            TextBlock? value = view.FindControl<TextBlock>("ForestTypeValue");
-            Assert.NotNull(value);
-            await HeadlessTouch.UntilAsync(() => value.Text == expected, "Forest inspection did not publish the reported type.");
+            MapAnnotationLayer labels = Assert.Single(map.Map.Layers.OfType<MapAnnotationLayer>());
+            MRect extent = new(center.X - 300, center.Y - 300, center.X + 300, center.Y + 300);
+            _ = await MapAnnotationRenderingTests.LoadOverlayAsync(labels, new(new MSection(extent, 1)));
+            if (expected is not null)
+            {
+                await HeadlessTouch.UntilAsync(() => ForestLabelTests.Texts(labels.GetFeatures(extent, 1)).Contains(expected, StringComparer.Ordinal),
+                    "The default forest label did not appear on the activated map.");
+            }
+            Assert.Equal(expected is null ? [] : new[] { expected }, ForestLabelTests.Texts(labels.GetFeatures(extent, 1)));
             Assert.Empty(vm.Points);
             Assert.Empty(vm.Alternatives);
-            Assert.True(value.IsEffectivelyVisible);
-            Tap(await touch.TargetAsync(toggle));
-            Assert.False(toggle.IsChecked);
             if (!addMode)
             {
                 Tap(mapPoint);

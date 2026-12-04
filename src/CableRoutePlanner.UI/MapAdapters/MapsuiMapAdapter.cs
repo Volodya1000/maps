@@ -44,8 +44,6 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     private const double MapReloadResolutionRatio = 1.25;
     private readonly MapControl _control;
     private readonly GeoBounds _bounds;
-    private readonly IGeodataRepository? _geodata;
-    private IReadOnlyList<MapFeature> _inspectionFeatures = [];
 
     private readonly MemoryLayer _base;
 
@@ -158,7 +156,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     {
         _control = control;
         _bounds = bounds;
-        _geodata = geodata;
+        _annotations.CurrentPackage = geodata is null ? null : () => geodata.Info;
         _base = new MemoryLayer("Офлайн OSM")
         {
             Style = null
@@ -315,7 +313,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         {
             (IFeature[] Terrain, IFeature[] Annotations) prepared = await Task.Run(() =>
                 (PrepareFeatures(snapshot, cancellationToken, metresPerPixel, includeAnnotations: false),
-                    PrepareAnnotations(snapshot, cancellationToken)), cancellationToken);
+                    PrepareAnnotations(snapshot, cancellationToken, new DataPackageInfo("direct", _bounds, "", false, ""))), cancellationToken);
             void Publish()
             {
                 if (_disposed || cancellationToken.IsCancellationRequested)
@@ -324,7 +322,6 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 }
 
                 _base.Features = prepared.Terrain;
-                _inspectionFeatures = snapshot;
                 _annotations.SetFeatures(prepared.Annotations);
                 _base.DataHasChanged();
                 _control.RefreshGraphics();
@@ -344,37 +341,6 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             // A newer viewport or disposal replaced this preparation.
         }
     }
-
-    public async Task<MapFeature?> FindForestAsync(GeoCoordinate coordinate, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!HasInspectionCoverage(coordinate))
-        {
-            return null;
-        }
-        IReadOnlyList<MapFeature> features = _inspectionFeatures;
-        if (_geodata is not null)
-        {
-            // Source polygons preserve holes and attributes omitted from raster/display LOD.
-            GeoBounds pointBounds = new(coordinate.Longitude, coordinate.Latitude, coordinate.Longitude, coordinate.Latitude);
-            features = await _geodata.QueryAsync(pointBounds, cancellationToken).ConfigureAwait(false);
-        }
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!HasInspectionCoverage(coordinate))
-        {
-            return null;
-        }
-        WKBReader reader = new();
-        NetTopologySuite.Geometries.Point point = new(coordinate.Longitude, coordinate.Latitude);
-        return features.Where(feature => feature.Kind == TerrainKind.Forest)
-            .Select(feature => (Feature: feature, Geometry: reader.Read(feature.Wkb)))
-            .Where(hit => hit.Geometry is Polygon or MultiPolygon && hit.Geometry.Covers(point))
-            .OrderBy(hit => hit.Geometry.Area).ThenBy(hit => hit.Feature.Id)
-            .Select(hit => hit.Feature).FirstOrDefault();
-    }
-
-    private bool HasInspectionCoverage(GeoCoordinate coordinate) => !_disposed
-        && (_geodata?.Info.Contains(coordinate) ?? _bounds.Contains(coordinate));
 
     internal static IFeature[] PrepareFeatures(
         IReadOnlyList<MapFeature> features,
@@ -474,7 +440,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     }
 
     internal static IFeature[] PrepareAnnotations(
-        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken)
+        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken, DataPackageInfo? package = null)
     {
         MapFeature[] unique = features.DistinctBy(feature => feature.Id).OrderBy(feature => feature.Id).ToArray();
         List<IFeature> annotations = [.. PrepareUnderpassMarkers(unique, cancellationToken)];
@@ -522,6 +488,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 new Offset(0, 0), double.MaxValue));
             annotations.Add(label);
         }
+        annotations.AddRange(ForestMapLabels.Prepare(unique, package, cancellationToken));
         for (int index = 0; index < annotations.Count; index++)
         {
             annotations[index][MapAnnotationLayer.OrderField] = index;

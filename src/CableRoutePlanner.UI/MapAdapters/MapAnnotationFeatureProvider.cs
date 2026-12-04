@@ -23,6 +23,7 @@ internal sealed class MapAnnotationFeatureProvider(IGeodataRepository geodata) :
 
     public async Task<IEnumerable<IFeature>> GetFeaturesAsync(FetchInfo fetchInfo)
     {
+        DataPackageInfo package = geodata.Info;
         MRect extent = fetchInfo.Extent;
         (double west, double south) = SphericalMercator.ToLonLat(extent.MinX, extent.MinY);
         (double east, double north) = SphericalMercator.ToLonLat(extent.MaxX, extent.MaxY);
@@ -30,6 +31,8 @@ internal sealed class MapAnnotationFeatureProvider(IGeodataRepository geodata) :
         IReadOnlyList<MapFeature> features = fetchInfo.Resolution > MapsuiStyleFactory.CrossingSymbolMaxResolution
             ? await geodata.QuerySettlementsAsync(bounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false)
             : await geodata.QueryMapAsync(bounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false);
-        return MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None);
+        return ReferenceEquals(geodata.Info, package)
+            ? MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None, package)
+            : [];
     }
 }

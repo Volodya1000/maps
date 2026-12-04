@@ -1,3 +1,7 @@
+# Historical plan (superseded UI)
+
+The owner replaced the inspection UX with default forest labels; see [current plan](2026-12-04-forest-labels.md). Data/schema decisions below remain applicable; toggle/card tasks describe the earlier revision.
+
 # Forest type implementation plan
 
 Goal: expose actual recognized OSM leaf type in map inspection, independently of road drafts.
