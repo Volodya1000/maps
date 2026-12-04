@@ -23,6 +23,11 @@ internal static class FeatureInspection
                 name = feature.Name,
                 approvalId = feature.ApprovalId,
                 wkbBytes = feature.Wkb.Length,
+                forestAttributes = feature.ForestAttributes is { } forest ? new
+                {
+                    leafType = forest.LeafType.ToString(),
+                    sourceId = forest.SourceId
+                } : null,
                 underpassRoadIds = feature.UnderpassRoadIds,
                 underpassTopology = feature.UnderpassTopology is { } topology ? new
                 {

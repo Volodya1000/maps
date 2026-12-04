@@ -1,3 +1,4 @@
+using CableRoutePlanner.Application;
 using Mapsui;
 using Mapsui.Layers;
 using Mapsui.Rendering.Skia;
@@ -21,6 +22,8 @@ internal sealed class MapAnnotationLayer : Layer
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
     private IFeature[]? _features;
 
+    internal Func<DataPackageInfo>? CurrentPackage { get; set; }
+
     public MapAnnotationLayer() : base("Подписи и знаки карты")
     {
         Style = null;
@@ -42,6 +45,11 @@ internal sealed class MapAnnotationLayer : Layer
         HashSet<string> symbolKeys = new(StringComparer.Ordinal);
         foreach (IFeature feature in features.OrderBy(feature => feature[OrderField] is int order ? order : int.MaxValue))
         {
+            if (feature[ForestMapLabels.PlacementField] is ForestMapLabels.Placement placement
+                && CurrentPackage is { } current && !ReferenceEquals(current(), placement.Package))
+            {
+                continue;
+            }
             if (feature.Extent is not { } extent)
             {
                 continue;
@@ -97,6 +105,11 @@ internal sealed class MapAnnotationLayer : Layer
                     continue;
                 }
                 double radius = RadiusPixels(label, feature);
+                if (feature[ForestMapLabels.PlacementField] is ForestMapLabels.Placement placement
+                    && (radius * resolution > placement.ClearanceMetres || !placement.CoversFootprint(anchor, radius * resolution)))
+                {
+                    continue;
+                }
                 if (occupied.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
                     + Math.Pow(anchor.Y - other.Center.Y, 2)) < (radius + other.Radius) * resolution))
                 {

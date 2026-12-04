@@ -15,14 +15,11 @@
         RowDefinitions="*">
         <Grid
             x:Name="MapArea"
-            Grid.Column="0"
-            RowDefinitions="*,Auto">
+            Grid.Column="0">
             <maps:MapControl
-                x:Name="MapControl"
-                Grid.RowSpan="2" />
+                x:Name="MapControl" />
             <local:MapOverlayControlsView
                 x:Name="MapOverlay"
-                Grid.RowSpan="2"
                 DataContext="{Binding}" />
         </Grid>
         <Border

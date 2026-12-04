@@ -24,6 +24,7 @@ INPUTS = (
     "tools/GeodataPreparation/display_lod.py",
     "tools/GeodataPreparation/map_preview.py",
     "tools/GeodataPreparation/feature_classification.py",
+    "tools/GeodataPreparation/forest_attributes.py",
     "tools/GeodataPreparation/terrain_kinds.py",
     "tools/GeodataPreparation/pipeline_crossings.py",
     "tools/GeodataPreparation/underpass.py",

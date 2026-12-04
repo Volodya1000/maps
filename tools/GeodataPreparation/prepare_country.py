@@ -22,6 +22,7 @@ from feature_classification import (
     SETTLEMENT_KIND,
     classify,
 )
+from forest_attributes import add_forest_attributes, create_forest_attributes
 from map_preview import prepare_map_preview
 from pipeline_crossings import pipeline_road_candidates
 from prepare import METRES_PER_DEGREE
@@ -104,6 +105,7 @@ def main():
         CREATE VIRTUAL TABLE display_index USING rtree(id,minx,maxx,miny,maxy);
     """)
     if not args.finalize_only:
+        create_forest_attributes(connection)
         create_staging(connection)
     counts = Counter()
     errors = Counter()
@@ -125,6 +127,7 @@ def main():
             "INSERT INTO features(kind,wkb,name,source_id) VALUES(?,?,?,?)",
             (kind, raw, name, source),
         ).lastrowid
+        add_forest_attributes(connection, row, kind, tags)
         connection.execute(
             "INSERT INTO feature_index VALUES(?,?,?,?,?)",
             (row, west, east, south, north),
@@ -316,6 +319,12 @@ def main():
     if not args.audit_only:
         prepare_map_preview(connection, bounds)
         connection.commit()
+    has_forest_attributes = (
+        connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='forest_attributes'"
+        ).fetchone()
+        is not None
+    )
     connection.close()
     h = hashlib.sha256()
     if not args.audit_only:
@@ -353,6 +362,8 @@ def main():
             "spatial-index",
         ],
     )
+    if has_forest_attributes:
+        manifest["forest_attributes_version"] = 1
     (args.output / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
