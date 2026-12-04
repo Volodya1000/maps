@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
+using CableRoutePlanner.Persistence;
 using CableRoutePlanner.UI.MapAdapters;
 using CableRoutePlanner.UI.Views;
 using CableRoutePlanner.ViewModels;
@@ -39,7 +40,7 @@ public sealed class ConceptualCrossingUiTests
             Assert.True(vm.SelectedRoute!.IsConceptual);
             Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(vm.RouteChoices).Name);
             Assert.Empty(vm.Elevation!.RouteName);
-            Assert.Contains("обычный маршрут не найден", vm.Status, StringComparison.Ordinal);
+            Assert.Equal("Воздушный переход (две мачты по 9 м)", vm.Status);
             Assert.Contains("Предложенных воздушных пересечений: 1", vm.MetricsText, StringComparison.Ordinal);
             Assert.Contains("Подтверждённых переходов: 0", vm.MetricsText, StringComparison.Ordinal);
             Assert.DoesNotContain("Воздушный переход", vm.MetricsText, StringComparison.Ordinal);
@@ -50,6 +51,7 @@ public sealed class ConceptualCrossingUiTests
             string[] cardText = Assert.IsType<StackPanel>(legend.Parent).GetVisualDescendants()
                 .OfType<TextBlock>().Select(text => text.Text ?? "").ToArray();
             Assert.DoesNotContain(cardText, text => text.Contains("проектный кандидат", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(cardText, text => text.Contains("Проектный воздушный кандидат", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(cardText, text => text.Contains("Инженерная оценка и согласование", StringComparison.Ordinal));
             HeadlessTouch.Present();
             Layer annotations = Assert.Single(map.Map.Layers.OfType<Layer>());
@@ -68,5 +70,78 @@ public sealed class ConceptualCrossingUiTests
         {
             window.Close();
         }
+    }
+
+    public enum ClientAction
+    {
+        NewCalculation,
+        ReopenSaved,
+        SelectVariant
+    }
+
+    public enum ObsoleteCopy
+    {
+        CandidateName,
+        DuplicateMetric,
+        ApprovalNotice
+    }
+
+    [AvaloniaTheory]
+    [InlineData(ClientAction.NewCalculation, ObsoleteCopy.CandidateName)]
+    [InlineData(ClientAction.NewCalculation, ObsoleteCopy.DuplicateMetric)]
+    [InlineData(ClientAction.NewCalculation, ObsoleteCopy.ApprovalNotice)]
+    [InlineData(ClientAction.ReopenSaved, ObsoleteCopy.CandidateName)]
+    [InlineData(ClientAction.ReopenSaved, ObsoleteCopy.DuplicateMetric)]
+    [InlineData(ClientAction.ReopenSaved, ObsoleteCopy.ApprovalNotice)]
+    [InlineData(ClientAction.SelectVariant, ObsoleteCopy.CandidateName)]
+    [InlineData(ClientAction.SelectVariant, ObsoleteCopy.DuplicateMetric)]
+    [InlineData(ClientAction.SelectVariant, ObsoleteCopy.ApprovalNotice)]
+    public async Task ConceptualClientActionsExcludeEachObsoleteTextAndPreserveSavedModel(ClientAction action, ObsoleteCopy obsolete)
+    {
+        using TemporaryDirectory directory = new();
+        string path = Path.Combine(directory.DirectoryPath, "routes.json");
+        JsonSavedRouteStore store = new(path);
+        MapFeature ring = ConceptualCrossingTests.Ring();
+        PlanningSession session = new(ConceptualCrossingTests.Planner(ring), TestData.AllowAllValidator);
+        MapAreaLoader loader = new(ConceptualCrossingTests.Repository(ring));
+        using MapViewModel vm = new(new NavigationHost(), session, loader,
+            new RouteCalculationService(session, new MemorySettings(), () => loader.Info.Bounds), new MemoryClipboard(), savedRoutes: store);
+        await vm.AddPoint.Execute(TestData.P(140, 140));
+        await vm.AddPoint.Execute(TestData.P(300, 140));
+        await vm.BuildRoutes.Execute();
+        RouteAlternative original = Assert.Single(vm.Alternatives);
+        Assert.Contains("проектный кандидат", original.Name, StringComparison.Ordinal);
+        await vm.SaveRoute.Execute();
+        SavedRoute saved = Assert.Single(store.List());
+        string persisted = File.ReadAllText(path);
+        if (action == ClientAction.ReopenSaved)
+        {
+            await vm.ClearPoints.Execute();
+            Assert.True(vm.OpenSavedRoute(saved.Id));
+        }
+        else if (action == ClientAction.SelectVariant)
+        {
+            vm.SelectedRoute = null;
+            await vm.ChooseRoute.Execute(original.Id);
+        }
+        string forbidden = obsolete switch
+        {
+            ObsoleteCopy.CandidateName => "проектный кандидат",
+            ObsoleteCopy.DuplicateMetric => "Проектный воздушный кандидат",
+            ObsoleteCopy.ApprovalNotice => "Инженерная оценка и согласование не выполнены",
+            _ => throw new ArgumentOutOfRangeException(nameof(obsolete))
+        };
+        string[] statusText = [vm.Status, vm.MetricsText, vm.Elevation!.RouteName];
+        string clientText = string.Join(Environment.NewLine, statusText.Concat(vm.RouteChoices.Select(choice => choice.Name)));
+        Assert.DoesNotContain(forbidden, clientText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Воздушный переход (две мачты по 9 м)", vm.Status);
+        Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(vm.RouteChoices).Name);
+        Assert.Contains("Предложенных воздушных пересечений: 1", vm.MetricsText, StringComparison.Ordinal);
+        Assert.Contains("Подтверждённых переходов: 0", vm.MetricsText, StringComparison.Ordinal);
+        Assert.True(vm.SelectedRoute!.IsConceptual);
+        Assert.Equal(original.Name, vm.SelectedRoute.Name);
+        Assert.Equal(original.Metrics, vm.SelectedRoute.Metrics);
+        Assert.Equal(original.Name, Assert.Single(store.Read(saved.Id).Alternatives).Name);
+        Assert.Equal(persisted, File.ReadAllText(path));
     }
 }

@@ -33,7 +33,8 @@ public static class RouteMetricsFormatter
         }
         if (route.RoadCrossingEvents is not null)
         {
-            foreach (IGrouping<RoadCrossingKind, RoadCrossingEvent> crossings in route.RoadCrossingEvents.GroupBy(crossing => crossing.Kind))
+            foreach (IGrouping<RoadCrossingKind, RoadCrossingEvent> crossings in route.RoadCrossingEvents
+                .Where(crossing => crossing.Kind != RoadCrossingKind.ConceptualOverhead).GroupBy(crossing => crossing.Kind))
             {
                 string name = crossings.Key switch
                 {
@@ -42,7 +43,6 @@ public static class RouteMetricsFormatter
                     RoadCrossingKind.Bridge => "По мосту",
                     RoadCrossingKind.DirectDirt => "Напрямую через грунт",
                     RoadCrossingKind.DirectSand => "Напрямую через песок",
-                    RoadCrossingKind.ConceptualOverhead => "Проектный воздушный кандидат",
                     _ => throw new ArgumentOutOfRangeException(nameof(route))
                 };
                 int count = crossings.Key == RoadCrossingKind.PedestrianUnderpass
