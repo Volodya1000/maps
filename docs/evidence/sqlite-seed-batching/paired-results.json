@@ -1,0 +1,377 @@
+{
+  "base": "a6072d6e9e7e43b3c2d53463195e53643eb3ec49",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "sdk": "8.0.427",
+  "interpretation": "One paired Linux directional process per variant, same nine cases/coverage/180s process budget; not a Windows performance/root-cause result",
+  "sourceLoops": 17,
+  "affectedTheoryCases": 28,
+  "seedRowsPerCase": 105,
+  "seedOnlyCommitCountStatic": {
+    "before": 2940,
+    "after": 28,
+    "excluded": "target-row and extra-update transactions unchanged"
+  },
+  "before": {
+    "cases": 9,
+    "places": 968,
+    "queries": 17,
+    "commits": 968,
+    "fixtureConnectionOpens": 981,
+    "setupMilliseconds": 1158.1914,
+    "commitMilliseconds": 833.8552,
+    "searchMilliseconds": 159.7217
+  },
+  "after": {
+    "cases": 9,
+    "places": 968,
+    "queries": 17,
+    "commits": 32,
+    "fixtureConnectionOpens": 45,
+    "setupMilliseconds": 162.6783,
+    "commitMilliseconds": 36.5791,
+    "searchMilliseconds": 146.624
+  },
+  "existingTestStatementsInputsAssertionsPreserved": true,
+  "noIntermediateObserversInSeedLoops": true,
+  "providerFlagsAndSchemaUnchanged": true,
+  "canonicalMethod": "SHA256 over ordered SQLite quote() row values including names/WKB/coordinates, ordered sqlite_master table/index definitions, and actual reverse/unique index scans; integrity_check=ok. Raw file bytes are not compared because commit header counters differ. Snapshots run after queries/assertions.",
+  "pairedCases": [
+    {
+      "case": "LocalityAndNumericStreetReserveItsSuggestionWhileAnExtraNumberPrioritizesTheHouse(№ 8 МИНСК ул. 8 МАРТА,True)",
+      "places": 108,
+      "tokens": 537,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "ABA56F9A113334435442D550499AEA1C02C2647AA18A75123A301FF2C8818EBA",
+      "indexesSha256": "564567CDAEC7FF284D3F167C59145F33F71110E170A3AE19B9BA11CB4066D946",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 108,
+        "fixture_connection_open": 109,
+        "search_async": 1
+      },
+      "after": {
+        "transaction_commit": 4,
+        "fixture_connection_open": 5,
+        "search_async": 1
+      },
+      "beforeSetupMilliseconds": 148.40650000000002,
+      "afterSetupMilliseconds": 44.9346,
+      "beforeSearchMilliseconds": 63.173,
+      "afterSearchMilliseconds": 53.6328
+    },
+    {
+      "case": "LocalityAndNumericStreetReserveItsSuggestionWhileAnExtraNumberPrioritizesTheHouse(Минск 8 Марта,False)",
+      "places": 108,
+      "tokens": 537,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "ABA56F9A113334435442D550499AEA1C02C2647AA18A75123A301FF2C8818EBA",
+      "indexesSha256": "564567CDAEC7FF284D3F167C59145F33F71110E170A3AE19B9BA11CB4066D946",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 108,
+        "fixture_connection_open": 109,
+        "search_async": 1
+      },
+      "after": {
+        "transaction_commit": 4,
+        "fixture_connection_open": 5,
+        "search_async": 1
+      },
+      "beforeSetupMilliseconds": 122.1647,
+      "afterSetupMilliseconds": 12.8798,
+      "beforeSearchMilliseconds": 4.9714,
+      "afterSearchMilliseconds": 6.1071
+    },
+    {
+      "case": "LocalityAndNumericStreetReserveItsSuggestionWhileAnExtraNumberPrioritizesTheHouse(8 Марта Минск 8,True)",
+      "places": 108,
+      "tokens": 537,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "ABA56F9A113334435442D550499AEA1C02C2647AA18A75123A301FF2C8818EBA",
+      "indexesSha256": "564567CDAEC7FF284D3F167C59145F33F71110E170A3AE19B9BA11CB4066D946",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 108,
+        "fixture_connection_open": 109,
+        "search_async": 1
+      },
+      "after": {
+        "transaction_commit": 4,
+        "fixture_connection_open": 5,
+        "search_async": 1
+      },
+      "beforeSetupMilliseconds": 119.7135,
+      "afterSetupMilliseconds": 11.956600000000002,
+      "beforeSearchMilliseconds": 3.7884,
+      "afterSearchMilliseconds": 2.2264
+    },
+    {
+      "case": "LocalityAndNumericStreetReserveItsSuggestionWhileAnExtraNumberPrioritizesTheHouse(УЛ. МАРТА МИНСК 8,False)",
+      "places": 108,
+      "tokens": 537,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "ABA56F9A113334435442D550499AEA1C02C2647AA18A75123A301FF2C8818EBA",
+      "indexesSha256": "564567CDAEC7FF284D3F167C59145F33F71110E170A3AE19B9BA11CB4066D946",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 108,
+        "fixture_connection_open": 109,
+        "search_async": 1
+      },
+      "after": {
+        "transaction_commit": 4,
+        "fixture_connection_open": 5,
+        "search_async": 1
+      },
+      "beforeSetupMilliseconds": 126.05219999999991,
+      "afterSetupMilliseconds": 12.6324,
+      "beforeSearchMilliseconds": 2.6068,
+      "afterSearchMilliseconds": 2.441
+    },
+    {
+      "case": "CompleteAddressEntersBeforeCrowdedSameNumberLongerStreetNames(False,False)",
+      "places": 107,
+      "tokens": 641,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "3BA038212D64B1498150D47728AB7F13B7DF04841BBA97B7CAB8144AD017118A",
+      "indexesSha256": "AE9895E66C61BB0A62105344E9726BFDD9821D045630CF6FB82259B48EB56B74",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 107,
+        "fixture_connection_open": 109,
+        "search_async": 3
+      },
+      "after": {
+        "transaction_commit": 3,
+        "fixture_connection_open": 5,
+        "search_async": 3
+      },
+      "beforeSetupMilliseconds": 124.15289999999997,
+      "afterSetupMilliseconds": 12.2142,
+      "beforeSearchMilliseconds": 17.8092,
+      "afterSearchMilliseconds": 16.9603
+    },
+    {
+      "case": "CompleteAddressEntersBeforeCrowdedSameNumberLongerStreetNames(True,True)",
+      "places": 108,
+      "tokens": 645,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "41BFE7B463AA63522812DA1EB169278B6EE29FCD1C40D215EDEB63BC301E71D0",
+      "indexesSha256": "66E1A0F6653A387AED1475073CA6A8A50A439E0E7A68973B88EBF510A5D4F7A9",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 108,
+        "fixture_connection_open": 110,
+        "search_async": 3
+      },
+      "after": {
+        "transaction_commit": 4,
+        "fixture_connection_open": 6,
+        "search_async": 3
+      },
+      "beforeSetupMilliseconds": 127.04359999999997,
+      "afterSetupMilliseconds": 15.4725,
+      "beforeSearchMilliseconds": 28.428,
+      "afterSearchMilliseconds": 19.2911
+    },
+    {
+      "case": "CompleteAddressEntersBeforeCrowdedSameNumberLongerStreetNames(True,False)",
+      "places": 108,
+      "tokens": 645,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "BDAABB2180D8EA93BCD9516C1F729D198DDC21CBD5515070544B51F2652A84C2",
+      "indexesSha256": "66E1A0F6653A387AED1475073CA6A8A50A439E0E7A68973B88EBF510A5D4F7A9",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 108,
+        "fixture_connection_open": 110,
+        "search_async": 3
+      },
+      "after": {
+        "transaction_commit": 4,
+        "fixture_connection_open": 6,
+        "search_async": 3
+      },
+      "beforeSetupMilliseconds": 147.81119999999999,
+      "afterSetupMilliseconds": 15.657300000000001,
+      "beforeSearchMilliseconds": 18.9577,
+      "afterSearchMilliseconds": 26.8444
+    },
+    {
+      "case": "CompleteAddressEntersBeforeCrowdedSameNumberLongerStreetNames(False,True)",
+      "places": 107,
+      "tokens": 641,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "D294A7C84E9CF90D27290457557F90057C2330E3D3EE5522EDB6E29D810D7D3A",
+      "indexesSha256": "AE9895E66C61BB0A62105344E9726BFDD9821D045630CF6FB82259B48EB56B74",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 107,
+        "fixture_connection_open": 109,
+        "search_async": 3
+      },
+      "after": {
+        "transaction_commit": 3,
+        "fixture_connection_open": 5,
+        "search_async": 3
+      },
+      "beforeSetupMilliseconds": 110.18570000000003,
+      "afterSetupMilliseconds": 23.1592,
+      "beforeSearchMilliseconds": 18.089,
+      "afterSearchMilliseconds": 18.018
+    },
+    {
+      "case": "StreetWithoutNumberDoesNotLoseMappedStreetToManyHouseRows",
+      "places": 106,
+      "tokens": 317,
+      "schemaSha256": "237A421EA9DE1D47BE0793C6AF805FA620AEF25FC7A33C7CB5E2D46C40031EAA",
+      "rowsSha256": "07382678A7F4DEAD3B56957D9ECC91A4307DE7547580A3697DDC323F7B1724FF",
+      "indexesSha256": "4ED34BDC3EBC59F58EDEC8EB5B2BCD3A2F8A200A25B9D8C9EB8D6C043FB6AF4A",
+      "canonicalBeforeEqualsAfter": true,
+      "before": {
+        "transaction_commit": 106,
+        "fixture_connection_open": 107,
+        "search_async": 1
+      },
+      "after": {
+        "transaction_commit": 2,
+        "fixture_connection_open": 3,
+        "search_async": 1
+      },
+      "beforeSetupMilliseconds": 132.66109999999995,
+      "afterSetupMilliseconds": 13.771700000000001,
+      "beforeSearchMilliseconds": 1.8982,
+      "afterSearchMilliseconds": 1.1029
+    }
+  ],
+  "scratchHarnessSha256": {
+    "artifacts/paired_probe.py": "d81771fabe72222544d18209d721421268f3a525c0b95b8c9412e186c95f9610",
+    "artifacts/seed-batching/actual-measurement-helper.cs.txt": "1cf7ce0f9bd33dee77abd45ba1cfe0bbb698f2a60a929beb30a69d82c121abde"
+  },
+  "affectedGroups": [
+    {
+      "test": "StreetWithoutNumberDoesNotLoseMappedStreetToManyHouseRows",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "ExactNameAliasBeatsMoreThanOneHundredContextOnlyMatches",
+      "cases": 2,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "ExactHouseNumberPrecedesMoreThanOneHundredNumericStreetTokenMatches",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "LocalityAndNumericStreetReserveItsSuggestionWhileAnExtraNumberPrioritizesTheHouse",
+      "cases": 4,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "ExactNumericStreetOwnNamePrecedesEarlierLongerNamesBeforeTheCandidateCap",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "CompleteAddressEntersBeforeCrowdedSameNumberLongerStreetNames",
+      "cases": 4,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "PrimaryAddressUsesMappedLocalityWithoutRequiringASeparateStreet",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "AddressAliasCannotBorrowAnotherTownStreetThroughASharedDistrict",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "AddressAliasRequiresCompletePrimaryNameMultiplicity",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "PrimaryAddressCanUseAnIndexedSettlementAliasWithoutAStreetRow",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "SettlementAliasCannotCrossKnownDistrictBeforeTheAddressLimit",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "StreetAliasCannotCrossKnownDistrictViaANameOrLocalityAlias",
+      "cases": 2,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "AddressStreetAndLocalityAliasesUseCompatibleDistrictEvidence",
+      "cases": 4,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "EquallyDetailedConflictingSuburbsCannotSupplyAnAddressAlias",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "ConflictingParentTokensCannotPromoteAnUnprovenAliasAddress",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "ExactHouseNumberWithExactContextPrecedesContextPrefixMatches",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    },
+    {
+      "test": "ContextIntersectionPrecedesCandidateCap",
+      "cases": 1,
+      "seedRowsPerCase": 105,
+      "beforeCommitsPerSeed": 105,
+      "afterCommitsPerSeed": 1
+    }
+  ],
+  "targetedUninstrumentedTests": {
+    "passed": 65,
+    "failed": 0
+  },
+  "instrumentationShipped": false
+}
