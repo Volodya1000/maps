@@ -60,6 +60,8 @@ public sealed record RouteChoice(Guid Id, string Name, string LengthText, bool I
 
 public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposable
 {
+    private const string ConceptualCrossingLabel = "Воздушный переход (две мачты по 9 м)";
+
     private readonly IPlanningSession _session;
 
     private readonly IMapAreaLoader _mapLoader;
@@ -132,7 +134,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
 
     public bool HasLocationCoverageWarning => !string.IsNullOrWhiteSpace(LocationCoverageStatus);
 
-    public bool ShowTrackingPanel => IsLocationSupported && HasRoute;
+    public bool ShowTrackingPanel => IsLocationSupported && HasRoute && SelectedRoute?.IsConceptual == false;
+    public bool HasConceptualRoute => SelectedRoute?.IsConceptual == true;
 
     public WaypointRow? SelectedPoint
     {
@@ -426,7 +429,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
                 Elevation = RouteElevationPresentation.FromRoute(route);
                 this.RaisePropertyChanged(nameof(HasRoute));
                 this.RaisePropertyChanged(nameof(ShowTrackingPanel));
-                _tracking?.SetRoute(route);
+                this.RaisePropertyChanged(nameof(HasConceptualRoute));
+                _tracking?.SetRoute(route?.IsConceptual == true ? null : route);
                 UpdateRoutePresentation(route);
             })
             .DisposeWith(_lifetime);
@@ -539,7 +543,7 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         SelectedRoute = Alternatives.FirstOrDefault(route => route.Id == id);
         if (SelectedRoute is { } route)
         {
-            Status = $"На карте: {route.Name}, {route.Metrics.LengthMetres:N0} м.";
+            Status = route.IsConceptual ? ConceptualCrossingLabel : $"На карте: {route.Name}, {route.Metrics.LengthMetres:N0} м.";
         }
     }
 
@@ -575,7 +579,7 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         {
             RouteChoices.Add(new RouteChoice(
                 alternative.Id,
-                hasAlternatives ? alternative.Name : "Маршрут",
+                alternative.IsConceptual ? ConceptualCrossingLabel : hasAlternatives ? alternative.Name : "Маршрут",
                 RouteMetricsFormatter.FormatChoiceLength(alternative),
                 alternative.Id == route?.Id,
                 $"Лес {alternative.Metrics.ForestMetres:N0} м",
@@ -741,7 +745,9 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
                 }
 
                 SelectedRoute = Alternatives.FirstOrDefault();
-                Status = result.Routes.Count > 0
+                Status = result.Routes.Any(route => route.IsConceptual)
+                    ? ConceptualCrossingLabel
+                    : result.Routes.Count > 0
                     ? $"Найдено различных маршрутов: {result.Routes.Count}. Разрешённость строительства не подтверждена."
                     : "Допустимые маршруты не найдены.";
             }
@@ -813,7 +819,9 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         _tracking?.DisableFollowing();
         _pendingRouteOpen = true;
         OpenedRouteVersion++;
-        Status = "Открыт сохранённый расчёт. Для прохождения выберите вариант и начните прокладку.";
+        Status = SelectedRoute?.IsConceptual == true
+            ? ConceptualCrossingLabel
+            : "Открыт сохранённый расчёт. Для прохождения выберите вариант и начните прокладку.";
         return true;
     }
 

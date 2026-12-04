@@ -4,6 +4,8 @@ using Mapsui.Rendering.Skia;
 using Mapsui.Styles;
 using SkiaSharp;
 using System.Collections.Concurrent;
+using CableRoutePlanner.Domain;
+using Mapsui.Nts;
 
 namespace CableRoutePlanner.UI.MapAdapters;
 
@@ -20,6 +22,17 @@ internal sealed class MapAnnotationLayer : Layer
     internal const string CacheAnchorField = "map_label_cache_anchor";
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
     private IFeature[]? _features;
+    private IFeature[] _conceptualFeatures = [];
+    private static readonly Lazy<int> ConceptualSymbolId = new(() =>
+    {
+        using Stream resource = typeof(MapAnnotationLayer).Assembly.GetManifestResourceStream(
+            "CableRoutePlanner.UI.Assets.conceptual-overhead.svg")
+            ?? throw new InvalidOperationException("Conceptual crossing symbol resource is missing.");
+        MemoryStream bitmap = new();
+        resource.CopyTo(bitmap);
+        bitmap.Position = 0;
+        return BitmapRegistry.Instance.Register(bitmap);
+    });
 
     public MapAnnotationLayer() : base("Подписи и знаки карты")
     {
@@ -27,7 +40,30 @@ internal sealed class MapAnnotationLayer : Layer
     }
 
     public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution) =>
-        Layout(StableLabels(_features ?? base.GetFeatures(box, resolution)), resolution);
+        Layout(StableLabels(_conceptualFeatures.Concat(_features ?? base.GetFeatures(box, resolution))), resolution);
+
+    internal void SetConceptualRoute(RouteAlternative? route)
+    {
+        _conceptualFeatures = (route?.ConceptualCrossings ?? []).Select(crossing =>
+        {
+            GeometryFeature marker = new(new NetTopologySuite.Geometries.Point(MapsuiMapAdapter.Project(crossing.Location)));
+            marker[LabelKeyField] = "conceptual-crossing";
+            marker[OrderField] = -1;
+            NetTopologySuite.Geometries.Coordinate start = MapsuiMapAdapter.Project(route!.Geometry[0]);
+            NetTopologySuite.Geometries.Coordinate end = MapsuiMapAdapter.Project(route.Geometry[^1]);
+            marker.Styles.Add(new SymbolStyle
+            {
+                SymbolType = SymbolType.Image,
+                BitmapId = ConceptualSymbolId.Value,
+                RotateWithMap = true,
+                SymbolRotation = -Math.Atan2(end.Y - start.Y, end.X - start.X) * 180 / Math.PI
+            });
+            marker.Styles.Add(MapsuiStyleFactory.MapLabel("Воздушный переход (две мачты по 9 м)",
+                new Color(101, 64, 127), new Brush(Color.White), new Offset(0, 28), double.MaxValue));
+            return (IFeature)marker;
+        }).ToArray();
+        DataHasChanged();
+    }
 
     internal void SetFeatures(IFeature[] features)
     {

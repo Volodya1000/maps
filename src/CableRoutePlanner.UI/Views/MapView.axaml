@@ -111,6 +111,12 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding SaveStatus}" TextWrapping="Wrap" />
                                 <local:RouteChoicesView DataContext="{Binding}" />
+                                <TextBlock
+                                    x:Name="ConceptualCrossingLegend"
+                                    Classes="conceptual-legend-title"
+                                    Text="Воздушный переход (две мачты по 9 м)"
+                                    TextWrapping="Wrap"
+                                    IsVisible="{Binding HasConceptualRoute}" />
                                 <local:RouteElevationView DataContext="{Binding}" />
                                 <StackPanel IsVisible="{Binding HasRoute}" Spacing="4">
                                     <CheckBox

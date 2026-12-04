@@ -60,6 +60,8 @@ public sealed class GridRoutePlanner(
         GeoBounds? previousBounds = null;
         PlanningException? failure = null;
         int attempt = 0;
+        PreparedRoutingArea? lastArea = null;
+        bool incompleteSearch = false;
         for (int expansion = 0; expansion <= MaximumSearchAreaExpansions; expansion++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -76,6 +78,7 @@ public sealed class GridRoutePlanner(
             }
             previousBounds = bounds;
             PreparedRoutingArea area = await _areas.GetAsync(bounds, cancellationToken);
+            lastArea = area;
             RoutingLog.PreparationLog(logger, area.QueryMilliseconds, area.PreparationMilliseconds);
             (RoutingOptions Options, bool Surface)[] strategies = expansion == 0
                 ? [(options, false), (refined, true)] : [(refined, true)];
@@ -95,8 +98,28 @@ public sealed class GridRoutePlanner(
                     PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.NoRouteInSearchArea)
                 {
                     failure = error;
+                    incompleteSearch |= error.SearchWasIncomplete;
                 }
             }
+        }
+        // NoRoute is not proof. The independent, deliberately narrow closed-boundary check can still decline.
+        if (!incompleteSearch && lastArea is not null && failure?.Reason is PlanningErrorReason.NoRouteInSearchArea
+            or PlanningErrorReason.GridConnectionUnavailable)
+        {
+            IReadOnlyList<RouteAlternative>? proposal = await Task.Run(
+                () => EnclosedRoadProposal.TryCreate(points, lastArea, options, cancellationToken), cancellationToken);
+            if (proposal is not null)
+            {
+                return proposal;
+            }
+        }
+        if (incompleteSearch && failure is { SearchWasIncomplete: false })
+        {
+            throw new PlanningException(failure.Message, failure.Reason, failure.TerrainKind, failure)
+            {
+                SearchWasIncomplete = true,
+                SearchFailures = failure.SearchFailures
+            };
         }
         throw failure!;
     }

@@ -241,4 +241,8 @@
         <Setter Property="Stroke" Value="{DynamicResource AppMutedTextBrush}" />
         <Setter Property="StrokeThickness" Value="2" />
     </Style>
+    <Style Selector="TextBlock.conceptual-legend-title">
+        <Setter Property="MaxWidth" Value="220" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
 </Styles>

@@ -725,6 +725,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         // The active alternative is the only solid route. Rendering all alternatives as solid
         // overlapping polylines made a selection look unchanged on a small phone screen.
         RouteAlternative? selected = routes.FirstOrDefault(route => route.Id == selectedId);
+        _annotations.SetConceptualRoute(selected);
         if (selected is null)
         {
             _routes.Features = Array.Empty<IFeature>();
@@ -734,7 +735,11 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         {
             var feature = new GeometryFeature(new LineString(selected.Geometry.Select(Project).ToArray()));
             feature["route_id"] = selected.Id.ToString();
-            feature.Styles.Add(new VectorStyle { Line = new Pen(new Color(26, 111, 210), 6) });
+            feature.Styles.Add(new VectorStyle
+            {
+                Line = selected.IsConceptual ? new Pen(new Color(101, 64, 127), 5) { PenStyle = PenStyle.Dash }
+                    : new Pen(new Color(26, 111, 210), 6)
+            });
             _routes.Features = new[]
             {
                 feature

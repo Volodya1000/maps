@@ -23,9 +23,18 @@ public static class RouteMetricsFormatter
             $"Кандидатов по газопроводам: {metrics.PotentialGasPipelineCrossings}",
             $"Взвешенная стоимость: {metrics.WeightedCost:N0} усл. м"
         ]);
+        if (metrics.ProposedOverheadCrossings is { } proposed)
+        {
+            lines.Add($"Предложенных воздушных пересечений: {proposed}");
+            if (route.IsConceptual)
+            {
+                lines.Add("Подтверждённых переходов: 0");
+            }
+        }
         if (route.RoadCrossingEvents is not null)
         {
-            foreach (IGrouping<RoadCrossingKind, RoadCrossingEvent> crossings in route.RoadCrossingEvents.GroupBy(crossing => crossing.Kind))
+            foreach (IGrouping<RoadCrossingKind, RoadCrossingEvent> crossings in route.RoadCrossingEvents
+                .Where(crossing => crossing.Kind != RoadCrossingKind.ConceptualOverhead).GroupBy(crossing => crossing.Kind))
             {
                 string name = crossings.Key switch
                 {
