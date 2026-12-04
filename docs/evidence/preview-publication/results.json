@@ -1,0 +1,36 @@
+{
+  "base": "8cf77fd75f8253858acbe6bdc3621390a4313eb5",
+  "test_sha256": "a1a88e69e860b6bcf9d323a9319a4b2ad84b403bd89a8ad162195f107539194b",
+  "correct_source_sha256": {
+    "src/CableRoutePlanner.UI/MapAdapters/OfflineRasterLayer.cs": "0182677000669f1988ef5487b8557291db614468490b4706a3601af2e7ed1ccb",
+    "src/CableRoutePlanner.UI/MapAdapters/RegionalPreviewProvider.cs": "fe4ab5bafe87e754e12bbc55d0e5e600a04231f0b5b7727a758f35cfd4b7aacf"
+  },
+  "results": [
+    {
+      "variant": "unchanged-main-with-final-test",
+      "exit": 1
+    },
+    {
+      "variant": "corrected",
+      "exit": 0
+    }
+  ],
+  "platform": "Linux Avalonia.Headless / Mapsui4.1.9 / Skia; no device claim",
+  "sdk": "8.0.427",
+  "red_test": "LateRegionalOverviewCannotReplaceTheNewerViewportPage",
+  "red_counts": {
+    "executed": 1,
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0
+  },
+  "green_filter": "MapPreviewTests|TileTransitionTests|MapPerformanceTests",
+  "green_counts": {
+    "executed": 30,
+    "passed": 30,
+    "failed": 0,
+    "skipped": 0
+  },
+  "red_pixel_expected": "#ff4682b4",
+  "red_pixel_actual": "#ff228b22"
+}
