@@ -1,0 +1,11 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'CableRoutePlanner.Android' and '$(AndroidSearchFixture)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)SearchInstrumentation.cs" />
+    <!-- External source uses the identical repository analyzer policy. -->
+    <EditorConfigFiles Include="$(MSBuildThisFileDirectory)../../.editorconfig" />
+  </ItemGroup>
+  <Target Name="ValidateSearchFixtureIdentity" BeforeTargets="CoreCompile" Condition="'$(AndroidSearchFixture)' == 'true' and '$(MSBuildProjectName)' == 'CableRoutePlanner.Android'">
+    <Error Condition="'$(ApplicationId)' != 'by.cablerouteplanner.fixture.search79'" Text="Search fixture instrumentation requires its isolated application ID." />
+    <Error Condition="!Exists('$(GeodataDirectory)/fixture-test.json')" Text="Search fixture contract is required." />
+  </Target>
+</Project>

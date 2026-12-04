@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="CableRoutePlanner synthetic acceptance fixture">
+  <node id="1" lat="1.01" lon="1.01"><tag k="place" v="town"/><tag k="name" v="Fixtureville"/></node>
+  <node id="2" lat="1.012" lon="1.002"/>
+  <node id="3" lat="1.012" lon="1.018"/>
+  <node id="4" lat="1.0124" lon="1.014"/>
+  <node id="5" lat="1.0124" lon="1.0144"/>
+  <node id="6" lat="1.0128" lon="1.0144"/>
+  <node id="7" lat="1.0128" lon="1.014"/>
+  <way id="10"><nd ref="2"/><nd ref="3"/><tag k="highway" v="residential"/><tag k="name" v="Birch Street"/></way>
+  <way id="20"><nd ref="4"/><nd ref="5"/><nd ref="6"/><nd ref="7"/><nd ref="4"/>
+    <tag k="building" v="yes"/><tag k="addr:city" v="Fixtureville"/>
+    <tag k="addr:street" v="Birch Street"/><tag k="addr:housenumber" v="8A"/>
+  </way>
+</osm>
