@@ -52,7 +52,7 @@ public sealed class SavedRouteRenameUiTests
             Assert.Equal(newName, Assert.Single(list.Routes).Title);
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.IsEffectivelyVisible && block.Text == newName);
             SavedRoute renamed = Assert.Single(directory.Store.List());
-            Assert.Equal(JsonSerializer.Serialize(original with { Name = newName }), JsonSerializer.Serialize(renamed));
+            Assert.Equal(JsonSerializer.Serialize(original with { Name = newName }), JsonSerializer.Serialize(renamed with { NameRevision = original.NameRevision }));
 
             using MapViewModel restartedMap = SavedRoutesTests.CreateMap(directory, new SavedRoutesTests.RejectPlanner());
             using SavedRoutesViewModel restarted = new(new NavigationHost(), restartedMap, directory.Store);
@@ -68,7 +68,7 @@ public sealed class SavedRouteRenameUiTests
             await TypeNameAsync("");
             await ClickAsync("Сохранить название");
             SavedRoute cleared = Assert.Single(directory.Store.List());
-            Assert.Equal(JsonSerializer.Serialize(original with { Name = "" }), JsonSerializer.Serialize(cleared));
+            Assert.Equal(JsonSerializer.Serialize(original with { Name = "" }), JsonSerializer.Serialize(cleared with { NameRevision = original.NameRevision }));
             SavedRouteRow fallback = new(original with { Name = "" });
             Assert.Equal(fallback.Title, Assert.Single(restarted.Routes).Title);
             Assert.Equal(fallback.Details, Assert.Single(restarted.Routes).Details);

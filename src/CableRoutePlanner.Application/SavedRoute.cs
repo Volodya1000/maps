@@ -12,6 +12,9 @@ public sealed record SavedRoute(
     Guid SelectedAlternativeId,
     RoutingOptions Options)
 {
+    /// <summary>Optimistic name-edit revision; absent legacy values are Guid.Empty.</summary>
+    public Guid NameRevision { get; init; }
+
     public void Validate()
     {
         if (Id == Guid.Empty || AddedUtc == default || AddedUtc.Offset != TimeSpan.Zero)
@@ -79,6 +82,9 @@ public interface ISavedRouteStore
     IReadOnlyList<SavedRoute> List();
     SavedRoute Read(Guid id);
     void Add(SavedRoute route);
-    void Rename(Guid id, string? name);
+    SavedRouteRenameResult Rename(Guid id, string? name, Guid expectedNameRevision);
     void Delete(Guid id);
 }
+
+/// <summary>A failed comparison returns the current snapshot without writing.</summary>
+public sealed record SavedRouteRenameResult(bool IsSaved, SavedRoute Current);

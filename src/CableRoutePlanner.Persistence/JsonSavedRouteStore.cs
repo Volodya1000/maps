@@ -31,6 +31,7 @@ public sealed class JsonSavedRouteStore(string path) : ISavedRouteStore
         route.Validate();
         lock (_gate)
         {
+            using FileStream mutation = AcquireMutationLock();
             List<SavedRoute> routes = Read();
             if (routes.Any(existing => existing.Id == route.Id))
             {
@@ -41,25 +42,38 @@ public sealed class JsonSavedRouteStore(string path) : ISavedRouteStore
         }
     }
 
-    public void Rename(Guid id, string? name)
+    public SavedRouteRenameResult Rename(Guid id, string? name, Guid expectedNameRevision)
     {
         lock (_gate)
         {
+            using FileStream mutation = AcquireMutationLock();
             List<SavedRoute> routes = Read();
             int index = routes.FindIndex(route => route.Id == id);
             if (index < 0)
             {
                 throw new PlanningException("Сохранённый маршрут не найден. Обновите список.");
             }
-            routes[index] = routes[index] with { Name = name };
+            SavedRoute current = routes[index];
+            if (current.NameRevision != expectedNameRevision)
+            {
+                return new(false, current);
+            }
+            SavedRoute renamed = current with { Name = name, NameRevision = Guid.NewGuid() };
+            routes[index] = renamed;
             Write(routes);
+            return new(true, renamed);
         }
     }
 
     public void Delete(Guid id)
     {
+        if (!File.Exists(path))
+        {
+            return;
+        }
         lock (_gate)
         {
+            using FileStream mutation = AcquireMutationLock();
             List<SavedRoute> routes = Read();
             if (routes.RemoveAll(route => route.Id == id) > 0)
             {
@@ -76,7 +90,10 @@ public sealed class JsonSavedRouteStore(string path) : ISavedRouteStore
         }
         try
         {
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+            // Readers allow the existing atomic replacement on Windows too.
+            using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using StreamReader reader = new(stream);
+            using JsonDocument document = JsonDocument.Parse(reader.ReadToEnd());
             SavedRouteJsonSchema.Validate(document.RootElement);
             List<SavedRoute> routes = [];
             foreach (JsonElement snapshot in document.RootElement.GetProperty("Routes").EnumerateArray())
@@ -97,6 +114,17 @@ public sealed class JsonSavedRouteStore(string path) : ISavedRouteStore
         {
             throw new PlanningException("Не удалось прочитать сохранённые маршруты: файл повреждён или имеет неподдерживаемый формат.", ex);
         }
+    }
+
+    private FileStream AcquireMutationLock()
+    {
+        string fullPath = Path.GetFullPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        // A stable sidecar coordinates independent stores/processes through the
+        // complete read/compare/replace. Never unlink it: replacing a locked inode
+        // would let another writer acquire a different file. Closing the handle
+        // (including process exit) releases ownership; contention fails as I/O.
+        return new(fullPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
     private void Write(List<SavedRoute> routes)

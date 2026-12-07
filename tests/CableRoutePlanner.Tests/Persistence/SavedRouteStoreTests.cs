@@ -22,10 +22,12 @@ public sealed class SavedRouteStoreTests
         directory.Store.Add(original);
         directory.Store.Add(other);
 
-        directory.Store.Rename(original.Id, name);
+        SavedRouteRenameResult result = directory.Store.Rename(original.Id, name, original.NameRevision);
+        Assert.True(result.IsSaved);
+        Assert.NotEqual(original.NameRevision, result.Current.NameRevision);
 
         JsonSavedRouteStore restarted = new(directory.Path);
-        Assert.Equal(JsonSerializer.Serialize(original with { Name = name }), JsonSerializer.Serialize(restarted.Read(original.Id)));
+        Assert.Equal(JsonSerializer.Serialize(original with { Name = name }), JsonSerializer.Serialize(restarted.Read(original.Id) with { NameRevision = original.NameRevision }));
         Assert.Equal(JsonSerializer.Serialize(other), JsonSerializer.Serialize(restarted.Read(other.Id)));
         Assert.Equal(new[] { other.Id, original.Id }, restarted.List().Select(route => route.Id));
     }
@@ -37,6 +39,7 @@ public sealed class SavedRouteStoreTests
         SavedRoute legacy = SavedRouteDirectory.Snapshot();
         JsonObject file = new() { ["Version"] = 1, ["Routes"] = JsonSerializer.SerializeToNode(new[] { legacy }) };
         file["Routes"]![0]!.AsObject().Remove("Name");
+        file["Routes"]![0]!.AsObject().Remove("NameRevision");
         foreach (JsonNode? alternative in file["Routes"]![0]!["Alternatives"]!.AsArray())
         {
             alternative!.AsObject().Remove("ElevationProfile");
@@ -44,10 +47,12 @@ public sealed class SavedRouteStoreTests
         }
         File.WriteAllText(directory.Path, file.ToJsonString());
 
-        directory.Store.Rename(legacy.Id, "Старый расчёт");
+        SavedRouteRenameResult result = directory.Store.Rename(legacy.Id, "Старый расчёт", legacy.NameRevision);
+        Assert.True(result.IsSaved);
+        Assert.NotEqual(Guid.Empty, result.Current.NameRevision);
 
         Assert.Equal(JsonSerializer.Serialize(legacy with { Name = "Старый расчёт" }),
-            JsonSerializer.Serialize(new JsonSavedRouteStore(directory.Path).Read(legacy.Id)));
+            JsonSerializer.Serialize(new JsonSavedRouteStore(directory.Path).Read(legacy.Id) with { NameRevision = legacy.NameRevision }));
     }
 
     [Fact]
@@ -58,7 +63,7 @@ public sealed class SavedRouteStoreTests
         directory.Store.Add(original);
         string before = File.ReadAllText(directory.Path);
 
-        Assert.Throws<PlanningException>(() => directory.Store.Rename(Guid.NewGuid(), "Название"));
+        Assert.Throws<PlanningException>(() => directory.Store.Rename(Guid.NewGuid(), "Название", Guid.Empty));
 
         Assert.Equal(before, File.ReadAllText(directory.Path));
         Assert.Equal(original.Id, Assert.Single(directory.Store.List()).Id);
@@ -265,7 +270,7 @@ public sealed class SavedRouteStoreTests
             {
                 if (string.Equals(operation, "rename", StringComparison.Ordinal))
                 {
-                    directory.Store.Rename(original.Id, "Новое имя");
+                    directory.Store.Rename(original.Id, "Новое имя", original.NameRevision);
                 }
                 else if (string.Equals(operation, "delete", StringComparison.Ordinal))
                 {
@@ -363,7 +368,7 @@ public sealed class SavedRouteStoreTests
         using SavedRouteDirectory directory = new();
         File.WriteAllText(directory.Path, contents);
         Assert.Throws<PlanningException>(() => directory.Store.List());
-        Assert.Throws<PlanningException>(() => directory.Store.Rename(Guid.NewGuid(), "Имя"));
+        Assert.Throws<PlanningException>(() => directory.Store.Rename(Guid.NewGuid(), "Имя", Guid.Empty));
         Assert.Throws<PlanningException>(() => directory.Store.Add(SavedRouteDirectory.Snapshot()));
         Assert.Equal(contents, File.ReadAllText(directory.Path));
     }
