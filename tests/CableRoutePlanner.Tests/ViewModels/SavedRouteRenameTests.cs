@@ -61,6 +61,7 @@ public sealed class SavedRouteRenameTests : ReactiveTestScope
         await list.CancelRename.Execute().ToTask();
         Assert.Equal(before, File.ReadAllText(directory.Path));
         Assert.False(list.HasPendingRename);
+        Assert.Empty(list.Status);
         Assert.Equal("После открытия редактора", Assert.Single(list.Routes).Title);
 
         await list.RequestRename.Execute(saved.Id).ToTask();

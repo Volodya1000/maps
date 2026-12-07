@@ -98,7 +98,6 @@ public sealed class SavedRoutesViewModel : ReactiveObject, IRoutableViewModel, I
     {
         PendingDelete = null;
         CloseRename();
-        Status = "";
         if (!Routes.Any(row => row.Id == id))
         {
             return;
@@ -120,6 +119,7 @@ public sealed class SavedRoutesViewModel : ReactiveObject, IRoutableViewModel, I
     {
         PendingRename = null;
         RenameName = "";
+        Status = "";
     }
 
     private void Rename()
