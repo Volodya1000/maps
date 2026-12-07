@@ -3,6 +3,7 @@ using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.ReactiveUI;
+using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.UI.Behaviors;
 using CableRoutePlanner.UI.MapAdapters;
@@ -15,11 +16,15 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
 {
     private readonly BottomSheetController _sheet = new();
     private readonly Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> _adapterFactory;
+    private readonly IElevationProvider? _elevations;
+    private readonly MapInformationPresenter _information = new();
 
-    public MapView(Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> adapterFactory)
+    public MapView(Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> adapterFactory, IElevationProvider? elevations = null)
     {
         _adapterFactory = adapterFactory;
+        _elevations = elevations;
         InitializeComponent();
+        MapOverlay.SetInformation(_information);
         this.WhenActivated(Activate);
         SizeChanged += OnSizeChanged;
     }
@@ -30,6 +35,7 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         // Detach subscriptions and cancel their tasks before disposing the adapter.
         CompositeDisposable bindings = new CompositeDisposable().DisposeWith(lifetime);
         IMapAdapter adapter = _adapterFactory(MapControl, viewModel.DataInfo.Bounds).DisposeWith(lifetime);
+        _information.Bind(adapter.ViewportStateChangedStream, MapControl.Map.Navigator, _elevations).DisposeWith(bindings);
         adapter.ViewportStateChangedStream
             .Subscribe(state => viewModel.UpdateViewportState(state))
             .DisposeWith(bindings);

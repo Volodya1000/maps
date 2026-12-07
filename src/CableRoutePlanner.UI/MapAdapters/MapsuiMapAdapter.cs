@@ -279,6 +279,12 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 {
                     _control.Map.Navigator.ZoomToBox(_extent);
                 }
+                // Layout can already have fitted this exact camera before activation.
+                // Navigator then emits no change; still publish the first valid reading.
+                if (CurrentViewportState is null)
+                {
+                    OnViewportChanged(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Navigator.Viewport)));
+                }
             }
         }, DispatcherPriority.Loaded);
     }
