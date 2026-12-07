@@ -14,16 +14,22 @@ on:
         description: 'Radio-only diagnostic: no APK, app or acceptance claim'
         type: boolean
         default: false
+      android_search_functional:
+        description: 'Synthetic app functional scenario; whole-device offline not proven'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
   group: >-
-    ${{ github.event_name == 'workflow_dispatch' && inputs.android_radio_diagnostics
+    ${{ github.event_name == 'workflow_dispatch' && inputs.android_search_functional
+        && format('verify-android-search-functional-{0}-{1}', github.run_id, github.run_attempt)
+        || github.event_name == 'workflow_dispatch' && inputs.android_radio_diagnostics
         && format('verify-android-radio-diagnostic-{0}-{1}', github.run_id, github.run_attempt)
         || github.event_name == 'workflow_dispatch' && inputs.android_search_fixture
         && format('verify-android-search-fixture-{0}-{1}', github.run_id, github.run_attempt)
         || format('verify-{0}-{1}', github.workflow, github.ref) }}
-  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.android_search_fixture || inputs.android_radio_diagnostics)) }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.android_search_fixture || inputs.android_radio_diagnostics || inputs.android_search_functional)) }}
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
@@ -31,7 +37,7 @@ jobs:
   quality:
     # Explicit manual modes are separate diagnostics/evidence, never PR gates.
     # Normal push/PR checks are unchanged, including any existing red check on #79.
-    if: github.event_name != 'workflow_dispatch' || (!inputs.android_search_fixture && !inputs.android_radio_diagnostics)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.android_search_fixture && !inputs.android_radio_diagnostics && !inputs.android_search_functional)
     outputs:
       full_maps: ${{ steps.preview-policy.outputs.full_maps }}
     runs-on: ubuntu-22.04
@@ -357,7 +363,7 @@ jobs:
 
   android-indexed-search-fixture:
     name: Pinned indexed-search fixture (emulator acceptance only)
-    if: github.event_name == 'workflow_dispatch' && inputs.android_search_fixture && !inputs.android_radio_diagnostics
+    if: github.event_name == 'workflow_dispatch' && inputs.android_search_fixture && !inputs.android_radio_diagnostics && !inputs.android_search_functional
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -422,7 +428,7 @@ jobs:
 
   android-radio-diagnostics:
     name: Radio-only diagnostics (no application acceptance)
-    if: github.event_name == 'workflow_dispatch' && inputs.android_radio_diagnostics
+    if: github.event_name == 'workflow_dispatch' && inputs.android_radio_diagnostics && !inputs.android_search_functional
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
@@ -451,3 +457,63 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Boot API 34 Google APIs x86_64 and classify radio gate
         run: python -m tools.AndroidSearchFixture.diagnose_radio
+
+  android-search-functional:
+    name: Synthetic search functional (device offline not proven)
+    if: github.event_name == 'workflow_dispatch' && inputs.android_search_functional
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Reject ambiguous manual modes
+        if: inputs.android_search_fixture || inputs.android_radio_diagnostics
+        run: |
+          echo '{"functional_search":"fail","strict_device_offline":"not_proven","physical_device_verified":false,"country_verified":false,"production_acceptance":false,"stage":"ambiguous_mode"}' | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check out the exact independently reviewed application
+        uses: actions/checkout@v7
+        with:
+          ref: a6072d6e9e7e43b3c2d53463195e53643eb3ec49
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: app/global.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: '0.13.9'
+          python-version: '3.12'
+      - run: uv sync --locked
+      - name: Check fixture evidence validation
+        run: uv run --locked python -m unittest discover -s tests/tooling -p test_android_search_functional.py
+      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - run: dotnet workload install android --skip-manifest-update
+      - name: Build one new tiny signed functional fixture
+        env:
+          ANDROID_SIGNING_KEYSTORE: ${{ runner.temp }}/search-functional.keystore
+        run: |
+          keytool -genkeypair -noprompt -keystore "$ANDROID_SIGNING_KEYSTORE" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Synthetic Search Fixture,O=Test,C=BY'
+          uv run --locked python -m tools.AndroidSearchFixture.build --app app --output artifacts/search-functional
+      - name: Enable KVM for emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify exact app scenario (device offline not proven)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: uv run --locked python -m tools.AndroidSearchFixture.functional --apk artifacts/search-functional/fixture.apk --build-report artifacts/search-functional/build.json

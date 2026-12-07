@@ -1,0 +1,278 @@
+"""Separate synthetic app scenario; never asserts whole-device offline status."""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+
+from tools.AndroidSearchFixture.prepare import APP_ID, APP_SHA, QUERY, SOURCE_ID
+from tools.AndroidSearchFixture.run import command, validate_proof
+
+CRITICAL_INPUTS = (
+    "SearchInstrumentation.cs",
+    "Fixture.targets",
+    "build.py",
+    "prepare.py",
+    "fixture.osm",
+)
+
+
+def decode_result(text, contract):
+    if re.findall(r"(?m)^INSTRUMENTATION_CODE: (-?\d+)\r?$", text) != ["-1"]:
+        raise ValueError("probe finish not verified")
+    values = {}
+    for key in ("proof", "screenshotPngBase64"):
+        rows = re.findall(rf"(?m)^INSTRUMENTATION_RESULT: {key}=([^\r\n]*)\r?$", text)
+        if len(rows) != 1:
+            raise ValueError("unique complete payload required")
+        values[key] = rows[0]
+    proof = json.loads(values["proof"])
+    validate_proof(proof, contract)
+    png = base64.b64decode(values["screenshotPngBase64"], validate=True)
+    if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("PNG evidence required")
+    return proof, png
+
+
+def verify_package(apk_path, receipt, sdk, call=command):
+    raw = apk_path.read_bytes()
+    sha = hashlib.sha256(raw).hexdigest()
+    if (
+        receipt.get("appSourceSha") != APP_SHA
+        or receipt.get("appId") != APP_ID
+        or receipt.get("apkSha256") != sha
+        or receipt.get("apkBytes") != len(raw)
+    ):
+        raise ValueError("build receipt does not match exact new APK")
+    harness = Path(__file__).resolve().parents[2]
+    head = call("git", "-C", str(harness), "rev-parse", "HEAD").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", head) or receipt.get("harnessHeadSha") != head:
+        raise ValueError("new build must belong to the current reviewed harness")
+    for name in CRITICAL_INPUTS:
+        key = "tools/AndroidSearchFixture/" + name
+        if (
+            receipt.get("harnessFilesSha256", {}).get(key)
+            != hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
+        ):
+            raise ValueError("reviewed harness source mismatch")
+    tools = sdk / "build-tools/34.0.0"
+    certificate = call(
+        str(tools / "apksigner"), "verify", "--verbose", "--print-certs", str(apk_path)
+    )
+    signers = re.findall(
+        r"(?m)^Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]{64})\r?$", certificate
+    )
+    if len(signers) != 1:
+        raise ValueError("signature signer not identified")
+    permissions = call(str(tools / "aapt"), "dump", "permissions", str(apk_path))
+    badging = call(str(tools / "aapt"), "dump", "badging", str(apk_path))
+    if "android.permission.INTERNET" in permissions or re.findall(
+        r"(?m)^package: name='([^']+)'", badging
+    ) != [APP_ID]:
+        raise ValueError("manifest permission or identity mismatch")
+    with zipfile.ZipFile(apk_path) as apk:
+        contract = json.loads(apk.read("assets/Data/fixture-test.json"))
+        database_bytes = apk.read("assets/Data/geodata.sqlite")
+    if (
+        contract.get("appSourceSha") != APP_SHA
+        or contract.get("appId") != APP_ID
+        or contract.get("synthetic") is not True
+        or contract.get("query") != QUERY
+        or contract.get("sourceId") != SOURCE_ID
+        or hashlib.sha256(database_bytes).hexdigest() != contract.get("databaseSha256")
+    ):
+        raise ValueError("pinned synthetic database contract mismatch")
+    with sqlite3.connect(":memory:") as database:
+        database.deserialize(database_bytes)
+        if database.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            raise ValueError("database integrity not verified")
+        metadata = dict(database.execute("SELECT key,value FROM search_metadata"))
+        if (
+            metadata != contract.get("searchMetadata")
+            or any(
+                metadata.get(k) != "1"
+                for k in ("version", "own_name_tokens", "house_number_tokens")
+            )
+            or database.execute(
+                "SELECT count(*) FROM sqlite_master WHERE type='index' AND tbl_name='search_tokens' AND name='search_tokens_by_place'"
+            ).fetchone()
+            != (1,)
+            or database.execute(
+                "SELECT kind,house_number FROM search_places WHERE source_id=?",
+                (SOURCE_ID,),
+            ).fetchone()
+            != ("House", "8A")
+        ):
+            raise ValueError("mapped address and search index not verified")
+    return contract, {
+        "apk_sha256": sha,
+        "apk_bytes": len(raw),
+        "signer_sha256": signers[0].lower(),
+        "signature_verified": True,
+        "manifest_without_internet": True,
+        "packaged_index_verified": True,
+        "build_receipt_verified": True,
+        "harness_source_sha": head,
+    }
+
+
+def run_functional(apk_path, receipt, sdk, private, call=command):
+    report = {
+        "kind": "synthetic_search_functional",
+        "functional_search": "fail",
+        "strict_device_offline": "not_proven",
+        "production_acceptance": False,
+        "physical_device_verified": False,
+        "country_verified": False,
+        "apk_origin": "new_synthetic_build",
+        "app_source_sha": APP_SHA,
+        "app_id": APP_ID,
+        "query": QUERY,
+        "source_id": SOURCE_ID,
+        "signature_verified": False,
+        "manifest_without_internet": False,
+        "packaged_index_verified": False,
+        "build_receipt_verified": False,
+        "installed_apk_hash_verified": False,
+        "installed_runtime_index_verified": False,
+        "address_verified": False,
+        "focus_geometry_verified": False,
+        "route_waypoints_unchanged": False,
+    }
+    stage = "packaged_apk"
+    try:
+        contract, package = verify_package(apk_path, receipt, sdk, call)
+        report.update(package)
+        stage = "emulator_identity"
+        adb = str(sdk / "platform-tools/adb")
+        devices = [
+            line.split()[0]
+            for line in call(adb, "devices").splitlines()
+            if line.endswith("\tdevice")
+        ]
+        if len(devices) != 1 or not devices[0].startswith("emulator-"):
+            raise ValueError("one emulator required")
+
+        def device(*parts, timeout=60):
+            return call(adb, "-s", devices[0], *parts, timeout=timeout)
+
+        if (
+            device("shell", "getprop", "ro.kernel.qemu").strip() != "1"
+            or device("shell", "getprop", "ro.build.version.sdk").strip() != "34"
+            or device("shell", "getprop", "ro.product.cpu.abi").strip() != "x86_64"
+        ):
+            raise ValueError("API 34 x86_64 emulator not verified")
+        stage = "install"
+        if (
+            f"package:{APP_ID}"
+            in device("shell", "pm", "list", "packages", APP_ID).splitlines()
+        ):
+            if device("uninstall", APP_ID).strip() != "Success":
+                raise ValueError("isolated fixture removal failed")
+        if hashlib.sha256(apk_path.read_bytes()).hexdigest() != report["apk_sha256"]:
+            raise ValueError("APK changed after verification")
+        if device("install", str(apk_path.resolve())).strip().splitlines()[-1:] != [
+            "Success"
+        ]:
+            raise ValueError("installation not verified")
+        stage = "installed_apk"
+        paths = device("shell", "pm", "path", APP_ID).strip().splitlines()
+        if (
+            len(paths) != 1
+            or not paths[0].startswith("package:/data/app/")
+            or not paths[0].endswith("/base.apk")
+        ):
+            raise ValueError("installed fixture source not identified")
+        installed = private / "installed.apk"
+        device("pull", paths[0].removeprefix("package:"), str(installed))
+        if hashlib.sha256(installed.read_bytes()).hexdigest() != report["apk_sha256"]:
+            raise ValueError("installed APK hash mismatch")
+        report["installed_apk_hash_verified"] = True
+        stage = "installed_permissions"
+        state = device("shell", "dumpsys", "package", APP_ID)
+        if re.search(
+            r"android.permission.(?:INTERNET|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION): granted=true",
+            state,
+        ):
+            raise ValueError("unexpected network/location grant")
+        stage = "instrumentation"
+        text = device(
+            "shell",
+            "am",
+            "instrument",
+            "-w",
+            "-r",
+            f"{APP_ID}/{APP_ID}.SearchProbe",
+            timeout=180,
+        )
+        stage = "functional_proof"
+        proof, png = decode_result(text, contract)
+        report.update(
+            functional_search="pass",
+            installed_runtime_index_verified=True,
+            address_verified=True,
+            focus_geometry_verified=True,
+            route_waypoints_unchanged=True,
+            installed_database_sha256=contract["databaseSha256"],
+            route_state_sha256=proof["beforeStateSha256"].lower(),
+            screenshot_sha256=hashlib.sha256(png).hexdigest(),
+        )
+        stage = "complete"
+    except Exception as error:
+        # Public boundary: no raw adb/probe output, serials, paths or exception text.
+        report["failure_kind"] = (
+            "command_timeout"
+            if isinstance(error, subprocess.TimeoutExpired)
+            else "command_failed"
+            if isinstance(error, subprocess.CalledProcessError)
+            else "validation_failed"
+        )
+        code = getattr(error, "returncode", None)
+        report["return_code"] = (
+            code if type(code) is int and -(2**31) <= code < 2**31 else None
+        )
+    report["stage"] = stage
+    return report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apk", type=Path, required=True)
+    parser.add_argument("--build-report", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        receipt = json.loads(args.build_report.read_text())
+        with tempfile.TemporaryDirectory(prefix="functional-fixture-") as private:
+            report = run_functional(
+                args.apk, receipt, Path(os.environ["ANDROID_HOME"]), Path(private)
+            )
+    except Exception:
+        report = {
+            "kind": "synthetic_search_functional",
+            "functional_search": "fail",
+            "strict_device_offline": "not_proven",
+            "stage": "setup",
+            "production_acceptance": False,
+            "physical_device_verified": False,
+            "country_verified": False,
+        }
+    try:
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(
+                json.dumps(report, sort_keys=True) + "\n", encoding="utf-8"
+            )
+    except OSError:
+        report.update(functional_search="fail", stage="summary_output")
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["functional_search"] == "pass" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
