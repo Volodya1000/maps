@@ -1,6 +1,6 @@
 # Separate synthetic app functional acceptance (review before hosted execution)
 
-Base: `41edcb7830e349d266a780a5ba60baad9c5c3140`.
+Diagnostic patch base: `874e8658b894c4eb7b9dff9479bca4d60c93f269`.
 
 A single local capability check found the saved 70,055,770-byte fixture, with its
 recorded SHA-256 still matching, but no emulator executable, API-34 Google APIs
@@ -23,9 +23,11 @@ ephemeral signing and API-34/google_apis/x86_64 emulator profile. It rebuilds a 
 APK and reports its actual hash and signer; it never calls it the saved APK.
 There is no country download/package, release, APK/key upload or artifact upload.
 
-`functional.py` is a separate runner. Existing `run.py`, `radio.py`, their strict
-predicates, and `SearchInstrumentation.cs` remain byte-identical. No radio setting
-is changed or claimed by this runner. It performs:
+`functional.py` is a separate runner. Existing `run.py`, `radio.py` and their
+strict predicates remain byte-identical. The C# probe's actions, assertions,
+timeouts and success proof remain unchanged; cancellation now returns only a
+fixed checkpoint and allowlisted exception category. No radio setting is changed
+or claimed by this runner. It performs:
 
 1. Build-receipt app/identity/hash/byte-count validation, current harness SHA and
    critical source-hash verification, then actual `apksigner verify` and merged
@@ -69,3 +71,16 @@ proof validator. No hosted build, emulator or dispatch has been run for this dif
 After separate independent review, a future explicit request would select ONLY
 `android_search_functional=true` on the exact reviewed ref. No dispatch is part of
 this preparation. Existing whole-device offline failures remain failures.
+
+The diagnostic patch distinguishes the first rejected finish code, missing or
+duplicate proof/screenshot, invalid proof JSON/shape, original proof criterion,
+and screenshot encoding/PNG signature. The unchanged `validate_proof` remains
+the acceptance authority; diagnostic classification runs only after rejection.
+All acceptance booleans still remain false until the entire proof passes.
+On a single cancelled finish, at most 4096 characters of cancellation proof are
+parsed for fixed `probe_checkpoint`/`probe_failure_category` labels. Missing,
+malformed, oversized or unrecognized cancellation data becomes `unknown`.
+No exception message, stack trace, offending value or raw payload is published.
+These labels can locate a future refusal (for example route construction versus
+waiting for search results); they do not establish its underlying cause or turn
+run 47763543995 into successful acceptance. The patch has not run on Android.

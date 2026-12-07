@@ -32,6 +32,7 @@ public sealed class SearchInstrumentation : Instrumentation
     private const string ProbeName = "by.cablerouteplanner.fixture.search79.SearchProbe";
     private const string SourceSha = "a6072d6e9e7e43b3c2d53463195e53643eb3ec49";
     private const int MaximumScreenshotBytes = 512 * 1024;
+    private string _checkpoint = "fixture_contract";
 
     public override void OnCreate(Bundle? arguments)
     {
@@ -55,11 +56,13 @@ public sealed class SearchInstrumentation : Instrumentation
             JsonElement contract = fixture.RootElement;
             Require(contract.GetProperty("appSourceSha").GetString() == SourceSha, "Source pin mismatch");
             Require(TargetContext.PackageName == AppId, "Unexpected application identity");
+            _checkpoint = "launch";
             using global::Android.Content.Intent launch = TargetContext.PackageManager!.GetLaunchIntentForPackage(AppId)
                 ?? throw new InvalidOperationException("Real launcher unavailable");
             using Activity activity = StartActivitySync(launch)
                 ?? throw new InvalidOperationException("Real launcher did not start");
             MapView? view = null;
+            _checkpoint = "map_ready";
             await UntilAsync(() =>
             {
                 view = FindMap();
@@ -69,21 +72,25 @@ public sealed class SearchInstrumentation : Instrumentation
             });
             MapView mapView = view ?? throw new InvalidOperationException("Map not ready");
             MapViewModel vm = mapView.ViewModel!;
+            _checkpoint = "runtime_database";
             PlannerApplication application = (PlannerApplication)Avalonia.Application.Current!;
             string database = Path.Combine(application.DataDirectory, "geodata.sqlite");
             await using FileStream installed = File.OpenRead(database);
             string installedSha = Convert.ToHexString(await SHA256.HashDataAsync(installed));
             Require(string.Equals(installedSha, contract.GetProperty("databaseSha256").GetString(), StringComparison.OrdinalIgnoreCase), "Installed database mismatch");
+            _checkpoint = "runtime_index";
             Dictionary<string, string> metadata = ReadCapability(database);
             Require(metadata.GetValueOrDefault("version") == "1"
                 && metadata.GetValueOrDefault("own_name_tokens") == "1"
                 && metadata.GetValueOrDefault("house_number_tokens") == "1", "Installed index unavailable");
 
+            _checkpoint = "waypoints";
             foreach (JsonElement point in contract.GetProperty("waypoints").EnumerateArray())
             {
                 await Dispatcher.UIThread.InvokeAsync(() => vm.AddPoint.Execute(
                     new(point[0].GetDouble(), point[1].GetDouble())).ToTask());
             }
+            _checkpoint = "route_build";
             await Dispatcher.UIThread.InvokeAsync(() => vm.BuildRoutes.Execute().ToTask());
             await UntilAsync(() => vm.HasRoute && vm.SelectedRoute is not null);
             string before = await Dispatcher.UIThread.InvokeAsync(() => Snapshot(vm));
@@ -91,27 +98,34 @@ public sealed class SearchInstrumentation : Instrumentation
             string query = contract.GetProperty("query").GetString()!;
             string sourceId = contract.GetProperty("sourceId").GetString()!;
             Stopwatch searchTime = Stopwatch.StartNew();
+            _checkpoint = "search_open";
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Button open = mapView.GetVisualDescendants().OfType<Button>()
                     .Single(button => button.Name == "OpenPlaceSearch");
                 ExecuteButton(open);
             });
+            _checkpoint = "search_input";
             await UntilAsync(() => mapView.GetVisualDescendants().OfType<TextBox>()
                 .Any(box => box.Name == "PlaceQuery" && box.IsVisible));
             await Dispatcher.UIThread.InvokeAsync(() => mapView.GetVisualDescendants().OfType<TextBox>()
                 .Single(box => box.Name == "PlaceQuery").Text = query);
+            _checkpoint = "search_results";
             await UntilAsync(() => vm.Search.Query == query && !vm.Search.IsBusy
                 && vm.Search.Results.Any(row => row.Result.SourceId == sourceId));
             long queryMilliseconds = searchTime.ElapsedMilliseconds;
+            _checkpoint = "result_button";
             await UntilAsync(() => mapView.GetVisualDescendants().OfType<Button>()
                 .Any(button => button.DataContext is PlaceSearchRow row && row.Result.SourceId == sourceId));
             await Dispatcher.UIThread.InvokeAsync(() => ExecuteButton(mapView.GetVisualDescendants().OfType<Button>()
                 .Single(button => button.DataContext is PlaceSearchRow row && row.Result.SourceId == sourceId)));
+            _checkpoint = "selection";
             await UntilAsync(() => vm.Search.SelectedResult?.SourceId == sourceId && !vm.Search.IsOpen
                 && Selection(mapView)?.Features.OfType<GeometryFeature>().Any() == true);
+            _checkpoint = "route_preservation";
             string after = await Dispatcher.UIThread.InvokeAsync(() => Snapshot(vm));
             Require(before == after, "Search changed waypoints or route");
+            _checkpoint = "focus_geometry";
             var focus = await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Viewport camera = MapControl(mapView).Map.Navigator.Viewport;
@@ -139,6 +153,7 @@ public sealed class SearchInstrumentation : Instrumentation
                     highlightedCoordinates = coordinates.Length
                 };
             });
+            _checkpoint = "screenshot";
             using Bitmap screenshot = UiAutomation!.TakeScreenshot()
                 ?? throw new InvalidOperationException("Screenshot unavailable");
             using MemoryStream png = new();
@@ -167,7 +182,20 @@ public sealed class SearchInstrumentation : Instrumentation
         }
         catch (Exception error)
         {
-            result.PutString("proof", JsonSerializer.Serialize(new { success = false, error = error.ToString() }));
+            result.PutString("proof", JsonSerializer.Serialize(new
+            {
+                success = false,
+                checkpoint = _checkpoint,
+                failureCategory = error switch
+                {
+                    System.OperationCanceledException => "cancelled",
+                    InvalidOperationException => "invalid_operation",
+                    SqliteException => "sqlite",
+                    IOException => "io",
+                    UnauthorizedAccessException => "access_denied",
+                    _ => "unexpected"
+                }
+            }));
             Finish(Result.Canceled, result);
         }
     }

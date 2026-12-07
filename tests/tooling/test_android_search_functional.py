@@ -406,6 +406,265 @@ class FunctionalExecutionTests(FunctionalFixture, unittest.TestCase):
                 self.assertFalse(data["production_acceptance"])
                 self.assertNotIn("DONT_LEAK", rendered)
 
+    def diagnostic_report(self, render):
+        from tools.AndroidSearchFixture.functional import run_functional
+
+        apk, receipt, contract = self.package()
+        proof = self.proof | {"installedDatabaseSha256": contract["databaseSha256"]}
+        report = run_functional(
+            apk,
+            receipt,
+            self.root,
+            self.root,
+            self.calls(apk, contract, instrument=render(proof)),
+        )
+        self.assertEqual("functional_proof", report["stage"])
+        self.assertEqual("validation_failed", report["failure_kind"])
+        self.assertIsNone(report["return_code"])
+        self.assertTrue(report["installed_apk_hash_verified"])
+        self.assertTrue(report["packaged_index_verified"])
+        for key in (
+            "installed_runtime_index_verified",
+            "address_verified",
+            "focus_geometry_verified",
+            "route_waypoints_unchanged",
+            "physical_device_verified",
+            "country_verified",
+            "production_acceptance",
+        ):
+            self.assertFalse(report[key], key)
+        self.assertEqual("not_proven", report["strict_device_offline"])
+        self.assertNotIn("DONT_LEAK", json.dumps(report))
+        return report
+
+    def test_decoder_reports_first_finish_failure_without_offending_code(self):
+        for code, category in (
+            (None, "finish.missing"),
+            ("0", "finish.not_success"),
+            ("-10", "finish.not_success"),
+            ("DONT_LEAK_CODE", "finish.invalid"),
+            ("-1\nINSTRUMENTATION_CODE: -1", "finish.duplicate"),
+        ):
+            with self.subTest(category=category, code=code):
+                text = (
+                    "DONT_LEAK_STDOUT"
+                    if code is None
+                    else "INSTRUMENTATION_CODE: " + code + "\nDONT_LEAK_STDOUT"
+                )
+                report = self.diagnostic_report(lambda _proof, text=text: text)
+                self.assertEqual(category, report.get("failure_category"))
+
+    def test_decoder_distinguishes_missing_duplicate_and_invalid_payloads(self):
+        for key in ("proof", "screenshotPngBase64"):
+            for duplicate in (False, True):
+                with self.subTest(key=key, duplicate=duplicate):
+
+                    def render(proof, key=key, duplicate=duplicate):
+                        text = self.output(proof)
+                        if duplicate:
+                            return text + f"INSTRUMENTATION_RESULT: {key}=DONT_LEAK\n"
+                        return "\n".join(
+                            line
+                            for line in text.splitlines()
+                            if not line.startswith(f"INSTRUMENTATION_RESULT: {key}=")
+                        )
+
+                    report = self.diagnostic_report(render)
+                    prefix = "proof" if key == "proof" else "screenshot"
+                    self.assertEqual(
+                        prefix + (".duplicate" if duplicate else ".missing"),
+                        report.get("failure_category"),
+                    )
+        for payload in ("DONT_LEAK_JSON", "[]", "null"):
+            with self.subTest(payload=payload):
+                report = self.diagnostic_report(
+                    lambda proof, payload=payload: self.output(proof).replace(
+                        json.dumps(proof), payload
+                    )
+                )
+                self.assertEqual("proof.invalid", report.get("failure_category"))
+
+    def test_decoder_names_original_proof_criterion_in_original_order(self):
+        cases = (
+            ({"success": False}, "proof.success"),
+            ({"appSourceSha": "DONT_LEAK"}, "proof.app_source"),
+            ({"appId": "DONT_LEAK"}, "proof.app_identity"),
+            ({"query": "DONT_LEAK"}, "proof.query"),
+            ({"sourceId": "DONT_LEAK"}, "proof.source_id"),
+            ({"waypointCount": 3}, "proof.waypoints"),
+            ({"productionAcceptance": True}, "proof.production_acceptance"),
+            ({"installedDatabaseSha256": "DONT_LEAK"}, "proof.database_hash"),
+            ({"afterStateSha256": "DONT_LEAK"}, "proof.route_state"),
+            ({"routeCount": 0}, "proof.route_state"),
+            ({"searchMetadata": {}}, "proof.runtime_index"),
+            ({"focus": {}}, "proof.focus_geometry"),
+            ({"success": False, "sourceId": "DONT_LEAK"}, "proof.success"),
+            ({"focus": None}, "proof.invalid"),
+        )
+        for change, category in cases:
+            with self.subTest(category=category, change=change):
+                report = self.diagnostic_report(
+                    lambda proof, change=change: self.output(proof | change)
+                )
+                self.assertEqual(category, report.get("failure_category"))
+
+    def test_decoder_distinguishes_screenshot_encoding_from_png_signature(self):
+        report = self.diagnostic_report(
+            lambda proof: self.output(proof).replace(
+                base64.b64encode(self.png).decode(), "DONT_LEAK_BASE64!"
+            )
+        )
+        self.assertEqual("screenshot.encoding", report.get("failure_category"))
+        report = self.diagnostic_report(
+            lambda proof: self.output(proof, png=b"DONT_LEAK_NOT_PNG")
+        )
+        self.assertEqual("screenshot.png", report.get("failure_category"))
+
+    def test_cancelled_probe_exports_only_allowlisted_checkpoint_and_category(self):
+        for case, (context, expected) in enumerate(
+            (
+                (
+                    {"checkpoint": "search_results", "failureCategory": "cancelled"},
+                    ("search_results", "cancelled"),
+                ),
+                (
+                    {
+                        "checkpoint": "DONT_LEAK_PATH_DEVICE",
+                        "failureCategory": "DONT_LEAK_CREDENTIAL",
+                    },
+                    ("unknown", "unknown"),
+                ),
+                ({"checkpoint": [], "failureCategory": {}}, ("unknown", "unknown")),
+                ({}, ("unknown", "unknown")),
+                ({"error": "DONT_LEAK_" + "x" * 4096}, ("unknown", "unknown")),
+            )
+        ):
+            with self.subTest(case=case):
+                report = self.diagnostic_report(
+                    lambda _proof, context=context: (
+                        "INSTRUMENTATION_RESULT: proof="
+                        + json.dumps(
+                            {
+                                "success": False,
+                                "error": "DONT_LEAK_STACK_STDOUT",
+                                **context,
+                            }
+                        )
+                        + "\nINSTRUMENTATION_CODE: 0\n"
+                    )
+                )
+                self.assertEqual("finish.not_success", report.get("failure_category"))
+                self.assertEqual(expected[0], report.get("probe_checkpoint"))
+                self.assertEqual(expected[1], report.get("probe_failure_category"))
+
+    def test_cancellation_context_limit_is_bounded_without_changing_rejection(self):
+        for length in (4095, 4096, 4097):
+            with self.subTest(length=length):
+                payload = {
+                    "success": False,
+                    "checkpoint": "map_ready",
+                    "failureCategory": "cancelled",
+                    "error": "DONT_LEAK",
+                }
+                payload["error"] += "x" * (length - len(json.dumps(payload)))
+                encoded = json.dumps(payload)
+                self.assertEqual(length, len(encoded))
+                report = self.diagnostic_report(
+                    lambda _proof, encoded=encoded: "INSTRUMENTATION_RESULT: proof="
+                    + encoded
+                    + "\nINSTRUMENTATION_CODE: 0\n"
+                )
+                self.assertEqual("finish.not_success", report.get("failure_category"))
+                self.assertEqual(
+                    "map_ready" if length <= 4096 else "unknown",
+                    report.get("probe_checkpoint"),
+                )
+
+    def test_diagnostic_classification_preserves_original_proof_acceptance(self):
+        from tools.AndroidSearchFixture.run import validate_proof
+
+        for change in (
+            {},
+            {"success": 1, "waypointCount": 2.0, "productionAcceptance": 0},
+            {"success": False},
+            {"installedDatabaseSha256": None},
+            {"beforeStateSha256": 42},
+            {"searchMetadata": None},
+            {"focus": None},
+            {"routeCount": "DONT_LEAK"},
+        ):
+            proof = self.proof | change
+            with self.subTest(change=change):
+                try:
+                    validate_proof(proof, self.contract)
+                    original_accepted = True
+                except (ValueError, AttributeError, TypeError):
+                    original_accepted = False
+                try:
+                    decode_result(self.output(proof), self.contract)
+                    diagnostic_accepted = True
+                except ValueError:
+                    diagnostic_accepted = False
+                self.assertEqual(original_accepted, diagnostic_accepted)
+
+    def test_cancelled_csharp_probe_uses_exact_allowlists_without_exception_details(
+        self,
+    ):
+        import re
+        from pathlib import Path
+
+        from tools.AndroidSearchFixture.functional import (
+            PROBE_CHECKPOINTS,
+            PROBE_FAILURE_CATEGORIES,
+        )
+
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "tools/AndroidSearchFixture/SearchInstrumentation.cs"
+        ).read_text()
+        self.assertEqual(
+            PROBE_CHECKPOINTS, set(re.findall(r'checkpoint = "([^"]+)"', source))
+        )
+        self.assertEqual(
+            PROBE_FAILURE_CATEGORIES, set(re.findall(r'=> "([^"]+)"', source))
+        )
+        self.assertNotIn("error.ToString()", source)
+        self.assertNotIn("error.Message", source)
+
+    def test_diagnostic_failure_summary_is_redacted_and_does_not_credit_acceptance(
+        self,
+    ):
+        import io
+        import os
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        from tools.AndroidSearchFixture import functional
+
+        report = self.diagnostic_report(
+            lambda proof: self.output(proof | {"sourceId": "DONT_LEAK_ADDRESS"})
+        )
+        receipt = self.root / "receipt.json"
+        receipt.write_text("{}")
+        summary = self.root / "summary.md"
+        with (
+            patch.dict(
+                os.environ,
+                {"ANDROID_HOME": "DONT_LEAK_ENV", "GITHUB_STEP_SUMMARY": str(summary)},
+            ),
+            patch.object(functional, "run_functional", return_value=report),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            code = functional.main(
+                ["--apk", "DONT_LEAK_APK", "--build-report", str(receipt)]
+            )
+        self.assertEqual(1, code)
+        self.assertEqual(output.getvalue(), summary.read_text())
+        self.assertEqual(
+            "proof.source_id", json.loads(output.getvalue()).get("failure_category")
+        )
+        self.assertNotIn("DONT_LEAK", output.getvalue())
+
     def test_hosted_mode_pins_app_builds_once_and_has_no_artifact_distribution(self):
         from pathlib import Path
 

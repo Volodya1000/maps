@@ -22,22 +22,143 @@ CRITICAL_INPUTS = (
     "prepare.py",
     "fixture.osm",
 )
+PROBE_CHECKPOINTS = frozenset(
+    (
+        "fixture_contract",
+        "launch",
+        "map_ready",
+        "runtime_database",
+        "runtime_index",
+        "waypoints",
+        "route_build",
+        "search_open",
+        "search_input",
+        "search_results",
+        "result_button",
+        "selection",
+        "route_preservation",
+        "focus_geometry",
+        "screenshot",
+    )
+)
+PROBE_FAILURE_CATEGORIES = frozenset(
+    ("cancelled", "invalid_operation", "sqlite", "io", "access_denied", "unexpected")
+)
+MAXIMUM_CANCELLATION_PROOF_CHARACTERS = 4096
+
+
+class FunctionalProofError(ValueError):
+    """Only fixed diagnostic labels cross the public report boundary."""
+
+    def __init__(self, category, context=None):
+        super().__init__(category)
+        self.category = category
+        self.context = context or {}
+
+
+def cancellation_context(text):
+    context = {"probe_checkpoint": "unknown", "probe_failure_category": "unknown"}
+    rows = re.findall(r"(?m)^INSTRUMENTATION_RESULT: proof=([^\r\n]*)\r?$", text)
+    if len(rows) != 1 or len(rows[0]) > MAXIMUM_CANCELLATION_PROOF_CHARACTERS:
+        return context
+    try:
+        proof = json.loads(rows[0])
+        if not isinstance(proof, dict) or proof.get("success") is not False:
+            return context
+        for key, source, allowed in (
+            ("probe_checkpoint", "checkpoint", PROBE_CHECKPOINTS),
+            ("probe_failure_category", "failureCategory", PROBE_FAILURE_CATEGORIES),
+        ):
+            value = proof.get(source)
+            if isinstance(value, str) and value in allowed:
+                context[key] = value
+    except (ValueError, RecursionError):
+        return context  # Malformed cancellation data adds no diagnostic credit.
+    return context
+
+
+def proof_failure_category(proof, contract):
+    # Diagnostic-only mirror of the unchanged validator's order. It is called
+    # only AFTER rejection; validate_proof remains the acceptance authority.
+    try:
+        for key, expected, category in (
+            ("success", True, "proof.success"),
+            ("appSourceSha", contract["appSourceSha"], "proof.app_source"),
+            ("appId", contract["appId"], "proof.app_identity"),
+            ("query", contract["query"], "proof.query"),
+            ("sourceId", contract["sourceId"], "proof.source_id"),
+            ("waypointCount", 2, "proof.waypoints"),
+            ("productionAcceptance", False, "proof.production_acceptance"),
+        ):
+            if proof.get(key) != expected:
+                return category
+        if (
+            proof.get("installedDatabaseSha256", "").lower()
+            != contract["databaseSha256"]
+        ):
+            return "proof.database_hash"
+        state = proof.get("beforeStateSha256", "")
+        if (
+            not re.fullmatch(r"[0-9a-fA-F]{64}", state)
+            or state != proof.get("afterStateSha256")
+            or proof.get("routeCount", 0) < 1
+        ):
+            return "proof.route_state"
+        metadata = proof.get("searchMetadata", {})
+        if any(
+            metadata.get(key) != "1"
+            for key in ("version", "own_name_tokens", "house_number_tokens")
+        ):
+            return "proof.runtime_index"
+        focus = proof.get("focus", {})
+        if not (
+            focus.get("highlightedCoordinates", 0) > 1
+            and 0 < focus.get("Width", 0) < focus.get("Height", 0)
+        ):
+            return "proof.focus_geometry"
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return "proof.invalid"
+    return "proof.unexpected"
 
 
 def decode_result(text, contract):
-    if re.findall(r"(?m)^INSTRUMENTATION_CODE: (-?\d+)\r?$", text) != ["-1"]:
-        raise ValueError("probe finish not verified")
+    codes = re.findall(r"(?m)^INSTRUMENTATION_CODE: (-?\d+)\r?$", text)
+    if codes != ["-1"]:
+        rows = re.findall(r"(?m)^INSTRUMENTATION_CODE:([^\r\n]*)\r?$", text)
+        category = (
+            "finish.missing"
+            if not rows
+            else "finish.duplicate"
+            if len(rows) != 1
+            else "finish.invalid"
+            if not re.fullmatch(r" -?\d+", rows[0])
+            else "finish.not_success"
+        )
+        raise FunctionalProofError(
+            category, cancellation_context(text) if codes == ["0"] else None
+        )
     values = {}
-    for key in ("proof", "screenshotPngBase64"):
+    for key, prefix in (("proof", "proof"), ("screenshotPngBase64", "screenshot")):
         rows = re.findall(rf"(?m)^INSTRUMENTATION_RESULT: {key}=([^\r\n]*)\r?$", text)
         if len(rows) != 1:
-            raise ValueError("unique complete payload required")
+            raise FunctionalProofError(
+                prefix + (".missing" if not rows else ".duplicate")
+            )
         values[key] = rows[0]
-    proof = json.loads(values["proof"])
-    validate_proof(proof, contract)
-    png = base64.b64decode(values["screenshotPngBase64"], validate=True)
+    try:
+        proof = json.loads(values["proof"])
+    except (ValueError, RecursionError):
+        raise FunctionalProofError("proof.invalid") from None
+    try:
+        validate_proof(proof, contract)
+    except Exception:
+        raise FunctionalProofError(proof_failure_category(proof, contract)) from None
+    try:
+        png = base64.b64decode(values["screenshotPngBase64"], validate=True)
+    except (ValueError, TypeError):
+        raise FunctionalProofError("screenshot.encoding") from None
     if not png.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise ValueError("PNG evidence required")
+        raise FunctionalProofError("screenshot.png")
     return proof, png
 
 
@@ -227,6 +348,14 @@ def run_functional(apk_path, receipt, sdk, private, call=command):
         stage = "complete"
     except Exception as error:
         # Public boundary: no raw adb/probe output, serials, paths or exception text.
+        if stage == "functional_proof":
+            report["failure_category"] = (
+                error.category
+                if isinstance(error, FunctionalProofError)
+                else "unexpected"
+            )
+            if isinstance(error, FunctionalProofError):
+                report.update(error.context)
         report["failure_kind"] = (
             "command_timeout"
             if isinstance(error, subprocess.TimeoutExpired)
