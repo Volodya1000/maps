@@ -37,20 +37,7 @@ public static class RoadInformationFormatter
             },
             _ => throw new ArgumentOutOfRangeException(nameof(feature))
         };
-        string direction = road.Direction switch
-        {
-            RoadDirection.Forward => "→ по геометрии",
-            RoadDirection.Backward => "← против геометрии",
-            RoadDirection.Both => "↔ двустороннее",
-            RoadDirection.Reversible => "реверсивное / переменное",
-            RoadDirection.Conflict => "противоречивые данные",
-            RoadDirection.Unknown => "нет данных",
-            _ => throw new ArgumentOutOfRangeException(nameof(feature))
-        };
-        List<string> lines = [title, "Покрытие: " + surface, "Движение: " + direction,
-            "→ по геометрии: " + Count(road.ForwardLanes),
-            "← против геометрии: " + Count(road.BackwardLanes),
-            "↔ общая центральная: " + Count(road.CentreLanes),
+        List<string> lines = [title, "Покрытие: " + surface,
             "Всего полос: " + Count(road.TotalLanes)];
         if (road.Conflicts.Count > 0)
         {

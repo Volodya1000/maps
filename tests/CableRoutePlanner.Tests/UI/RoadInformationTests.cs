@@ -19,19 +19,14 @@ public sealed class RoadInformationTests
     [InlineData(RoadSurface.Sand, "sand", "песок")]
     [InlineData(RoadSurface.Other, "gravel", "гравий")]
     [InlineData(RoadSurface.Other, "unpaved", "без твёрдого покрытия")]
-    public void CardShowsExplicitReverseDirectionAndNeverSplitsATotal(RoadSurface surface, string value, string label)
+    public void CardShowsSurfaceAndTotalWithoutDirectionOrLaneBreakdown(RoadSurface surface, string value, string label)
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (100, 0), (100, 200)) with
         {
-            RoadAttributes = new("way/12", surface, value, RoadDirection.Backward, 2, null, null, 1, [], "{}")
+            RoadAttributes = new("way/12", surface, value, RoadDirection.Backward, 2, null, null, null, [], "{}")
         };
         string text = RoadInformationFormatter.Format(road);
-        Assert.Contains("Покрытие: " + label, text, StringComparison.Ordinal);
-        Assert.Contains("Движение: ← против геометрии", text, StringComparison.Ordinal);
-        Assert.Contains("→ по геометрии: нет данных", text, StringComparison.Ordinal);
-        Assert.Contains("← против геометрии: нет данных", text, StringComparison.Ordinal);
-        Assert.Contains("↔ общая центральная: 1", text, StringComparison.Ordinal);
-        Assert.Contains("Всего полос: 2", text, StringComparison.Ordinal);
+        Assert.Equal(string.Join(Environment.NewLine, "fixture", "Покрытие: " + label, "Всего полос: 2"), text);
     }
 
     [AvaloniaTheory]
@@ -66,8 +61,7 @@ public sealed class RoadInformationTests
         touch.Send(RawPointerEventType.TouchEnd, new(pixel.X, pixel.Y));
         await HeadlessTouch.UntilAsync(() => vm.RoadInformation.Contains(label, StringComparison.Ordinal), "Road card was not shown.");
         Assert.Empty(vm.Points);
-        Assert.Contains("→ по геометрии: 1", vm.RoadInformation, StringComparison.Ordinal);
-        Assert.Contains("← против геометрии: 1", vm.RoadInformation, StringComparison.Ordinal);
+        Assert.Equal(string.Join(Environment.NewLine, "fixture", "Покрытие: " + label, "Всего полос: 3"), vm.RoadInformation);
         window.Close();
     }
 }
