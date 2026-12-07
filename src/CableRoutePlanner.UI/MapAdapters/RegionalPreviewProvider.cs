@@ -12,10 +12,23 @@ namespace CableRoutePlanner.UI.MapAdapters;
 internal sealed class RegionalPreviewProvider(IMapPreviewRepository repository, MRect extent, RasterStyle style) : IProvider
 {
     private Dictionary<GeoBounds, RasterFeature> _lastPage = [];
+    private readonly object _publicationGate = new();
+    private long _requestedPage;
+    public IEnumerable<RasterFeature> PublishedFeatures => Volatile.Read(ref _lastPage).Values;
     // At coarser scales the country overview already has comparable detail.
     public const double MaxResolution = 160;
     public string? CRS { get; set; } = "EPSG:3857";
     public MRect GetExtent() => extent;
+
+    public void ClearCache()
+    {
+        Interlocked.Increment(ref _requestedPage);
+        lock (_publicationGate)
+        {
+            Volatile.Write(ref _lastPage, []);
+        }
+    }
+
 
     public async Task<IEnumerable<IFeature>> GetFeaturesAsync(FetchInfo fetchInfo)
     {
@@ -23,27 +36,33 @@ internal sealed class RegionalPreviewProvider(IMapPreviewRepository repository, 
         {
             return [];
         }
+        long request = Interlocked.Increment(ref _requestedPage);
         MRect area = fetchInfo.Extent;
         (double west, double south) = SphericalMercator.ToLonLat(area.MinX, area.MinY);
         (double east, double north) = SphericalMercator.ToLonLat(area.MaxX, area.MaxY);
         IReadOnlyList<MapPreviewImage> images = await repository.QueryPreviewsAsync(new GeoBounds(west, south, east, north),
             CancellationToken.None).ConfigureAwait(false);
-        // Adjacent viewport queries return many of the same PNGs as new byte
-        // arrays. Preserve their MRaster identity and its decoded screen image.
-        // Only the most recent response is retained by the provider.
-        Dictionary<GeoBounds, RasterFeature> previous = Volatile.Read(ref _lastPage);
-        Dictionary<GeoBounds, RasterFeature> next = [];
-        RasterFeature[] features = new RasterFeature[images.Count];
-        for (int i = 0; i < images.Count; i++)
+        lock (_publicationGate)
         {
-            MapPreviewImage image = images[i];
-            RasterFeature feature = previous.TryGetValue(image.Bounds, out RasterFeature? known)
-                && known.Raster!.Data.AsSpan().SequenceEqual(image.Png) ? known : ToRaster(image, style);
-            next[image.Bounds] = feature;
-            features[i] = feature;
+            // An older completion must not overwrite the page for a newer view.
+            if (request != Volatile.Read(ref _requestedPage))
+            {
+                return [];
+            }
+            // Publish a complete immutable page. Mapsui 4.1.9's Layer cache is
+            // cleared and populated separately by its background fetch workers.
+            // Rendering that cache can observe mixed or duplicate responses.
+            Dictionary<GeoBounds, RasterFeature> previous = _lastPage;
+            Dictionary<GeoBounds, RasterFeature> next = [];
+            foreach (MapPreviewImage image in images)
+            {
+                RasterFeature feature = previous.TryGetValue(image.Bounds, out RasterFeature? known)
+                    && known.Raster!.Data.AsSpan().SequenceEqual(image.Png) ? known : ToRaster(image, style);
+                next[image.Bounds] = feature;
+            }
+            Volatile.Write(ref _lastPage, next);
+            return next.Values;
         }
-        Volatile.Write(ref _lastPage, next);
-        return features;
     }
 
     public static RasterFeature ToRaster(MapPreviewImage image, RasterStyle style)

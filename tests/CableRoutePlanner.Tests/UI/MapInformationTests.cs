@@ -1,0 +1,223 @@
+using System.Diagnostics;
+using System.Reactive.Subjects;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using CableRoutePlanner.Application;
+using CableRoutePlanner.Domain;
+using CableRoutePlanner.UI.MapAdapters;
+using CableRoutePlanner.UI.Views;
+using CableRoutePlanner.ViewModels;
+using Mapsui;
+using Mapsui.Projections;
+using Xunit;
+
+namespace CableRoutePlanner.Tests;
+
+public sealed class MapInformationTests
+{
+    [AvaloniaFact]
+    public void CameraInformationUsesGroundDistanceAndActualNavigatorMaximum()
+    {
+        using Subject<MapViewportState> states = new();
+        Navigator navigator = new()
+        {
+            OverrideResolutions = [64, 32, 16, 8, 4, 2, 1],
+            OverrideZoomBounds = new(0.5, 64)
+        };
+        MapInformationPresenter information = new();
+        using IDisposable binding = information.Bind(states, navigator, null);
+
+        states.OnNext(State(60, 20, 8));
+        Assert.Equal("60°00′00″N 20°00′00″E", information.Coordinates);
+        Assert.Equal("≈ 1:15 118", information.Scale);
+        Assert.Equal("3/7", information.Zoom);
+        Assert.Equal("200 м", information.Distance);
+        Assert.Equal(50, information.BarWidth, 6);
+
+        states.OnNext(State(60, 20, 4) with { Rotation = 45 });
+        Assert.Equal("≈ 1:7 559", information.Scale);
+        Assert.Equal("4/7", information.Zoom);
+        Assert.Equal("100 м", information.Distance);
+        Assert.Equal(50, information.BarWidth, 6);
+
+        states.OnNext(State(0, 20, 8));
+        Assert.Equal("≈ 1:30 236", information.Scale);
+        Assert.Equal("500 м", information.Distance);
+        Assert.Equal(62.5, information.BarWidth, 6);
+        states.OnNext(State(0, 20, 128));
+        Assert.Equal("10 км", information.Distance);
+        Assert.Equal(78.125, information.BarWidth, 6);
+    }
+
+    [AvaloniaFact]
+    public void CoordinatesCarrySecondsAndShowSouthernAndWesternHemispheres()
+    {
+        using Subject<MapViewportState> states = new();
+        MapInformationPresenter information = new();
+        using IDisposable binding = information.Bind(states, new Navigator(), null);
+        states.OnNext(State(-12.9999999, -45.9999999, 8));
+        Assert.Equal("13°00′00″S 46°00′00″W", information.Coordinates);
+        Assert.Equal("—/—", information.Zoom);
+    }
+
+    [AvaloniaFact]
+    public async Task CenterElevationRejectsLateResultsAndStopsOnDeactivation()
+    {
+        using Subject<MapViewportState> states = new();
+        ControlledElevation provider = new();
+        MapInformationPresenter information = new();
+        using IDisposable binding = information.Bind(states, new Navigator(), provider);
+        states.OnNext(State(10, 20, 8));
+        ElevationRequest first = await provider.NextAsync();
+        Assert.InRange(first.Coordinate.Latitude, 9.99999, 10.00001);
+        Assert.InRange(first.Coordinate.Longitude, 19.99999, 20.00001);
+
+        states.OnNext(State(11, 21, 8));
+        Assert.Equal("↑ —", information.Elevation);
+        ElevationRequest second = await provider.NextAsync();
+        Assert.True(first.Token.IsCancellationRequested);
+        second.Result.SetResult([1234.4]);
+        await WaitAsync(() => information.Elevation == "↑ 1234 м");
+        Assert.Contains("synthetic DEM", information.ElevationDescription, StringComparison.Ordinal);
+        first.Result.SetResult([999]);
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("↑ 1234 м", information.Elevation);
+
+        states.OnNext(State(12, 22, 8));
+        ElevationRequest third = await provider.NextAsync();
+        binding.Dispose();
+        Assert.True(third.Token.IsCancellationRequested);
+        third.Result.SetResult([888]);
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("↑ —", information.Elevation);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("missing")]
+    [InlineData("nonfinite")]
+    [InlineData("error")]
+    public async Task MissingOrUnreadableDemNeverInventsHeight(string mode)
+    {
+        using Subject<MapViewportState> states = new();
+        ControlledElevation provider = new();
+        MapInformationPresenter information = new();
+        using IDisposable binding = information.Bind(states, new Navigator(), provider);
+        states.OnNext(State(10, 20, 8));
+        ElevationRequest request = await provider.NextAsync();
+        if (mode == "error")
+        {
+            request.Result.SetException(new IOException("synthetic read failure"));
+            await WaitAsync(() => information.ElevationDescription.Contains("Ошибка", StringComparison.Ordinal));
+        }
+        else
+        {
+            request.Result.SetResult([mode == "missing" ? null : double.NaN]);
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.Equal("↑ —", information.Elevation);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(320, 640)]
+    [InlineData(412, 860)]
+    [InlineData(800, 420)]
+    [InlineData(1280, 850)]
+    public void InformationFitsAboveControlsAndPassesClicksToMap(int width, int height)
+    {
+        using MapViewModel viewModel = TestData.CreateMapViewModel(new NavigationHost(),
+            new PlanningSession(TestData.Planner(), TestData.AllowAllValidator),
+            new MapAreaLoader(new MemoryData()), new MemorySettings(), new MemoryClipboard());
+        MapView view = new((control, bounds) => new MapsuiMapAdapter(control, bounds, new MemoryData())) { ViewModel = viewModel };
+        using Mapsui.UI.Avalonia.MapControl map = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+        Window window = new() { Content = view, Width = width, Height = height };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        MapOverlayControlsView overlay = view.FindControl<MapOverlayControlsView>("MapOverlay")!;
+        overlay.FindControl<Button>("LocationButton")!.IsVisible = true;
+        Border panel = overlay.FindControl<Border>("MapInformation")!;
+        MapInformationPresenter information = Assert.IsType<MapInformationPresenter>(panel.DataContext);
+        HeadlessTouch.Present();
+        Assert.NotEqual("—", information.Coordinates);
+        Assert.NotEqual("—", information.Coordinates);
+        Point origin = panel.TranslatePoint(default, window)!.Value;
+        Assert.InRange(origin.X, 0, width - panel.Bounds.Width);
+        Assert.InRange(panel.Bounds.Bottom, 1, map.Bounds.Height);
+        foreach (string name in new[] { "ZoomInButton", "ZoomOutButton", "NorthButton", "LocationButton" })
+        {
+            Button button = overlay.FindControl<Button>(name)!;
+            Point buttonTop = button.TranslatePoint(default, window)!.Value;
+            Assert.True(buttonTop.Y >= origin.Y + panel.Bounds.Height);
+        }
+
+        double before = map.Map.Navigator.Viewport.Resolution;
+        Button zoom = overlay.FindControl<Button>("ZoomInButton")!;
+        Point zoomPoint = zoom.TranslatePoint(new Point(zoom.Bounds.Width / 2, zoom.Bounds.Height / 2), window)!.Value;
+        Click(window, zoomPoint);
+        Assert.True(map.Map.Navigator.Viewport.Resolution < before);
+        Assert.NotEqual("—/—", information.Zoom);
+        // The passive information area must preserve point-adding and camera gestures underneath.
+        viewModel.AddMode = true;
+        Point mapPoint = panel.TranslatePoint(new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2), window)!.Value;
+        Click(window, mapPoint);
+        Assert.Single(viewModel.Points);
+        window.Close();
+    }
+
+    private static void Click(Window window, Point point)
+    {
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static MapViewportState State(double latitude, double longitude, double resolution)
+    {
+        (double x, double y) = SphericalMercator.FromLonLat(longitude, latitude);
+        return new(x, y, resolution, 0);
+    }
+
+    private static async Task WaitAsync(Func<bool> condition)
+    {
+        Stopwatch elapsed = Stopwatch.StartNew();
+        while (!condition() && elapsed.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            await Task.Delay(10);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.True(condition());
+    }
+
+    private sealed class ControlledElevation : IElevationProvider
+    {
+        private readonly System.Threading.Channels.Channel<ElevationRequest> _requests =
+            System.Threading.Channels.Channel.CreateUnbounded<ElevationRequest>();
+
+        public ElevationSource Source { get; } = new("synthetic DEM", "test", "synthetic datum", 30,
+            "synthetic test fixture", new Uri("https://example.com/license"));
+
+        public Task<IReadOnlyList<double?>> ReadAsync(IReadOnlyList<GeoCoordinate> points, CancellationToken cancellationToken)
+        {
+            ElevationRequest request = new(Assert.Single(points), new(), cancellationToken);
+            Assert.True(_requests.Writer.TryWrite(request));
+            return request.Result.Task;
+        }
+
+        public async Task<ElevationRequest> NextAsync()
+        {
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+            return await _requests.Reader.ReadAsync(timeout.Token);
+        }
+    }
+
+    private sealed record ElevationRequest(GeoCoordinate Coordinate,
+        TaskCompletionSource<IReadOnlyList<double?>> Result, CancellationToken Token);
+}

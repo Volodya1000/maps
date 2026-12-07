@@ -283,6 +283,12 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 {
                     _control.Map.Navigator.ZoomToBox(_extent);
                 }
+                // Layout can already have fitted this exact camera before activation.
+                // Navigator then emits no change; still publish the first valid reading.
+                if (CurrentViewportState is null)
+                {
+                    OnViewportChanged(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Navigator.Viewport)));
+                }
             }
         }, DispatcherPriority.Loaded);
     }
@@ -973,12 +979,26 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private void OnViewportChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (_disposed)
+        {
+            return;
+        }
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnViewportChanged(sender, e));
+            return;
+        }
         Viewport viewport = _control.Map.Navigator.Viewport;
         if (!_initialized || viewport.Width <= 0 || viewport.Height <= 0)
         {
             return;
         }
 
+        // Mapsui's custom draw operation reads the live viewport on the render
+        // thread. Mark the whole map dirty in the same UI turn as its overlays.
+        // waiting for Mapsui's timer can repaint only a top overlay rectangle
+        // at the new angle while the rest of the saved frame keeps the old one.
+        _control.InvalidateVisual();
         MPoint screenCenter = viewport.WorldToScreen(viewport.CenterX, viewport.CenterY);
         MPoint screenNorth = viewport.WorldToScreen(
             viewport.CenterX,

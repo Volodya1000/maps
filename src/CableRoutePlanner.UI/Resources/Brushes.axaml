@@ -10,6 +10,7 @@
     <SolidColorBrush x:Key="AppAccentCheckedBrush" Color="#DCEEE7" />
     <SolidColorBrush x:Key="AppAccentCheckedTextBrush" Color="#155742" />
     <SolidColorBrush x:Key="AppOverlayBrush" Color="#EEFFFFFF" />
+    <SolidColorBrush x:Key="AppMapInformationBrush" Color="#263B34" />
     <SolidColorBrush x:Key="AppMapFooterBrush" Color="#ECFFFFFF" />
     <SolidColorBrush x:Key="AppCompassFaceBrush" Color="#F9FFFFFF" />
     <SolidColorBrush x:Key="AppCompassNorthBrush" Color="#D64B43" />
