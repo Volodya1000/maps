@@ -4,9 +4,8 @@ using NetTopologySuite.Geometries;
 
 namespace CableRoutePlanner.Infrastructure.Routing;
 
-/// <summary>Proves only a complete simple source-road ring with no conventional exit anywhere on its boundary.</summary>
-/// <remarks>Search exhaustion is only the caller's trigger. The closed barrier, coverage and absence of every
-/// mapped crossing opportunity form the independent proof. Complex/multiple-road boundaries are unsupported.</remarks>
+/// <summary>Builds a separate road proposal after ordinary search, retaining its actual evidence kind.</summary>
+/// <remarks>A closed-ring witness proves enclosure; a local open-road witness records only failed ordinary search.</remarks>
 internal sealed class EnclosedRoadProposal
 {
     private const double BoundaryClearanceMetres = 0.01;
@@ -15,18 +14,20 @@ internal sealed class EnclosedRoadProposal
     private readonly Point _contact;
     public ConceptualRoadCrossing Crossing { get; }
 
-    private EnclosedRoadProposal(TerrainObstacle road, Point contact, PreparedTerrainData terrain)
+    private EnclosedRoadProposal(TerrainObstacle road, Point contact, PreparedTerrainData terrain, EnclosureReason reason)
     {
         _road = road;
         _contact = contact;
         Crossing = new(new(road.Id, road.RoadAttributes!.SourceId,
             Array.AsReadOnly(road.Geometry.Coordinates.Select(terrain.Projection.Inverse).ToArray()),
-            EnclosureReason.ClosedRoadBoundaryWithoutPermittedExits, road.RoadAttributes), terrain.Projection.Inverse(contact.Coordinate));
+            reason, road.RoadAttributes), terrain.Projection.Inverse(contact.Coordinate));
     }
 
     public bool Allows(TerrainObstacle road, LineString route, Point contact) =>
         road.Id == _road.Id && ReferenceEquals(road.Geometry, _road.Geometry)
-        && ConceptualCrossingPolicy.IsEligibleRoad(road.RoadAttributes)
+        && (Crossing.Witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch
+            ? ConceptualCrossingPolicy.IsEligibleLocalRoad(road.RoadAttributes)
+            : ConceptualCrossingPolicy.IsEligibleRoad(road.RoadAttributes))
         && contact.Distance(_contact) <= ContactToleranceMetres
         && RoadContactAnalyzer.IsTransverse(road.Geometry, route, contact);
 
@@ -34,7 +35,7 @@ internal sealed class EnclosedRoadProposal
         PreparedRoutingArea area, RoutingOptions options, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (points.Count != 2 || area.Terrain.Coverage is null)
+        if (points.Count != 2)
         {
             return null;
         }
@@ -48,28 +49,52 @@ internal sealed class EnclosedRoadProposal
         foreach (TerrainObstacle road in terrain.Index.Query(loaded).OrderBy(road => road.Id))
         {
             ct.ThrowIfCancellationRequested();
-            if (road.Kind != TerrainKind.Road || !ConceptualCrossingPolicy.IsEligibleRoad(road.RoadAttributes)
-                || road.Geometry is not LineString { IsClosed: true, IsSimple: true, NumPoints: >= 4 } ring
+            if (road.Kind != TerrainKind.Road
+                || road.Geometry is not LineString { IsSimple: true, NumPoints: >= 2 } ring
                 || ring.NumPoints > ConceptualCrossingPolicy.MaximumBoundaryVertices
                 || Enumerable.Range(1, ring.NumPoints - 1).Any(index => ring.GetCoordinateN(index - 1).Equals2D(ring.GetCoordinateN(index))))
             {
                 continue;
             }
-            Polygon interior = factory.CreatePolygon(ring.Coordinates);
-            Geometry reviewArea = interior.Buffer(PreparedTerrainData.BridgeCorridorToleranceMetres);
-            if (!interior.IsValid || !loadedInterior.Covers(reviewArea)
+            bool local = !ring.IsClosed;
+            EnclosureReason reason = local ? EnclosureReason.LocalRoadAfterConventionalSearch
+                : EnclosureReason.ClosedRoadBoundaryWithoutPermittedExits;
+            Geometry reviewArea;
+            if (local)
+            {
+                if (!ConceptualCrossingPolicy.IsEligibleLocalRoad(road.RoadAttributes))
+                {
+                    continue;
+                }
+                // Review the whole proposed line without asserting that this open road encloses a component.
+                reviewArea = line.Buffer(PreparedTerrainData.BridgeCorridorToleranceMetres);
+            }
+            else
+            {
+                if (terrain.Coverage is null || !ConceptualCrossingPolicy.IsEligibleRoad(road.RoadAttributes)
+                    || ring.NumPoints < 4)
+                {
+                    continue;
+                }
+                Polygon interior = factory.CreatePolygon(ring.Coordinates);
+                if (!interior.IsValid || interior.Contains(line.StartPoint) == interior.Contains(line.EndPoint))
+                {
+                    continue;
+                }
+                reviewArea = interior.Buffer(PreparedTerrainData.BridgeCorridorToleranceMetres);
+            }
+            if (!loadedInterior.Covers(reviewArea)
                 || terrain.Coverage is { } coverage && !coverage.Covers(reviewArea)
                 || ring.Distance(line.StartPoint) <= BoundaryClearanceMetres
-                || ring.Distance(line.EndPoint) <= BoundaryClearanceMetres
-                || interior.Contains(line.StartPoint) == interior.Contains(line.EndPoint))
+                || ring.Distance(line.EndPoint) <= BoundaryClearanceMetres)
             {
                 continue;
             }
 
-            // All conventional methods capable of crossing a prohibited road are rejected as opportunities,
-            // even when unconnected or disabled in this profile. We never infer their unusability from a grid.
-            Geometry boundaryReview = ring.Buffer(PreparedTerrainData.BridgeCorridorToleranceMetres);
-            if (terrain.BridgeCrossingCandidates.Any(candidate => candidate.Corridor.Intersects(ring))
+            // Reject mapped opportunities even when disabled in this profile. For an enclosure inspect its
+            // entire boundary; for a local proposal inspect the full proposed corridor, without a global claim.
+            Geometry boundaryReview = local ? reviewArea : ring.Buffer(PreparedTerrainData.BridgeCorridorToleranceMetres);
+            if (terrain.BridgeCrossingCandidates.Any(candidate => candidate.Corridor.Intersects(local ? boundaryReview : ring))
                 || terrain.Index.Query(boundaryReview.EnvelopeInternal).Any(obstacle =>
                     obstacle.Kind is TerrainKind.ApprovedCrossing or TerrainKind.GasPipelineCrossingCandidate
                         or TerrainKind.PedestrianUnderpassCandidate or TerrainKind.BridgeCandidate
@@ -92,7 +117,7 @@ internal sealed class EnclosedRoadProposal
             {
                 continue;
             }
-            EnclosedRoadProposal proposal = new(road, contact, terrain);
+            EnclosedRoadProposal proposal = new(road, contact, terrain, reason);
             if (!ConceptualCrossingPolicy.MatchesSavedGeometry(proposal.Crossing, points))
             {
                 continue;

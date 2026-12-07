@@ -29,8 +29,10 @@ public sealed record RouteAlternative(
         foreach (ConceptualRoadCrossing crossing in ConceptualCrossings ?? [])
         {
             if (crossing?.Witness is not { } witness
-                || witness.Reason != EnclosureReason.ClosedRoadBoundaryWithoutPermittedExits
-                || !ConceptualCrossingPolicy.IsEligibleRoad(witness.Attributes)
+                || !(witness.Reason == EnclosureReason.ClosedRoadBoundaryWithoutPermittedExits
+                    && ConceptualCrossingPolicy.IsEligibleRoad(witness.Attributes)
+                    || witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch
+                    && ConceptualCrossingPolicy.IsEligibleLocalRoad(witness.Attributes))
                 || !string.Equals(witness.SourceId, witness.Attributes.SourceId, StringComparison.Ordinal)
                 || witness.Boundary is null
                 || events[0].RoadId != witness.RoadId || events[0].Location != crossing.Location)

@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "road_attributes_version": 1,
   "region_id": "minsk-drozdy-novinki",
   "coordinate_system": "EPSG:4326",
   "bounds": [
@@ -8,7 +9,7 @@
     27.53,
     53.96
   ],
-  "database_sha256": "58be415316486af542d5790940e2a211155ec47156e3592a850eb62eb4516671",
+  "database_sha256": "f508aedc07080c907d1bb2d07ae555faa66ad5a0324b9e1f2931dade67508e40",
   "attribution": "© OpenStreetMap contributors · ODbL 1.0",
   "status": "OSM-only preliminary package. DEM and ESA WorldCover absent. Survey required.",
   "sources": [

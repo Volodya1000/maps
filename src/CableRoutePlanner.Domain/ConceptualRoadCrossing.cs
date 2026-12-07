@@ -1,10 +1,11 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace CableRoutePlanner.Domain;
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum EnclosureReason { Unknown, ClosedRoadBoundaryWithoutPermittedExits }
+public enum EnclosureReason { Unknown, ClosedRoadBoundaryWithoutPermittedExits, LocalRoadAfterConventionalSearch }
 
 /// <summary>A model-only barrier witness; it makes no statement about construction or engineering approval.</summary>
 public sealed record EnclosedRoadWitness(long RoadId, string SourceId,
@@ -15,6 +16,50 @@ public sealed record ConceptualRoadCrossing(EnclosedRoadWitness Witness, GeoCoor
 public static class ConceptualCrossingPolicy
 {
     public const int MaximumBoundaryVertices = 256;
+    /// <summary>A local model proposal may retain unknown lane counts; it never certifies 1+1 or an enclosure.</summary>
+    public static bool IsEligibleLocalRoad(RoadAttributes? attributes)
+    {
+        if (attributes is null || string.IsNullOrWhiteSpace(attributes.SourceId)
+            || string.IsNullOrWhiteSpace(attributes.SourceTags) || attributes.Conflicts is not { Count: 0 }
+            || attributes.Direction is not (RoadDirection.Unknown or RoadDirection.Both)
+            || attributes.TotalLanes is < 1 or > 2 || attributes.ForwardLanes is < 0 or > 1
+            || attributes.BackwardLanes is < 0 or > 1 || attributes.CentreLanes is < 0 or > 0)
+        {
+            return false;
+        }
+        int knownLanes = (attributes.ForwardLanes ?? 0) + (attributes.BackwardLanes ?? 0) + (attributes.CentreLanes ?? 0);
+        if (attributes.TotalLanes is { } total && (knownLanes > total
+            || attributes.ForwardLanes.HasValue && attributes.BackwardLanes.HasValue && knownLanes != total))
+        {
+            return false;
+        }
+        try
+        {
+            using JsonDocument tags = JsonDocument.Parse(attributes.SourceTags);
+            JsonElement root = tags.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && !root.EnumerateObject().Any(tag => tag.Name.EndsWith(":conditional", StringComparison.Ordinal))
+                && Value("highway") is "TRACK" or "RESIDENTIAL" or "SERVICE" or "UNCLASSIFIED" or "TERTIARY" or "SECONDARY" or "PRIMARY"
+                && (attributes.Surface == RoadSurface.Asphalt && attributes.SurfaceValue == "asphalt" && Value("surface") == "ASPHALT"
+                    || attributes.Surface == RoadSurface.Other && attributes.SurfaceValue == "gravel" && Value("surface") == "GRAVEL")
+                && (attributes.Direction == RoadDirection.Unknown ? Value("oneway") is null : Value("oneway") is "NO" or "0" or "FALSE")
+                && Value("lanes") == attributes.TotalLanes?.ToString(CultureInfo.InvariantCulture)
+                && Value("lanes:forward") == attributes.ForwardLanes?.ToString(CultureInfo.InvariantCulture)
+                && Value("lanes:backward") == attributes.BackwardLanes?.ToString(CultureInfo.InvariantCulture)
+                && Value("lanes:both_ways") == attributes.CentreLanes?.ToString(CultureInfo.InvariantCulture)
+                && Value("dual_carriageway") is null or "NO"
+                && Value("reversible") is null or "NO"
+                && Value("lanes:reversible") is null or "0";
+
+            string? Value(string name) => root.TryGetProperty(name, out JsonElement value)
+                ? value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim().ToUpperInvariant() : "" : null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Requires explicit two-way 1+1 evidence, including absence of an extra shared lane.</summary>
     public static bool IsEligibleRoad(RoadAttributes? attributes)
     {
@@ -54,15 +99,43 @@ public static class ConceptualCrossingPolicy
     public static bool MatchesSavedGeometry(ConceptualRoadCrossing crossing, IReadOnlyList<GeoCoordinate> route)
     {
         IReadOnlyList<GeoCoordinate> boundary = crossing.Witness.Boundary;
-        if (route.Count != 2 || boundary.Count > MaximumBoundaryVertices
+        bool local = crossing.Witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch;
+        if (route.Count != 2 || boundary.Count < (local ? 2 : 4) || boundary.Count > MaximumBoundaryVertices
             || !GeoCoverage.OnSegment(route[0], route[1], crossing.Location))
         {
             return false;
         }
-        GeoCoverage enclosure = new(boundary);
-        if (enclosure.Contains(route[0]) == enclosure.Contains(route[1]))
+        if (local)
         {
-            return false;
+            if (boundary[0] == boundary[^1] || crossing.Location == boundary[0] || crossing.Location == boundary[^1]
+                || !IsEligibleLocalRoad(crossing.Witness.Attributes))
+            {
+                return false;
+            }
+            for (int index = 1; index < boundary.Count; index++)
+            {
+                if (boundary[index - 1] == boundary[index]
+                    || index + 1 < boundary.Count && (GeoCoverage.OnSegment(boundary[index - 1], boundary[index], boundary[index + 1])
+                        || GeoCoverage.OnSegment(boundary[index], boundary[index + 1], boundary[index - 1])))
+                {
+                    return false;
+                }
+                for (int other = index + 2; other < boundary.Count; other++)
+                {
+                    if (GeoCoverage.Intersects(boundary[index - 1], boundary[index], boundary[other - 1], boundary[other]))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        else
+        {
+            GeoCoverage enclosure = new(boundary);
+            if (enclosure.Contains(route[0]) == enclosure.Contains(route[1]))
+            {
+                return false;
+            }
         }
         int contacts = 0;
         for (int index = 1; index < boundary.Count; index++)

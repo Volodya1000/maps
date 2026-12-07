@@ -12,6 +12,122 @@ namespace CableRoutePlanner.Tests;
 public sealed class ConceptualCrossingTests
 {
     [Fact]
+    public async Task OpenGravelTrackOffersLocalProposalWithoutInventingLanesAndSurvivesReload()
+    {
+        MapFeature road = OpenTrack();
+        RouteAlternative route = Assert.Single(await Planner(road).PlanAsync(
+            [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
+        Assert.True(route.IsConceptual);
+        ConceptualRoadCrossing crossing = Assert.Single(route.ConceptualCrossings!);
+        Assert.Equal("LocalRoadAfterConventionalSearch", crossing.Witness.Reason.ToString());
+        Assert.Null(crossing.Witness.Attributes.TotalLanes);
+        Assert.Equal(RoadDirection.Unknown, crossing.Witness.Attributes.Direction);
+        Assert.Equal(road.RoadAttributes, crossing.Witness.Attributes);
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        Assert.Equal(0, route.Metrics.PotentialBridgeCrossings);
+        Assert.Equal(0, route.Metrics.ApprovedWaterCrossings);
+        Assert.Equal(RoadCrossingKind.ConceptualOverhead, Assert.Single(route.RoadCrossingEvents!).Kind);
+        using TemporaryDirectory folder = new();
+        JsonSavedRouteStore store = new(Path.Combine(folder.DirectoryPath, "routes.json"));
+        SavedRoute saved = new(Guid.NewGuid(), "Local gravel track", DateTimeOffset.UtcNow,
+            [new(Guid.NewGuid(), route.Geometry[0]), new(Guid.NewGuid(), route.Geometry[^1])], [route], route.Id, TestData.Options);
+        store.Add(saved);
+        RouteAlternative restored = Assert.Single(store.Read(saved.Id).Alternatives);
+        Assert.True(restored.IsConceptual);
+        Assert.Equal(route.Metrics, restored.Metrics);
+        Assert.Null(Assert.Single(restored.ConceptualCrossings!).Witness.Attributes.TotalLanes);
+    }
+
+    [Fact]
+    public async Task OpenTrackWithConventionalBridgeKeepsOrdinaryRoute()
+    {
+        IReadOnlyList<RouteAlternative> routes = await Planner(OpenTrack(),
+            TestData.Line(3, TerrainKind.BridgeCandidate, (200, 200), (240, 200))).PlanAsync(
+                [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default);
+        Assert.All(routes, route => Assert.False(route.IsConceptual));
+    }
+
+    [Theory]
+    [InlineData("oblique")]
+    [InlineData("water")]
+    [InlineData("second-road")]
+    [InlineData("unknown-surface")]
+    [InlineData("oneway")]
+    [InlineData("conditional")]
+    public async Task LocalProposalPreservesIndependentRestrictions(string condition)
+    {
+        MapFeature road = OpenTrack();
+        List<MapFeature> features = [road];
+        if (condition is "water" or "second-road")
+        {
+            features.Add(condition == "water" ? TestData.Polygon(4, TerrainKind.Lake, 250, 130, 270, 150)
+                : TestData.Line(4, TerrainKind.Road, (260, 0), (260, 400)));
+        }
+        if (condition == "unknown-surface")
+        { features[0] = road with { RoadAttributes = road.RoadAttributes! with { Surface = RoadSurface.Unknown } }; }
+        if (condition == "oneway")
+        { features[0] = road with { RoadAttributes = road.RoadAttributes! with { Direction = RoadDirection.Forward } }; }
+        if (condition == "conditional")
+        { features[0] = road with { RoadAttributes = road.RoadAttributes! with { SourceTags = "{\"highway\":\"track\",\"surface\":\"gravel\",\"access:conditional\":\"no @ (wet)\"}" } }; }
+        GeoCoordinate end = condition == "oblique" ? TestData.P(300, 220) : TestData.P(300, 140);
+        await Assert.ThrowsAsync<PlanningException>(() => Planner(features.ToArray()).PlanAsync(
+            [TestData.P(140, 140), end], TestData.Options, default));
+    }
+
+    private static MapFeature OpenTrack() => TestData.Line(1, TerrainKind.Road, (220, 0), (220, 700)) with
+    {
+        RoadAttributes = new("way/local-track", RoadSurface.Other, "gravel", RoadDirection.Unknown,
+            null, null, null, null, [], "{\"highway\":\"track\",\"surface\":\"gravel\"}")
+    };
+
+    [Theory]
+    [InlineData("negative-total")]
+    [InlineData("zero-total")]
+    [InlineData("negative-forward")]
+    [InlineData("hidden-lanes")]
+    [InlineData("contradictory-direction")]
+    [InlineData("null-conflicts")]
+    [InlineData("null-source-tags")]
+    [InlineData("lane-sum")]
+    public void LocalRoadEvidenceCannotReplaceContradictionsWithUnknowns(string condition)
+    {
+        RoadAttributes original = OpenTrack().RoadAttributes!;
+        RoadAttributes attributes = condition switch
+        {
+            "negative-total" => original with { TotalLanes = -1 },
+            "zero-total" => original with { TotalLanes = 0 },
+            "negative-forward" => original with { ForwardLanes = -1 },
+            "hidden-lanes" => original with { SourceTags = "{\"highway\":\"track\",\"surface\":\"gravel\",\"lanes\":\"4\"}" },
+            "contradictory-direction" => original with { Direction = RoadDirection.Both },
+            "null-conflicts" => original with { Conflicts = null! },
+            "null-source-tags" => original with { SourceTags = null! },
+            "lane-sum" => original with
+            {
+                TotalLanes = 1,
+                ForwardLanes = 1,
+                BackwardLanes = 1,
+                SourceTags = "{\"highway\":\"track\",\"surface\":\"gravel\",\"lanes\":\"1\",\"lanes:forward\":\"1\",\"lanes:backward\":\"1\"}"
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(condition))
+        };
+        Assert.False(ConceptualCrossingPolicy.IsEligibleLocalRoad(attributes));
+    }
+
+    [Theory]
+    [InlineData("backtracking")]
+    [InlineData("road-endpoint")]
+    public void SavedLocalContactCannotAcceptGeometryRejectedByFreshPlanning(string condition)
+    {
+        GeoCoordinate[] boundary = condition == "backtracking"
+            ? [TestData.P(220, 0), TestData.P(220, 700), TestData.P(220, 500)]
+            : [TestData.P(220, 140), TestData.P(220, 700)];
+        ConceptualRoadCrossing crossing = new(new(1, "way/local-track", boundary,
+            EnclosureReason.LocalRoadAfterConventionalSearch, OpenTrack().RoadAttributes!), TestData.P(220, 140));
+        Assert.False(ConceptualCrossingPolicy.MatchesSavedGeometry(crossing,
+            [TestData.P(140, 140), TestData.P(300, 140)]));
+    }
+
+    [Fact]
     public async Task FullyCoveredCivilianForestRingWithExplicitTwoWaySingleLanesGivesASeparateProposal()
     {
         IReadOnlyList<RouteAlternative> routes = await Planner(
@@ -228,7 +344,6 @@ public sealed class ConceptualCrossingTests
     }
 
     [Theory]
-    [InlineData("open")]
     [InlineData("self-intersection")]
     [InlineData("touch")]
     [InlineData("oblique")]
@@ -238,11 +353,6 @@ public sealed class ConceptualCrossingTests
     {
         MapFeature ring = Ring();
         GeoCoordinate[] points = [TestData.P(140, 140), TestData.P(300, 140)];
-        if (condition == "open")
-        {
-            ring = TestData.Line(1, TerrainKind.Road, (60, 60), (220, 60), (220, 220), (60, 220)) with
-            { RoadAttributes = ring.RoadAttributes };
-        }
         if (condition == "self-intersection")
         {
             ring = TestData.Line(1, TerrainKind.Road, (60, 60), (220, 220), (220, 60), (60, 220), (60, 60)) with
@@ -267,6 +377,19 @@ public sealed class ConceptualCrossingTests
         PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points, TestData.Options, default));
         Assert.Equal(condition == "touch" ? PlanningErrorReason.GridConnectionUnavailable
             : PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+    }
+
+    [Fact]
+    public async Task OpenRoadAfterFailedSearchCannotClaimClosedBoundaryProof()
+    {
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (60, 60), (220, 60), (220, 220), (60, 220)) with
+        { RoadAttributes = Ring().RoadAttributes };
+        GridRoutePlanner planner = new(Repository(road), new GridGenerator(), new ExhaustedPathfinder(), NullLogger<GridRoutePlanner>.Instance);
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(
+            [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
+        ConceptualRoadCrossing crossing = Assert.Single(route.ConceptualCrossings!);
+        Assert.Equal(EnclosureReason.LocalRoadAfterConventionalSearch, crossing.Witness.Reason);
+        Assert.NotEqual(crossing.Witness.Boundary[0], crossing.Witness.Boundary[^1]);
     }
 
     [Fact]

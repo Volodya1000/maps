@@ -229,6 +229,90 @@ class CrossLanguageContracts(unittest.TestCase):
             "ClosedRoadBoundaryWithoutPermittedExits",
         )
 
+    def test_real_minsk_gravel_track_offers_air_crossing_for_screenshot_coordinates(
+        self,
+    ):
+        package = self.folder / "real-minsk"
+        run(
+            sys.executable,
+            str(ROOT / "tools/GeodataPreparation/rebuild_sample.py"),
+            "--output",
+            str(package),
+        )
+        scenario = self.folder / "real-scenario.json"
+        output = self.folder / "real-result.json"
+        for points in (
+            ((53.955890, 27.485706), (53.956214, 27.484725)),
+            ((53.955850, 27.485400), (53.955820, 27.484700)),
+            ((53.956020, 27.485480), (53.956270, 27.484750)),
+        ):
+            with self.subTest(points=points):
+                scenario.write_text(
+                    json.dumps(
+                        {
+                            "points": [
+                                {"Latitude": lat, "Longitude": lon}
+                                for lat, lon in points
+                            ],
+                            "routingOptions": {
+                                "CellSizeMetres": 10,
+                                "MaxNodes": 100000,
+                            },
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                run(
+                    "dotnet",
+                    str(VERIFY),
+                    "--crossing",
+                    str(package),
+                    str(scenario),
+                    str(output),
+                )
+                result = json.loads(output.read_text(encoding="utf-8"))
+                self.assertEqual(result["status"], "conceptual_only")
+                self.assertEqual(result["ordinaryAlternativeCount"], 0)
+                self.assertEqual(result["conceptualAlternativeCount"], 1)
+                alternative = result["alternatives"][0]
+                self.assertEqual(alternative["metrics"]["ProposedOverheadCrossings"], 1)
+                self.assertEqual(alternative["metrics"]["ApprovedWaterCrossings"], 0)
+                witness = alternative["conceptualCrossings"][0]["Witness"]
+                self.assertEqual(witness["SourceId"], "way/484756601")
+                self.assertEqual(witness["Reason"], "LocalRoadAfterConventionalSearch")
+                self.assertIsNone(witness["Attributes"]["TotalLanes"])
+                self.assertEqual(witness["Attributes"]["Direction"], 0)
+
+    def test_bundled_minsk_offers_air_crossing_without_a_manual_map_rebuild(self):
+        scenario = self.folder / "bundled-scenario.json"
+        scenario.write_text(
+            json.dumps(
+                {
+                    "points": [
+                        {"Latitude": 53.955890, "Longitude": 27.485706},
+                        {"Latitude": 53.956214, "Longitude": 27.484725},
+                    ],
+                    "routingOptions": {"CellSizeMetres": 10, "MaxNodes": 100000},
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = self.folder / "bundled-result.json"
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--crossing",
+            str(ROOT / "samples/real-geodata-fixtures/minsk"),
+            str(scenario),
+            str(output),
+        )
+        result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "conceptual_only")
+        self.assertEqual(
+            result["alternatives"][0]["conceptualCrossings"][0]["Witness"]["SourceId"],
+            "way/484756601",
+        )
+
     def test_synthetic_conditional_road_tags_never_become_proposals(self):
         for key in (
             "oneway:conditional",

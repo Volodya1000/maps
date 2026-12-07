@@ -1,0 +1,17 @@
+{
+  "points": [
+    {
+      "Latitude": 53.95589,
+      "Longitude": 27.485706
+    },
+    {
+      "Latitude": 53.956214,
+      "Longitude": 27.484725
+    }
+  ],
+  "routingOptions": {
+    "CellSizeMetres": 10,
+    "MaxNodes": 100000
+  },
+  "includeDiagnostics": true
+}
