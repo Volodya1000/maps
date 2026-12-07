@@ -48,7 +48,7 @@ public sealed class SavedRouteRenameTests : ReactiveTestScope
         using MapViewModel map = SavedRoutesTests.CreateMap(directory, new SavedRoutesTests.RejectPlanner());
         using SavedRoutesViewModel list = new(new NavigationHost(), map, directory.Store);
         list.Reload();
-        SavedRouteRenameResult first = directory.Store.Rename(saved.Id, "До открытия редактора", saved.NameRevision);
+        SavedRouteRenameResult first = directory.Store.Rename(saved.Id, "До открытия редактора", directory.Store.Read(saved.Id).NameRevision);
         await list.RequestRename.Execute(saved.Id).ToTask();
         Assert.Equal(first.Current.Name, list.RenameName);
         Assert.Equal(first.Current.Name, Assert.Single(list.Routes).Title);
@@ -122,6 +122,7 @@ public sealed class SavedRouteRenameTests : ReactiveTestScope
         list.Reload();
         await list.RequestRename.Execute(saved.Id).ToTask();
         list.RenameName = "Повторить сохранение";
+        string valid = File.ReadAllText(directory.Path);
         const string broken = "{broken";
         File.WriteAllText(directory.Path, broken);
 
@@ -133,8 +134,7 @@ public sealed class SavedRouteRenameTests : ReactiveTestScope
         Assert.True(list.HasPendingRename);
         Assert.Equal(saved.Id, list.PendingRename!.Id);
         Assert.Equal("Повторить сохранение", list.RenameName);
-        File.Delete(directory.Path);
-        directory.Store.Add(saved);
+        File.WriteAllText(directory.Path, valid);
         await list.ConfirmRename.Execute().ToTask();
         Assert.False(list.HasPendingRename);
         Assert.Empty(list.Status);

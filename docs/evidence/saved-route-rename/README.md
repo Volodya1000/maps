@@ -72,3 +72,7 @@ Linux Cloud, .NET SDK 8.0.427, Release build. Штатный `CableRoutePlanner.
 | Межпроцессное соблюдение защиты всеми тремя операциями | `IndependentProcessHonorsTheMutationGuardAndRejectsAStaleRename`: отдельный `dotnet vstest` процесс; родитель удерживает sidecar, дочерний проверяет I/O-отказ Add/Rename/Delete и доступность чтения, после освобождения успешно сохраняет; родитель отвергает старую ревизию. Свежий TRX дочернего процесса обязан содержать ровно один успешно выполненный тест. |
 
 Целевой прогон после P2: `dotnet test tests/CableRoutePlanner.Tests -c Release --no-restore --filter 'FullyQualifiedName~SavedRoute' --logger trx` — **92/92 PASS**. Включены прежние ordinary/optional/legacy/error cases. Окончательные полный gate, SHA, CI и новый APK приведены в PR #85; исходный APK `55436d8` исправления P2 не содержит.
+
+## P2: повторная вставка того же ID
+
+`Add` теперь всегда назначает новую `NameRevision`, независимо от переданного значения. Это не позволяет старому черновику пережить удаление и повторную вставку того же ID. [Точечный протокол red/green для пустой и непустой R](add-revision.md). UI не менялся.

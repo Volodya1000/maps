@@ -25,6 +25,7 @@ public sealed class SavedRouteProcessTests
         using SavedRouteDirectory directory = new();
         SavedRoute original = SavedRouteDirectory.Snapshot();
         directory.Store.Add(original);
+        original = directory.Store.Read(original.Id);
         string before = File.ReadAllText(directory.Path);
         string results = Path.Combine(directory.DirectoryPath, "worker-results");
         ProcessStartInfo start = new(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")

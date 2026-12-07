@@ -37,7 +37,7 @@ public sealed class JsonSavedRouteStore(string path) : ISavedRouteStore
             {
                 throw new ArgumentException($"SavedRoute.Id={route.Id}: запись с таким ID уже существует.", nameof(route));
             }
-            routes.Add(route);
+            routes.Add(route with { NameRevision = Guid.NewGuid() });
             Write(routes);
         }
     }

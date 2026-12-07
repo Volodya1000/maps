@@ -21,14 +21,15 @@ public sealed class SavedRouteStoreTests
         SavedRoute other = original with { Id = Guid.NewGuid(), AddedUtc = original.AddedUtc.AddMinutes(1) };
         directory.Store.Add(original);
         directory.Store.Add(other);
+        SavedRoute persisted = directory.Store.Read(original.Id);
 
-        SavedRouteRenameResult result = directory.Store.Rename(original.Id, name, original.NameRevision);
+        SavedRouteRenameResult result = directory.Store.Rename(original.Id, name, persisted.NameRevision);
         Assert.True(result.IsSaved);
-        Assert.NotEqual(original.NameRevision, result.Current.NameRevision);
+        Assert.NotEqual(persisted.NameRevision, result.Current.NameRevision);
 
         JsonSavedRouteStore restarted = new(directory.Path);
         Assert.Equal(JsonSerializer.Serialize(original with { Name = name }), JsonSerializer.Serialize(restarted.Read(original.Id) with { NameRevision = original.NameRevision }));
-        Assert.Equal(JsonSerializer.Serialize(other), JsonSerializer.Serialize(restarted.Read(other.Id)));
+        Assert.Equal(JsonSerializer.Serialize(other), JsonSerializer.Serialize(restarted.Read(other.Id) with { NameRevision = other.NameRevision }));
         Assert.Equal(new[] { other.Id, original.Id }, restarted.List().Select(route => route.Id));
     }
 
@@ -76,7 +77,9 @@ public sealed class SavedRouteStoreTests
         SavedRoute original = SavedRouteDirectory.Snapshot();
         directory.Store.Add(original);
         SavedRoute restored = new JsonSavedRouteStore(directory.Path).Read(original.Id);
-        Assert.Equal(JsonSerializer.Serialize(original), JsonSerializer.Serialize(restored));
+        Assert.NotEqual(Guid.Empty, restored.NameRevision);
+        Assert.NotEqual(original.NameRevision, restored.NameRevision);
+        Assert.Equal(JsonSerializer.Serialize(original), JsonSerializer.Serialize(restored with { NameRevision = original.NameRevision }));
         Assert.Equal(TimeSpan.Zero, restored.AddedUtc.Offset);
     }
 
@@ -255,6 +258,7 @@ public sealed class SavedRouteStoreTests
         using SavedRouteDirectory directory = new();
         SavedRoute original = SavedRouteDirectory.Snapshot();
         directory.Store.Add(original);
+        original = directory.Store.Read(original.Id);
         string before = File.ReadAllText(directory.Path);
         try
         {

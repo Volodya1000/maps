@@ -7,6 +7,42 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class SavedRouteConcurrencyTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeleteAndReinsertSameIdentityRejectsThePriorNameRevision(bool hasRevision)
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute original = SavedRouteDirectory.ElevationSnapshot() with
+        {
+            NameRevision = hasRevision ? Guid.NewGuid() : Guid.Empty,
+        };
+        // Seed an existing file, including the legacy empty-revision case.
+        // This setup must not depend on Add's new-insertion revision policy.
+        File.WriteAllText(directory.Path, JsonSerializer.Serialize(new { Version = 2, Routes = new[] { original } }));
+        JsonSavedRouteStore windowA = new(directory.Path);
+        JsonSavedRouteStore windowB = new(directory.Path);
+        SavedRoute draft = windowA.Read(original.Id);
+        Assert.Equal(original.NameRevision, draft.NameRevision);
+        windowB.Delete(original.Id);
+        SavedRoute replacement = draft with { Name = "Новая вставка того же ID" };
+        windowB.Add(replacement);
+        SavedRoute inserted = windowB.Read(original.Id);
+        string before = File.ReadAllText(directory.Path);
+
+        SavedRouteRenameResult stale = windowA.Rename(original.Id, "Старый черновик", draft.NameRevision);
+
+        Assert.False(stale.IsSaved);
+        Assert.NotEqual(Guid.Empty, inserted.NameRevision);
+        Assert.NotEqual(draft.NameRevision, inserted.NameRevision);
+        SavedRoute expected = replacement with { NameRevision = inserted.NameRevision };
+        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(inserted));
+        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(stale.Current));
+        Assert.Equal(before, File.ReadAllText(directory.Path));
+        Assert.Equal(original.Id, Assert.Single(new JsonSavedRouteStore(directory.Path).List()).Id);
+        Assert.Equal(draft.NameRevision, replacement.NameRevision);
+    }
+
     [Fact]
     public void IndependentStoresRejectStaleRevisionEvenWhenTheNameChangesBack()
     {
@@ -16,7 +52,7 @@ public sealed class SavedRouteConcurrencyTests
         SavedRoute original = SavedRouteDirectory.ElevationSnapshot();
         first.Add(original);
         SavedRoute draft = first.Read(original.Id);
-        SavedRouteRenameResult changed = second.Rename(original.Id, "Другое имя", original.NameRevision);
+        SavedRouteRenameResult changed = second.Rename(original.Id, "Другое имя", draft.NameRevision);
         Assert.True(changed.IsSaved);
         SavedRouteRenameResult changedBack = second.Rename(original.Id, original.Name, changed.Current.NameRevision);
         Assert.True(changedBack.IsSaved);
@@ -48,7 +84,7 @@ public sealed class SavedRouteConcurrencyTests
 
         Assert.True(result.IsSaved);
         Assert.Equal(2, second.List().Count);
-        Assert.Equal(JsonSerializer.Serialize(other), JsonSerializer.Serialize(second.Read(other.Id)));
+        Assert.Equal(JsonSerializer.Serialize(other), JsonSerializer.Serialize(second.Read(other.Id) with { NameRevision = other.NameRevision }));
         second.Delete(other.Id);
         SavedRoute remaining = Assert.Single(first.List());
         Assert.Equal(JsonSerializer.Serialize(original with { Name = "Новое имя", NameRevision = result.Current.NameRevision }),
