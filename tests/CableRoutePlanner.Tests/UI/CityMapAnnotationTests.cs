@@ -88,6 +88,21 @@ public sealed class CityMapAnnotationTests
         Assert.Equal(symbol, HasInk(metro, metro.Styles.OfType<SymbolStyle>(), resolution));
     }
 
+    [AvaloniaTheory]
+    [InlineData(20, 1)]
+    [InlineData(1, 2)]
+    [InlineData(20.01, 0)]
+    public void NearbyMetroSignsSeparateOnZoomWithoutStackingAtInterchanges(double resolution, int expectedSigns)
+    {
+        MetroStation first = new(1, "Первая", TestData.P(0, 0));
+        MetroStation second = new(2, "Вторая", TestData.P(100, 0));
+        using MapAnnotationLayer layer = new();
+        layer.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([], default, [first, second]));
+        IFeature[] features = layer.GetFeatures(new MRect(0, 0, 1, 1), resolution).ToArray();
+        Assert.Equal(expectedSigns, features.Count(feature => feature.Styles.OfType<SymbolStyle>().Any()
+            && HasInk(feature, feature.Styles.OfType<SymbolStyle>(), resolution)));
+    }
+
     [AvaloniaFact]
     public void StationNameTakesPriorityOverCollidingStreetCaption()
     {

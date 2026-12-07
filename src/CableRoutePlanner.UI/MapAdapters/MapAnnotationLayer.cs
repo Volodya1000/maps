@@ -17,6 +17,7 @@ internal sealed class MapAnnotationLayer : Layer
     internal const string OrderField = "map_annotation_order";
     internal const string LabelKeyField = "map_label_key";
     internal const string SymbolKeyField = "map_symbol_key";
+    internal const string SymbolRadiusPixelsField = "map_symbol_radius_pixels";
     internal const string CacheAnchorField = "map_label_cache_anchor";
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
     private IFeature[]? _features;
@@ -50,6 +51,10 @@ internal sealed class MapAnnotationLayer : Layer
             {
                 Styles = feature.Styles.Where(style => style is not LabelStyle).ToArray()
             };
+            foreach (string field in feature.Fields)
+            {
+                symbols[field] = feature[field];
+            }
             // Overlapping fetch completions can leave repeated objects in the Mapsui cache.
             if (symbols.Styles.Count > 0 && (feature[SymbolKeyField] is not string symbolKey || symbolKeys.Add(symbolKey)))
             {
@@ -80,6 +85,7 @@ internal sealed class MapAnnotationLayer : Layer
     internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution)
     {
         List<(MPoint Center, double Radius)> occupied = [];
+        List<(MPoint Center, double Radius)> occupiedSymbols = [];
         foreach (IFeature feature in features)
         {
             if (feature.Extent is not { } extent)
@@ -90,6 +96,16 @@ internal sealed class MapAnnotationLayer : Layer
             List<IStyle> styles = [];
             foreach (IStyle style in feature.Styles)
             {
+                if (style is SymbolStyle symbol && feature[SymbolRadiusPixelsField] is double symbolRadius
+                    && symbol.Enabled && resolution >= symbol.MinVisible && resolution <= symbol.MaxVisible)
+                {
+                    if (occupiedSymbols.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
+                        + Math.Pow(anchor.Y - other.Center.Y, 2)) < (symbolRadius + other.Radius) * resolution))
+                    {
+                        continue;
+                    }
+                    occupiedSymbols.Add((anchor, symbolRadius));
+                }
                 if (style is not LabelStyle label || !label.Enabled || !label.CollisionDetection
                     || resolution < label.MinVisible || resolution > label.MaxVisible)
                 {

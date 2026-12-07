@@ -18,6 +18,8 @@ internal static class CityMapAnnotations
     internal const double MetroSymbolMaxResolution = 20;
     internal const double MetroLabelMaxResolution = 8;
     internal const double StreetLabelMaxResolution = 4;
+    // Circumscribed radius of the 24px symbol plus a small separation.
+    private const double MetroSymbolRadiusPixels = 18;
     private const double MinimumStreetLengthMapUnits = 80;
     private static readonly Lazy<int> MetroBitmap = new(() =>
     {
@@ -38,6 +40,7 @@ internal static class CityMapAnnotations
             PointFeature marker = new(new MPoint(anchor.X, anchor.Y));
             string key = "metro/" + station.OsmId.ToString(CultureInfo.InvariantCulture);
             marker[MapAnnotationLayer.SymbolKeyField] = key;
+            marker[MapAnnotationLayer.SymbolRadiusPixelsField] = MetroSymbolRadiusPixels;
             marker[MapAnnotationLayer.LabelKeyField] = key;
             marker.Styles.Add(new SymbolStyle
             {
