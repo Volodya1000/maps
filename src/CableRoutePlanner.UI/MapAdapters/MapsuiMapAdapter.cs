@@ -157,6 +157,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         _control = control;
         _bounds = bounds;
         _annotations.CurrentPackage = geodata is null ? null : () => geodata.Info;
+        _annotations.CurrentRotation = () => _control.Map.Navigator.Viewport.Rotation;
         _base = new MemoryLayer("Офлайн OSM")
         {
             Style = null

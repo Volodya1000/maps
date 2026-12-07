@@ -49,6 +49,7 @@ public sealed class ForestLabelTests
         { ForestAttributes = new(ForestLeafType.Mixed, "relation/1") };
         using MapAnnotationLayer labels = new();
         labels.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([forest, forest], default));
+        labels.CurrentRotation = () => rotation;
         IFeature label = Assert.Single(labels.GetFeatures(new MRect(0, 0, 1, 1), 1), feature => Texts([feature]).Length > 0);
         Geometry projected = new MercatorTransformer().Transform(ring);
         MPoint anchor = label.Extent!.Centroid;
@@ -86,6 +87,7 @@ public sealed class ForestLabelTests
         { ForestAttributes = new(ForestLeafType.Mixed, "synthetic/1") };
         using MapAnnotationLayer layer = new();
         layer.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([forest], default, package));
+        layer.CurrentRotation = () => rotation;
         IFeature label = Assert.Single(layer.GetFeatures(new MRect(0, 0, 1, 1), 1), feature => Texts([feature]).Length > 0);
         MPoint anchor = label.Extent!.Centroid;
         Viewport viewport = new(anchor.X, anchor.Y, 1, rotation, 320, 160);

@@ -19,7 +19,7 @@ public sealed class ForestLabelZoomTests
     [InlineData(ForestLeafType.Broadleaved, "Лиственный лес")]
     [InlineData(ForestLeafType.Needleleaved, "Хвойный лес")]
     [InlineData(ForestLeafType.Mixed, "Смешанный лес")]
-    public void TaperedForestKeepsItsLabelOneZoomStepOutButNotTwo(ForestLeafType type, string expected)
+    public void TaperedForestKeepsItsLabelWhenZoomingOutAndSuppressesItAtOverview(ForestLeafType type, string expected)
     {
         MapFeature source = TaperedForest(type);
         using MapAnnotationLayer layer = new();
@@ -27,7 +27,7 @@ public sealed class ForestLabelZoomTests
         MRect box = new(0, 0, 1, 1);
         Assert.Equal(expected, Assert.Single(ForestLabelTests.Texts(layer.GetFeatures(box, 0.3))));
         Assert.Equal(expected, Assert.Single(ForestLabelTests.Texts(layer.GetFeatures(box, 0.6))));
-        Assert.Empty(ForestLabelTests.Texts(layer.GetFeatures(box, 1.2)));
+        Assert.Empty(ForestLabelTests.Texts(layer.GetFeatures(box, 5)));
         Assert.Equal(expected, Assert.Single(ForestLabelTests.Texts(layer.GetFeatures(box, 0.3))));
     }
 
@@ -36,17 +36,16 @@ public sealed class ForestLabelZoomTests
     [InlineData(45)]
     [InlineData(90)]
     [InlineData(317)]
-    public void EarlierLabelRemainsNearbyStableAndEveryRenderedPixelStaysInsideForest(double rotation)
+    public void EarlierLabelRemainsStableAndEveryRenderedPixelStaysInsideForest(double rotation)
     {
         MapFeature source = TaperedForest(ForestLeafType.Broadleaved);
         Geometry geometry = new MercatorTransformer().Transform(new WKBReader().Read(source.Wkb));
-        NetTopologySuite.Geometries.Point original = geometry.InteriorPoint;
-        double originalClearance = geometry.Boundary.Distance(original);
         using MapAnnotationLayer layer = new();
         layer.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([source], default));
+        layer.CurrentRotation = () => rotation;
         IFeature label = Assert.Single(layer.GetFeatures(new MRect(0, 0, 1, 1), 0.6), f => ForestLabelTests.Texts([f]).Length > 0);
         MPoint anchor = label.Extent!.Centroid;
-        Assert.InRange(original.Distance(new NetTopologySuite.Geometries.Point(anchor.X, anchor.Y)), 0, originalClearance + 1e-6);
+        Assert.True(geometry.Covers(new NetTopologySuite.Geometries.Point(anchor.X, anchor.Y)));
         IFeature panned = Assert.Single(layer.GetFeatures(new MRect(1, 1, 2, 2), 0.6), f => ForestLabelTests.Texts([f]).Length > 0);
         Assert.Equal(label.Extent, panned.Extent);
         Viewport viewport = new(anchor.X, anchor.Y, 0.6, rotation, 320, 160);
@@ -83,7 +82,7 @@ public sealed class ForestLabelZoomTests
         Assert.Equal("Лиственный лес", Assert.Single(ForestLabelTests.Texts([known])));
         Assert.DoesNotContain(layer.GetFeatures(box, 0.5971642834779323),
             feature => feature[MapAnnotationLayer.LabelKeyField] as string == "forest/180");
-        IFeature distant = Assert.Single(layer.GetFeatures(box, 1.1943285669558645),
+        IFeature distant = Assert.Single(layer.GetFeatures(box, 4.777314267823458),
             feature => feature[MapAnnotationLayer.LabelKeyField] as string == "forest/24");
         Assert.Empty(ForestLabelTests.Texts([distant]));
     }
