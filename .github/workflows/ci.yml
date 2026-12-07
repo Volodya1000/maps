@@ -171,6 +171,15 @@ jobs:
           find src/CableRoutePlanner.Android/bin/Release/net8.0-android/publish -maxdepth 1 -type f -printf '%f %s bytes\n' > artifacts/android-smoke/publish-files.txt || true
           cp artifacts/permissions.txt artifacts/android-smoke/permissions.txt 2>/dev/null || true
           cp artifacts/apk.sha256 artifacts/android-smoke/apk.sha256 2>/dev/null || true
+      - name: Build main APK for rotation comparison
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch origin "$BASE_SHA" --depth=1
+          git worktree add --detach artifacts/rotation-base "$BASE_SHA"
+          dotnet publish artifacts/rotation-base/src/CableRoutePlanner.Android -c Release -p:ApplicationId=by.cablerouteplanner.rotationbase -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -o "$GITHUB_WORKSPACE/artifacts/rotation-base-apk"
+          echo "$BASE_SHA" > artifacts/android-smoke/rotation-base-sha.txt
       - name: Enable KVM for emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -184,7 +193,12 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash tools/android_smoke_retry.sh
+          script: >-
+            bash tools/android_smoke_retry.sh &&
+            python3 tools/android_rotation_probe.py --package "$ANDROID_APPLICATION_ID"
+            --apk artifacts/CableRoutePlanner-CI-Minsk.apk
+            ${{ github.event_name == 'pull_request' && '--base-apk-directory artifacts/rotation-base-apk' || '' }}
+            --output artifacts/android-smoke/rotation
       - uses: actions/upload-artifact@v7
         if: always()
         with:
