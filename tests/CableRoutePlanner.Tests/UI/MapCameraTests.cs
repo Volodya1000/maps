@@ -17,6 +17,37 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class MapCameraTests
 {
+    [AvaloniaTheory]
+    [InlineData(35)]
+    [InlineData(-70)]
+    public void CameraRotationInvalidatesWholeMapBeforePublishingOverlayAngle(double rotation)
+    {
+        using RenderCountingMapControl control = new();
+        Window window = new() { Content = control, Width = 412, Height = 860 };
+        window.Show();
+        using MapsuiMapAdapter adapter = new(control, new(27, 54, 28, 55));
+        adapter.InitializeViewport();
+        HeadlessTouch.Present();
+        // Hold Mapsui's asynchronous refresh timer: overlay updates must never
+        // be the only dirty region while it is waiting for its next turn.
+        control.StopUpdates();
+        HeadlessTouch.Present();
+        bool published = false;
+        using IDisposable subscription = adapter.NorthIndicatorRotationChangedStream.Subscribe(_ =>
+        {
+            published = true;
+            int before = control.RenderCount;
+            HeadlessTouch.Present();
+            Assert.True(control.RenderCount > before, "The map scene stayed stale while the overlay received the new angle.");
+        });
+
+        control.Map.Navigator.RotateTo(rotation, 0);
+
+        Assert.True(published);
+        Assert.Equal(rotation, control.Map.Navigator.Viewport.Rotation, 6);
+        window.Close();
+    }
+
     private sealed class RenderCountingMapControl : Mapsui.UI.Avalonia.MapControl
     {
         public int RenderCount { get; private set; }

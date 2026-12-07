@@ -744,6 +744,9 @@ public sealed class UiTests
         Mapsui.UI.Avalonia.MapControl map = view.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
         var layer = (Mapsui.Layers.MemoryLayer)map.Map.Layers.Single(candidate => candidate.Name == "Маршруты");
         NetTopologySuite.Geometries.Geometry before = ((Mapsui.Nts.GeometryFeature)Assert.Single(layer.Features)).Geometry!.Copy();
+        // Headless pointer hit testing can still target the previous window
+        // until a move reaches the freshly scrolled route button.
+        window.MouseMove(position);
         window.MouseDown(position, Avalonia.Input.MouseButton.Left);
         window.MouseUp(position, Avalonia.Input.MouseButton.Left);
         Assert.Equal(target.Id, vm.SelectedRoute?.Id);
