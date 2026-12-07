@@ -9,6 +9,55 @@ namespace CableRoutePlanner.Tests;
 public sealed class PersistenceTests
 {
     [Theory]
+    [InlineData(2, 20)]
+    [InlineData(-1, 7)]
+    public async Task LegacyPackageReadsOnlyNamedSettlementsWithinViewport(int lod, double resolution)
+    {
+        MapFeature town = TestData.Polygon(12, TerrainKind.Settlement, 10, 10, 80, 80) with { Name = "Город" };
+        MapFeature distant = TestData.Polygon(14, TerrainKind.Settlement, 1200, 1200, 1300, 1300) with { Name = "Далеко" };
+        using SqliteGeodataFixture fixture = new([town, distant, town with { Id = 15, Name = " " },
+            town with { Id = 16, Kind = TerrainKind.Forest }], lod < 0 ? null : lod);
+        MapFeature actual = Assert.Single(await fixture.Repository.QuerySettlementsAsync(fixture.Repository.Info.Bounds, resolution, default));
+        Assert.Equal(town.Id, actual.Id);
+        Assert.Equal(town.Wkb, actual.Wkb);
+    }
+
+    [Fact]
+    public async Task OptionalTopologyRoundTripsForRoutingAndDetailMap()
+    {
+        MapFeature tunnel = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (50, 100), (150, 100)) with
+        { UnderpassRoadIds = new long[] { 1 }, UnderpassTopology = new(2, [10, 11], [10, 11]) };
+        using SqliteGeodataFixture fixture = new([tunnel], null, schemaVersion: 3);
+        foreach (IReadOnlyList<MapFeature> loaded in new[]
+        {
+            await fixture.Repository.QueryAsync(fixture.Repository.Info.Bounds, default),
+            await fixture.Repository.QueryMapAsync(fixture.Repository.Info.Bounds, 1, default)
+        })
+        {
+            UnderpassTopology topology = Assert.IsType<UnderpassTopology>(Assert.Single(loaded).UnderpassTopology);
+            Assert.Equal(2, topology.NetworkId);
+            Assert.Equal(new long[] { 10, 11 }, topology.NodeIds);
+            Assert.Equal(new long[] { 10, 11 }, topology.EntranceNodeIds);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task VersionedPackagesLoadUnderpassLinksOnlyFromNewSchema(int version)
+    {
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (100, 0), (100, 500));
+        MapFeature tunnel = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (50, 100), (150, 100));
+        tunnel = tunnel with { UnderpassRoadIds = new long[] { 1 } };
+        using var fixture = new SqliteGeodataFixture([road, tunnel], null, schemaVersion: version);
+        IReadOnlyList<MapFeature> loaded = await fixture.Repository.QueryAsync(fixture.Repository.Info.Bounds, default);
+        MapFeature candidate = Assert.Single(loaded, feature => feature.Kind == TerrainKind.PedestrianUnderpassCandidate);
+        Assert.Equal(version == 3 ? new long[] { 1 } : null, candidate.UnderpassRoadIds);
+        Assert.Equal(TerrainTraversalRule.Neutral, TerrainTraversalPolicy.For(candidate.Kind));
+    }
+
+    [Theory]
     [InlineData(500, 0, 501)]
     [InlineData(100, 1, 1501)]
     [InlineData(20, 2, 5001)]

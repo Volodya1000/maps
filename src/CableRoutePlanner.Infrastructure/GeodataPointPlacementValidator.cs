@@ -1,6 +1,7 @@
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.Infrastructure.Geography;
+using CableRoutePlanner.Infrastructure.Routing;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 
@@ -44,7 +45,8 @@ public sealed class GeodataPointPlacementValidator(IGeodataRepository geodata) :
                     <= RiverLineUncertaintyMetres;
             }
 
-            if (blocked)
+            if (blocked && !TerrainTraversalPolicy.AllowsUnderpassRoofContact(feature.Kind,
+                IsRoofEntrance(feature, features, reader, point.Coordinate)))
             {
                 throw new PlanningException(
                     $"Нельзя установить точку внутри объекта типа «{TerrainName(feature.Kind)}».",
@@ -52,6 +54,34 @@ public sealed class GeodataPointPlacementValidator(IGeodataRepository geodata) :
                     feature.Kind);
             }
         }
+    }
+
+    private static bool IsRoofEntrance(MapFeature roof, IReadOnlyList<MapFeature> features, WKBReader reader, Coordinate point)
+    {
+        IReadOnlyList<long> roofNodes = roof.UnderpassRoofEntranceNodeIds ?? [];
+        IReadOnlyList<long> roofNetworks = roof.UnderpassElevatedRoofNetworkIds ?? [];
+        if (roofNodes.Count == 0 && roofNetworks.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (MapFeature feature in features)
+        {
+            if (feature.UnderpassTopology is not { } topology || topology.EntranceNodeIds.Count == 0)
+            {
+                continue;
+            }
+
+            bool elevated = roofNetworks.Contains(topology.NetworkId);
+            if ((elevated || topology.EntranceNodeIds.Any(roofNodes.Contains))
+                && UnderpassRoofAccess.Entrances(feature, reader.Read(feature.Wkb)).Any(entrance =>
+                    (elevated || roofNodes.Contains(entrance.NodeId)) && entrance.Coordinate.Equals2D(point)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static GeoBounds QueryBounds(GeoCoordinate coordinate, GeoBounds coverage)

@@ -1,8 +1,9 @@
 <Project>
   <PropertyGroup>
+    <TargetFramework Condition="'$(Win7Port)' == 'true'">net6.0</TargetFramework>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net8.0</TargetFramework>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <ReleaseVersion>0.2.2</ReleaseVersion>
+    <ReleaseVersion>0.3.0</ReleaseVersion>
     <GeodataDirectory Condition="'$(GeodataDirectory)' == ''">$(MSBuildThisFileDirectory)samples/real-geodata-fixtures/minsk</GeodataDirectory>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

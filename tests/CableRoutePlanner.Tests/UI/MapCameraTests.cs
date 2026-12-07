@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using System.Reactive.Linq;
 using Avalonia.Media;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Headless.XUnit;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.UI.MapAdapters;
@@ -32,7 +33,7 @@ public sealed class MapCameraTests
     [InlineData(412, 860)]
     public void ZoomingOutCannotShrinkOfflineAreaBeyondOverview(int width, int height)
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = width, Height = height };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(23.17, 51.23, 32.77, 56.18));
@@ -59,7 +60,7 @@ public sealed class MapCameraTests
     [InlineData(1, 1)]
     public void PanningKeepsMapViewportInsideCoverageAtEveryCorner(int horizontal, int vertical)
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(23.17, 51.23, 32.77, 56.18));
@@ -96,7 +97,7 @@ public sealed class MapCameraTests
     [InlineData(270)]
     public void RotatedViewportKeepsHalfOfMapViewportVisibleAtEveryAngle(double angle)
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         var extent = new MRect(-500, -400, 500, 400);
@@ -185,7 +186,7 @@ public sealed class MapCameraTests
     [AvaloniaFact]
     public void IntermediateVerticesOfOneLegAppearTogetherAndCanBeForcedVisible()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         using var adapter = new MapsuiMapAdapter(control, new(27, 54, 27.006, 54.006));
         RouteVertexRow first = new(2, TestData.P(10, 150), LegIndex: 1, LegSubIndex: 1);
         RouteVertexRow second = new(3, TestData.P(100, 150), LegIndex: 1, LegSubIndex: 2);
@@ -208,7 +209,7 @@ public sealed class MapCameraTests
     [AvaloniaFact]
     public void CompassResetReturnsNorthAndPreservesCameraCenterAndScale()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(27, 53, 28, 54));
@@ -240,9 +241,41 @@ public sealed class MapCameraTests
     }
 
     [AvaloniaFact]
+    public void ViewportStateSurvivesAdapterRecreationAndIsNotReplacedByInitialFit()
+    {
+        MapViewportState saved = new(3026545.647585, 7201022.31875, 123.5, 37);
+        using var firstControl = new Mapsui.UI.Avalonia.MapControl();
+        var firstWindow = new Window { Content = firstControl, Width = 900, Height = 600 };
+        firstWindow.Show();
+        using (var firstAdapter = new MapsuiMapAdapter(firstControl, new(23.17, 51.23, 32.77, 56.18)))
+        {
+            firstAdapter.InitializeViewport(saved);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(saved.CenterX, firstControl.Map.Navigator.Viewport.CenterX, 6);
+            Assert.Equal(saved.CenterY, firstControl.Map.Navigator.Viewport.CenterY, 6);
+            Assert.Equal(saved.Resolution, firstControl.Map.Navigator.Viewport.Resolution, 6);
+            Assert.Equal(saved.Rotation, firstControl.Map.Navigator.Viewport.Rotation, 6);
+        }
+        firstWindow.Close();
+
+        using var secondControl = new Mapsui.UI.Avalonia.MapControl();
+        var secondWindow = new Window { Content = secondControl, Width = 420, Height = 620 };
+        secondWindow.Show();
+        using var secondAdapter = new MapsuiMapAdapter(secondControl, new(23.17, 51.23, 32.77, 56.18));
+        secondAdapter.InitializeViewport(saved);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(saved.CenterX, secondControl.Map.Navigator.Viewport.CenterX, 6);
+        Assert.Equal(saved.CenterY, secondControl.Map.Navigator.Viewport.CenterY, 6);
+        Assert.Equal(saved.Resolution, secondControl.Map.Navigator.Viewport.Resolution, 6);
+        Assert.Equal(saved.Rotation, secondControl.Map.Navigator.Viewport.Rotation, 6);
+        secondWindow.Close();
+    }
+
+    [AvaloniaFact]
     public async Task CompassResetRequestsARenderWithoutAnotherPointerEvent()
     {
-        var control = new RenderCountingMapControl();
+        using var control = new RenderCountingMapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(27, 53, 28, 54));
@@ -254,22 +287,28 @@ public sealed class MapCameraTests
             0,
             new Mapsui.Animations.Easing(progress => progress));
         await Task.Delay(control.UpdateInterval * 2);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        int rendersBeforeReset = control.RenderCount;
+        int rendersBeforeReset = 0;
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            rendersBeforeReset = control.RenderCount;
+            adapter.ResetNorth();
+        });
 
-        adapter.ResetNorth();
         await Task.Delay(control.UpdateInterval * 2);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-
-        Assert.True(control.RenderCount > rendersBeforeReset);
-        Assert.Equal(0, control.Map.Navigator.Viewport.Rotation, 6);
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.True(control.RenderCount > rendersBeforeReset);
+            Assert.Equal(0, control.Map.Navigator.Viewport.Rotation, 6);
+        });
         window.Close();
     }
 
     [AvaloniaFact]
     public void RotationUpdatesCompassWithoutReloadingMapData()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(27, 53, 28, 54));
@@ -291,7 +330,7 @@ public sealed class MapCameraTests
     [AvaloniaFact]
     public void DesktopRightDragRotatesMapAndResetLeavesRotationAvailable()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(27, 53, 28, 54));
@@ -315,7 +354,7 @@ public sealed class MapCameraTests
     [AvaloniaFact]
     public void ListedBridgeTransitionsAndTurnsRenderWithoutDuplicatingUserWaypoints()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         using var adapter = new MapsuiMapAdapter(control, new(27, 53, 28, 54));
         adapter.SetRouteVertices(
         [
@@ -351,7 +390,7 @@ public sealed class MapCameraTests
     public void ListedStraightBridgeTransitionCanBeSelectedOnMap()
     {
         GeoCoordinate coordinate = TestData.P(100, 150);
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(27, 54, 27.006, 54.006));
@@ -393,7 +432,7 @@ public sealed class MapCameraTests
             vertex => vertex.Kind == RouteVertexKind.Turn);
         Assert.Equal(bend, listedTurn.Coordinate);
 
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(27, 54, 27.006, 54.006));
@@ -408,9 +447,17 @@ public sealed class MapCameraTests
         int selectedNumber = 0;
         adapter.RouteVertexSelected += number => selectedNumber = number;
         (double worldX, double worldY) = SphericalMercator.FromLonLat(bend.Longitude, bend.Latitude);
-        MPoint screen = control.Map.Navigator.Viewport.WorldToScreen(worldX, worldY);
-
-        Click(window, new Avalonia.Point(screen.X, screen.Y));
+        Avalonia.Point position = default;
+        // Bounds alone do not prove that the headless renderer has published
+        // the window's hit-test scene. Wait for the actual click target.
+        await HeadlessTouch.UntilAsync(() =>
+        {
+            control.Map.Navigator.CenterOnAndZoomTo(new MPoint(worldX, worldY), 1, 0);
+            MPoint screen = control.Map.Navigator.Viewport.WorldToScreen(worldX, worldY);
+            position = new(screen.X, screen.Y);
+            return ReferenceEquals(control, window.InputHitTest(position));
+        }, "The bridge bend did not become available for pointer input.");
+        Click(window, position);
 
         Assert.Equal(listedTurn.Number, selectedNumber);
         window.Close();
@@ -419,7 +466,7 @@ public sealed class MapCameraTests
     [AvaloniaFact]
     public void MapRouteVertexLayerAndPointerSelectionMatchListedNumber()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(27, 53, 28, 54));
@@ -454,7 +501,7 @@ public sealed class MapCameraTests
     {
         GeoCoordinate first = TestData.P(100, 150);
         GeoCoordinate second = TestData.P(108, 150);
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = control, Width = 900, Height = 600 };
         window.Show();
         using var adapter = new MapsuiMapAdapter(control, new(27, 54, 27.006, 54.006));
@@ -486,7 +533,7 @@ public sealed class MapCameraTests
     [AvaloniaFact]
     public void PrimaryListSelectionHighlightsWaypointAndUsesDifferentColourForGeneratedVertices()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         using var adapter = new MapsuiMapAdapter(control, new(27, 54, 27.006, 54.006));
         var point = new WaypointRow(Guid.NewGuid(), 1, TestData.P(100, 150));
         adapter.SetPoints([point]);

@@ -1,6 +1,12 @@
-name: Full Belarus offline installers
+name: Full Belarus offline builds
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Portable demo (default), release installers, or explicit geodata publication
+        type: choice
+        default: demo
+        options: [demo, installers, geodata]
 permissions:
   contents: read
 concurrency:
@@ -11,61 +17,46 @@ env:
   DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
 jobs:
   geodata:
+    if: inputs.mode != 'geodata'
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.3
         with:
-          version: '0.12.23'
-          python-version: '3.12'
-      - uses: actions/cache@v6
-        id: data-cache
-        with:
-          path: artifacts/belarus
-          key: belarus-a2327228173b7fe8e74e2097e3dae0d4-${{ hashFiles('tools/GeodataPreparation/prepare_country.py', 'tools/GeodataPreparation/display_lod.py', 'tools/GeodataPreparation/prepare.py', 'tools/GeodataPreparation/feature_classification.py', 'tools/GeodataPreparation/pipeline_crossings.py') }}
-      - if: steps.data-cache.outputs.cache-hit != 'true'
-        name: Download verified OSM snapshot
-        run: |
-          uv sync --project tools/GeodataPreparation --locked
-          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 https://download.geofabrik.de/europe/belarus-261022.osm.pbf --output source.osm.pbf
-      - if: steps.data-cache.outputs.cache-hit != 'true'
-        name: Prepare country database and compressed asset
-        run: |
-          uv run --project tools/GeodataPreparation --locked python tools/GeodataPreparation/prepare_country.py --pbf source.osm.pbf --expected-md5 a2327228173b7fe8e74e2097e3dae0d4 --output artifacts/belarus --compress
-          cp -r samples/real-geodata-fixtures/minsk/licenses artifacts/belarus/
-          rm artifacts/belarus/geodata.sqlite
-      - name: Include country attribution
-        run: |
-          cp tools/GeodataPreparation/COUNTRY-NOTICE.txt artifacts/belarus/NOTICE.txt
-          cp tools/GeodataPreparation/COUNTRY-NOTICE.txt artifacts/belarus/licenses/NOTICE.txt
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/country-data
+      - uses: ./.github/actions/country-elevation
       - uses: actions/upload-artifact@v7
         with:
           name: belarus-offline-data
           path: artifacts/belarus/
           compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+  demo:
+    if: inputs.mode == 'demo'
+    needs: geodata
+    uses: ./.github/workflows/demo-packages.yml
+    with:
+      source_sha: ${{ github.sha }}
   android:
+    if: inputs.mode == 'installers'
     needs: geodata
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - name: Read release version
         run: python3 tools/release_version.py >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@v6
-        id: country-cache
-        with:
-          path: artifacts/belarus
-          key: belarus-a2327228173b7fe8e74e2097e3dae0d4-${{ hashFiles('tools/GeodataPreparation/prepare_country.py', 'tools/GeodataPreparation/display_lod.py', 'tools/GeodataPreparation/prepare.py', 'tools/GeodataPreparation/feature_classification.py', 'tools/GeodataPreparation/pipeline_crossings.py') }}
       - uses: actions/download-artifact@v8
-        if: steps.country-cache.outputs.cache-hit != 'true'
         with:
           name: belarus-offline-data
           path: artifacts/belarus
-      - name: Include country attribution
-        run: |
-          cp tools/GeodataPreparation/COUNTRY-NOTICE.txt artifacts/belarus/NOTICE.txt
-          cp tools/GeodataPreparation/COUNTRY-NOTICE.txt artifacts/belarus/licenses/NOTICE.txt
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -79,27 +70,38 @@ jobs:
       - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
       - run: dotnet workload install android --skip-manifest-update
       - run: dotnet restore src/CableRoutePlanner.Android --locked-mode
-      - name: Prepare preview signing key
+      - name: Prepare permanent release signing key
         env:
           KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          EXPECTED_CERTIFICATE_SHA256: 315615c4ee7a6e21939b705eb038e2e529258b5a160fd536c4fceadf41a855ca
         run: |
-          if [ -z "$KEYSTORE" ]; then
-            echo 'ANDROID_TEST_KEYSTORE must contain the stable release signing key.' >&2
+          if [ -z "$KEYSTORE" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo 'Set ANDROID_TEST_KEYSTORE and ANDROID_KEYSTORE_PASSWORD for release signing.' >&2
             exit 1
           fi
+          umask 077
           printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/preview.keystore"
+          keytool -exportcert -keystore "$RUNNER_TEMP/preview.keystore" -alias androiddebugkey -storepass:env ANDROID_KEYSTORE_PASSWORD -file "$RUNNER_TEMP/signing-certificate.der"
+          printf '%s  %s\n' "$EXPECTED_CERTIFICATE_SHA256" "$RUNNER_TEMP/signing-certificate.der" | sha256sum --check --status
       - name: Build lightweight APK with Minsk map
-        run: dotnet publish src/CableRoutePlanner.Android -c Release -p:AndroidVersionCode="$ANDROID_VERSION_CODE" -p:GeodataDirectory="$GITHUB_WORKSPACE/samples/real-geodata-fixtures/minsk" -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$RUNNER_TEMP/preview.keystore" -p:AndroidSigningKeyAlias=androiddebugkey -p:AndroidSigningKeyPass=android -p:AndroidSigningStorePass=android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: dotnet publish src/CableRoutePlanner.Android -c Release -p:AndroidVersionCode="$ANDROID_VERSION_CODE" -p:GeodataDirectory="$GITHUB_WORKSPACE/samples/real-geodata-fixtures/minsk" -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$RUNNER_TEMP/preview.keystore" -p:AndroidSigningKeyAlias=androiddebugkey -p:AndroidSigningKeyPass=env:ANDROID_KEYSTORE_PASSWORD -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASSWORD
       - run: |
           mkdir -p artifacts/apk
           cp src/CableRoutePlanner.Android/bin/Release/net8.0-android/publish/by.cablerouteplanner.app-Signed.apk "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Minsk.apk"
       - run: dotnet clean src/CableRoutePlanner.Android -c Release
       - name: Split country map into bounded Android assets
         run: python3 tools/split_android_map.py artifacts/belarus artifacts/android-belarus
-      - run: dotnet publish src/CableRoutePlanner.Android -c Release -p:AndroidVersionCode="$ANDROID_VERSION_CODE" -p:GeodataDirectory="$GITHUB_WORKSPACE/artifacts/android-belarus" -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$RUNNER_TEMP/preview.keystore" -p:AndroidSigningKeyAlias=androiddebugkey -p:AndroidSigningKeyPass=android -p:AndroidSigningStorePass=android
+      - name: Build full Belarus APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: dotnet publish src/CableRoutePlanner.Android -c Release -p:AndroidVersionCode="$ANDROID_VERSION_CODE" -p:GeodataDirectory="$GITHUB_WORKSPACE/artifacts/android-belarus" -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$RUNNER_TEMP/preview.keystore" -p:AndroidSigningKeyAlias=androiddebugkey -p:AndroidSigningKeyPass=env:ANDROID_KEYSTORE_PASSWORD -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASSWORD
       - run: |
           mkdir -p artifacts/apk
           cp src/CableRoutePlanner.Android/bin/Release/net8.0-android/publish/by.cablerouteplanner.app-Signed.apk "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk"
+          python3 tools/check_apk_elevation.py "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" --country
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" > artifacts/apk/permissions.txt
           if rg 'android.permission.INTERNET' artifacts/apk/permissions.txt; then exit 1; fi
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" > artifacts/apk/signature.txt
@@ -108,12 +110,18 @@ jobs:
           name: full-belarus-apk
           path: artifacts/apk/
           compression-level: 0
+      - name: Remove temporary signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/preview.keystore" "$RUNNER_TEMP/signing-certificate.der"
   windows:
+    if: inputs.mode == 'installers'
     needs: geodata
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -168,6 +176,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
       - name: Read release version
         run: python3 tools/release_version.py >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
@@ -189,13 +199,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             python3 tools/android_smoke.py --apk "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Minsk.apk" --output artifacts/light-android-smoke --settle-seconds 90 --wait-map-ready
-            python3 tools/android_smoke.py --apk "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" --output artifacts/full-android-smoke --settle-seconds 180 --wait-map-ready
+            python3 tools/android_smoke.py --apk "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" --output artifacts/full-android-smoke --full-map --wait-map-ready
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: full-belarus-startup-evidence
           path: artifacts/full-android-smoke/
   release:
+    if: inputs.mode == 'installers'
     needs: [android-smoke, windows]
     permissions:
       contents: write
@@ -203,3 +214,65 @@ jobs:
     uses: ./.github/workflows/publish-preview.yml
     with:
       source_run_id: ${{ github.run_id }}
+
+  publish-geodata:
+    if: inputs.mode == 'geodata'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/country-data
+        with:
+          rebuild: 'true'
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Prepare and verify changed inputs (explicit publication only)
+        run: |
+          gzip -dk artifacts/belarus/geodata.sqlite.gz
+          dotnet restore tools/CableRoutePlanner.Verify --locked-mode
+          dotnet run --project tools/CableRoutePlanner.Verify -c Release --no-restore -- --inspect artifacts/belarus artifacts/belarus-package-check.json
+          rm artifacts/belarus/geodata.sqlite
+      - name: Stage permanent source and prepared package
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import shutil
+          from pathlib import Path
+          from tools.GeodataPreparation import country_data as country
+          lock = json.loads(country.LOCK.read_text())
+          key = country.cache_key(lock)
+          tag = lock['source']['version'] + '-' + key.removeprefix('belarus-v1-')[:16]
+          base = 'https://github.com/Volodya1000/maps/releases/download/' + tag
+          country.pin(lock, Path('artifacts/belarus'), base)
+          staging = Path('artifacts/geodata-release')
+          staging.mkdir(parents=True)
+          for path in Path('artifacts/belarus').rglob('*'):
+              if path.is_file():
+                  shutil.copyfile(path, staging / path.relative_to('artifacts/belarus').as_posix().replace('/', '--'))
+          source = Path('artifacts/osm') / (lock['source']['sha256'] + '.osm.pbf')
+          shutil.copyfile(source, staging / (lock['source']['version'] + '.osm.pbf'))
+          # Publication also moves the permanent source to this new release.
+          lock['source']['urls'][0] = base + '/' + lock['source']['version'] + '.osm.pbf'
+          country.LOCK.write_text(json.dumps(lock, indent=2) + '\n')
+          shutil.copyfile(country.LOCK, staging / 'belarus.lock.json')
+          Path('artifacts/geodata-tag.txt').write_text(tag)
+          PYTHON
+      - name: Publish immutable versioned inputs without replacing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(cat artifacts/geodata-tag.txt)
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --title "Geodata $tag" --notes 'Verified OSM/Geofabrik inputs and prepared SQLite package. OpenStreetMap contributors, ODbL 1.0. Commit the accompanying belarus.lock.json to select this version.' artifacts/geodata-release/*
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: geodata-publication
+          path: |
+            tools/GeodataPreparation/belarus.lock.json
+            artifacts/belarus-package-check.json
+          if-no-files-found: error

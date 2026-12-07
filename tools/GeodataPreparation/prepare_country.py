@@ -7,25 +7,42 @@ import gzip
 import hashlib
 import json
 import math
+import os
 import shutil
 import sqlite3
 from collections import Counter
 from pathlib import Path
 
 import osmium
+from bridge_approaches import recover_bridge_approaches, reuse_bridge_package
 from display_lod import include_in_display_lod
-from feature_classification import classify
+from feature_classification import (
+    GAS_CROSSING_KIND,
+    LINE_WATERWAYS,
+    SETTLEMENT_KIND,
+    classify,
+)
+from map_preview import prepare_map_preview
 from pipeline_crossings import pipeline_road_candidates
 from prepare import METRES_PER_DEGREE
 from shapely import from_wkb, make_valid, to_wkb
 from shapely.affinity import scale
 from shapely.geometry import Point
+from underpass import (
+    create_staging,
+    import_candidates,
+    is_underpass,
+    stage,
+    stage_roof_perimeter,
+)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pbf", type=Path, required=True)
-    parser.add_argument("--expected-md5", required=True)
+    checksums = parser.add_mutually_exclusive_group(required=True)
+    checksums.add_argument("--expected-sha256")
+    checksums.add_argument("--expected-md5", help="Legacy local use; CI uses SHA-256")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--compress",
@@ -35,6 +52,11 @@ def main():
     parser.add_argument("--audit-only", action="store_true")
     parser.add_argument("--finalize-only", action="store_true")
     parser.add_argument("--audit-report", type=Path)
+    parser.add_argument(
+        "--reuse-package-for-bridge-approaches",
+        type=Path,
+        help="Create a routing test package from a verified unpacked country database",
+    )
     args = parser.parse_args()
 
     def digest(algorithm):
@@ -44,8 +66,26 @@ def main():
                 h.update(block)
         return h.hexdigest()
 
-    if digest("md5") != args.expected_md5.lower():
-        raise ValueError("Geofabrik PBF checksum mismatch")
+    algorithm = "sha256" if args.expected_sha256 else "md5"
+    expected = args.expected_sha256 or args.expected_md5
+    actual = digest(algorithm)
+    if actual != expected.lower():
+        raise ValueError(f"Geofabrik PBF {algorithm} checksum mismatch: {args.pbf}")
+    if args.reuse_package_for_bridge_approaches:
+        if (
+            not args.expected_sha256
+            or args.compress
+            or args.audit_only
+            or args.finalize_only
+        ):
+            parser.error(
+                "Bridge recovery of a cached package requires SHA-256 and unpacked output"
+            )
+        count = reuse_bridge_package(
+            args.reuse_package_for_bridge_approaches, args.output, args.pbf, actual
+        )
+        print(f"Recovered bridge approaches: {count}", flush=True)
+        return
     args.output.mkdir(parents=True, exist_ok=True)
     db = args.output / "geodata.sqlite"
     if db.exists() and not args.finalize_only:
@@ -63,6 +103,8 @@ def main():
             name TEXT NOT NULL,lod INTEGER NOT NULL);
         CREATE VIRTUAL TABLE display_index USING rtree(id,minx,maxx,miny,maxy);
     """)
+    if not args.finalize_only:
+        create_staging(connection)
     counts = Counter()
     errors = Counter()
     factory = osmium.geom.WKBFactory()
@@ -88,6 +130,7 @@ def main():
             (row, west, east, south, north),
         )
         counts[kind] += 1
+        stage(connection, kind, geometry, tags, source, row)
         area = geometry.area
         for lod, tolerance in ((0, 0.003), (1, 0.0005), (2, 0.00005)):
             if not include_in_display_lod(kind, tags, area, lod):
@@ -106,6 +149,7 @@ def main():
         if sum(counts.values()) % 10000 == 0:
             connection.commit()
             print(json.dumps(dict(counts)), flush=True)
+        return row
 
     class Handler(osmium.SimpleHandler):
         def node(self, node):
@@ -115,7 +159,7 @@ def main():
                 and node.location.valid()
             ):
                 add(
-                    "Settlement",
+                    SETTLEMENT_KIND,
                     Point(node.location.lon, node.location.lat),
                     tags,
                     f"node/{node.id}",
@@ -124,22 +168,35 @@ def main():
         def way(self, way):
             tags = dict(way.tags)
             kind = classify(tags)
+            if (
+                tags.get("highway") in ("footway", "path", "pedestrian", "steps")
+                and tags.get("tunnel", "no") == "no"
+                and tags.get("location") != "underground"
+            ):
+                connection.executemany(
+                    "INSERT OR IGNORE INTO underpass_surface_nodes VALUES(?)",
+                    ((node.ref,) for node in way.nodes),
+                )
+            if is_underpass(tags):
+                geometry = from_wkb(bytes.fromhex(factory.create_linestring(way)))
+                stage(connection, None, geometry, tags, f"way/{way.id}")
+                connection.execute(
+                    "INSERT OR REPLACE INTO underpass_source_nodes VALUES(?,?)",
+                    (f"way/{way.id}", json.dumps([node.ref for node in way.nodes])),
+                )
             # Areas are handled by osmium's multipolygon assembler, including closed ways and holes.
             if kind not in (
                 "Road",
+                "Railway",
+                "RailwayBridge",
+                "RailwayTunnel",
                 "BridgeCandidate",
                 "Clearing",
                 "River",
                 "OverheadGasPipeline",
             ):
                 return
-            if kind == "River" and tags.get("waterway") not in (
-                "river",
-                "stream",
-                "canal",
-                "ditch",
-                "drain",
-            ):
+            if kind == "River" and tags.get("waterway") not in LINE_WATERWAYS:
                 return
             try:
                 geometry = from_wkb(bytes.fromhex(factory.create_linestring(way)))
@@ -177,6 +234,9 @@ def main():
             kind = classify(tags)
             if kind is None or kind in (
                 "Road",
+                "Railway",
+                "RailwayBridge",
+                "RailwayTunnel",
                 "BridgeCandidate",
                 "Clearing",
                 "OverheadGasPipeline",
@@ -184,21 +244,33 @@ def main():
                 return
             try:
                 geometry = from_wkb(bytes.fromhex(factory.create_multipolygon(area)))
-                add(
+                feature_id = add(
                     kind,
                     geometry,
                     tags,
                     ("way/" if area.from_way() else "relation/") + str(area.orig_id()),
                 )
+                if kind == "Building" and feature_id is not None:
+                    stage_roof_perimeter(
+                        connection,
+                        tags,
+                        feature_id,
+                        (node.ref for ring in area.outer_rings() for node in ring),
+                    )
             except (RuntimeError, ValueError) as error:
                 errors[kind + ":" + type(error).__name__] += 1
 
     if not args.finalize_only:
-        Handler().apply_file(str(args.pbf), locations=True, idx="flex_mem")
+        handler = Handler()
+        handler.apply_file(str(args.pbf), locations=True, idx="flex_mem")
+        # pyosmium owns native worker resources. Release them before interpreter
+        # shutdown, which can otherwise wait indefinitely on Windows.
+        del handler
         if not args.audit_only:
+            import_candidates(connection, add)
             for geometry, source in pipeline_road_candidates(connection):
                 add(
-                    "GasPipelineCrossingCandidate",
+                    GAS_CROSSING_KIND,
                     geometry,
                     {"name": "Газопровод над дорогой"},
                     source,
@@ -212,18 +284,22 @@ def main():
             source_counts = {
                 kind: count
                 for kind, count in counts.items()
-                if kind != "GasPipelineCrossingCandidate"
+                if kind
+                not in ("GasPipelineCrossingCandidate", "PedestrianUnderpassCandidate")
             }
             if source_counts != audited["feature_counts"]:
                 raise ValueError("Independent audit feature counts differ")
             errors.update(audited["conversion_errors"])
+    if not args.audit_only:
+        count = recover_bridge_approaches(connection, args.pbf)
+        if count:
+            print(f"Recovered bridge approaches: {count}", flush=True)
     connection.commit()
     connection.execute(
         "CREATE INDEX IF NOT EXISTS display_lod ON display_features(lod)"
     )
     connection.execute("ANALYZE")
     connection.commit()
-    connection.close()
     reader = osmium.io.Reader(str(args.pbf))
     header = reader.header()
     boxes = [header.box()]
@@ -237,13 +313,17 @@ def main():
             b.top_right.lat,
         ]
     reader.close()
+    if not args.audit_only:
+        prepare_map_preview(connection, bounds)
+        connection.commit()
+    connection.close()
     h = hashlib.sha256()
     if not args.audit_only:
         with db.open("rb") as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 h.update(block)
     manifest = dict(
-        schema_version=2,
+        schema_version=3,
         region_id="belarus",
         coordinate_system="EPSG:4326",
         bounds=bounds,
@@ -255,7 +335,7 @@ def main():
                 name="OpenStreetMap/Geofabrik",
                 url="https://download.geofabrik.de/europe/belarus.html",
                 source_file=args.pbf.name,
-                md5=args.expected_md5,
+                md5=digest("md5"),
                 sha256=digest("sha256"),
                 license="ODbL-1.0",
                 timestamp=header.get("osmosis_replication_timestamp"),
@@ -274,7 +354,7 @@ def main():
         ],
     )
     (args.output / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     if args.compress and not args.audit_only:
         with (
@@ -290,3 +370,16 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # pyosmium/libosmium may leave its native reader thread alive after all work
+    # is complete on Windows. Every database and archive stream is closed here;
+    # terminate before libosmium's affected DLL finalization path. os._exit()
+    # still calls ExitProcess on Windows and can wait in that same path.
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        kernel32.TerminateProcess.restype = ctypes.c_int
+        kernel32.TerminateProcess(kernel32.GetCurrentProcess(), 0)
+        raise OSError(ctypes.get_last_error(), "TerminateProcess failed")

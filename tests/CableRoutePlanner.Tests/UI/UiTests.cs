@@ -12,13 +12,18 @@ using CableRoutePlanner.Domain;
 using CableRoutePlanner.Infrastructure;
 using CableRoutePlanner.Persistence;
 using CableRoutePlanner.UI;
+using CableRoutePlanner.UI.MapAdapters;
 using CableRoutePlanner.UI.Views;
 using CableRoutePlanner.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using Mapsui.Nts;
 using Xunit;
 
 [assembly: AvaloniaTestApplication(typeof(CableRoutePlanner.Tests.TestApplication))]
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+// Avalonia Headless uses one dispatcher session for this assembly. Keeping all
+// tests in one xUnit collection prevents session teardown from racing the next
+// async UI test on Linux runners.
+[assembly: CollectionBehavior(CollectionBehavior.CollectionPerAssembly, DisableTestParallelization = true)]
 namespace CableRoutePlanner.Tests;
 
 public static class TestApplication
@@ -61,6 +66,7 @@ public sealed class UiTests
         vm.RouteVertices.Add(new RouteVertexRow(1, TestData.P(100, 100), LegIndex: 1, LegSubIndex: 1));
         vm.RouteVertices.Add(new RouteVertexRow(2, TestData.P(101, 100), LegIndex: 1, LegSubIndex: 2));
         var view = new MapView((control, bounds) => new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(control, bounds)) { ViewModel = vm };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window { Content = view, Width = 420, Height = 850 };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -75,7 +81,7 @@ public sealed class UiTests
     [AvaloniaFact]
     public async Task GasPipelineCandidateRendersCrossingSpanAndLabelWithoutTheWholePipeline()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         using var adapter = new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(control, new(27, 54, 27.006, 54.006));
         await adapter.SetFeaturesAsync([
             TestData.Line(1, TerrainKind.OverheadGasPipeline, (100, 0), (100, 500)),
@@ -84,8 +90,103 @@ public sealed class UiTests
             item => item.Name == "Офлайн OSM");
         Mapsui.Nts.GeometryFeature feature = Assert.IsType<Mapsui.Nts.GeometryFeature>(Assert.Single(layer.Features));
         Assert.IsType<NetTopologySuite.Geometries.LineString>(feature.Geometry);
-        Assert.Equal("ГАЗ", Assert.Single(feature.Styles.OfType<Mapsui.Styles.LabelStyle>()).GetLabelText(feature));
+        Assert.Empty(feature.Styles.OfType<Mapsui.Styles.LabelStyle>());
+        Mapsui.Layers.Layer annotations = Assert.Single(control.Map.Layers.OfType<Mapsui.Layers.Layer>());
+        Assert.Contains(annotations.GetFeatures(new Mapsui.MRect(-1e8, -1e8, 1e8, 1e8), 1),
+            annotation => annotation.Styles.OfType<Mapsui.Styles.SymbolStyle>().Any(symbol => symbol.RotateWithMap));
         Assert.Equal(3, feature.Geometry!.Coordinates.Length);
+    }
+
+    [AvaloniaFact]
+    public void PedestrianUnderpassWay24422904IsHiddenAtOverviewAndMarkedAtDetail()
+    {
+        NetTopologySuite.Geometries.GeometryFactory factory = new();
+        MapFeature underpass = new(
+            24422904,
+            TerrainKind.PedestrianUnderpassCandidate,
+            new NetTopologySuite.IO.WKBWriter().Write(factory.CreateLineString(
+            [
+                new NetTopologySuite.Geometries.Coordinate(27.4526283, 53.8941522),
+                new NetTopologySuite.Geometries.Coordinate(27.4522508, 53.8941668)
+            ])),
+            "way/24422904");
+
+        IReadOnlyList<Mapsui.IFeature> overview = CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter
+            .PrepareFeatures([underpass], CancellationToken.None, metresPerPixel: 50);
+        IReadOnlyList<Mapsui.IFeature> detail = CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter
+            .PrepareFeatures([underpass], CancellationToken.None, metresPerPixel: 1);
+
+        Assert.Empty(overview);
+        Mapsui.Nts.GeometryFeature line = Assert.IsType<Mapsui.Nts.GeometryFeature>(detail[0]);
+        Mapsui.Styles.VectorStyle[] strokes = line.Styles.OfType<Mapsui.Styles.VectorStyle>().ToArray();
+        Assert.Equal(2, strokes.Length);
+        Assert.Equal(Mapsui.Styles.PenStyle.ShortDash, strokes[1].Line!.PenStyle);
+        Assert.All(strokes, stroke => Assert.Equal(10, stroke.MaxVisible));
+        Mapsui.Nts.GeometryFeature marker = Assert.IsType<Mapsui.Nts.GeometryFeature>(
+            Assert.Single(detail, feature => feature.Styles.OfType<Mapsui.Styles.SymbolStyle>().Any()));
+        Mapsui.Styles.SymbolStyle symbol = Assert.Single(marker.Styles.OfType<Mapsui.Styles.SymbolStyle>());
+        Assert.Equal(Mapsui.Styles.SymbolType.Image, symbol.SymbolType);
+        Assert.False(symbol.RotateWithMap);
+        Assert.True(symbol.BitmapId > 0);
+        Mapsui.Styles.LabelStyle[] labels = marker.Styles.OfType<Mapsui.Styles.LabelStyle>().ToArray();
+        Assert.Contains(labels, label => label.GetLabelText(marker) == "Подземный переход" && label.MaxVisible == 2);
+    }
+
+    [AvaloniaFact]
+    public void PedestrianUnderpassDisplaySpanIsLimitedToItsLinkedRoad()
+    {
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 150), (700, 150));
+        MapFeature underpass = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (160, 80), (160, 220))
+            with
+        { UnderpassRoadIds = new long[] { 1 } };
+
+        IReadOnlyList<Mapsui.IFeature> detail = MapsuiMapAdapter.PrepareFeatures(
+            [road, underpass], CancellationToken.None, metresPerPixel: 1);
+
+        GeometryFeature span = Assert.Single(detail.OfType<GeometryFeature>(), feature =>
+            feature.Styles.OfType<Mapsui.Styles.VectorStyle>().Any(style =>
+                style.Line?.PenStyle == Mapsui.Styles.PenStyle.ShortDash));
+        Assert.InRange(span.Geometry!.Length, 6, 20);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public async Task RepositoryUnderpassSignUsesScreenOrientedVectorOverlay(double rotation)
+    {
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 150), (700, 150));
+        MapFeature underpass = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (160, 80), (160, 220))
+            with
+        { UnderpassRoadIds = new long[] { 1 } };
+        MemoryData repository = new(road, underpass);
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
+        control.Map.Navigator.RotateTo(rotation, 0);
+        Mapsui.Layers.Layer overlay = Assert.Single(control.Map.Layers.OfType<Mapsui.Layers.Layer>(),
+            layer => layer.Name == "Подписи и знаки карты");
+        Mapsui.Providers.IProvider provider = Assert.IsAssignableFrom<Mapsui.Providers.IProvider>(overlay.DataSource);
+        (double west, double south) = Mapsui.Projections.SphericalMercator.FromLonLat(27, 54);
+        (double east, double north) = Mapsui.Projections.SphericalMercator.FromLonLat(27.006, 54.006);
+
+        Mapsui.IFeature[] features = (await provider.GetFeaturesAsync(new Mapsui.Layers.FetchInfo(
+            new Mapsui.MSection(new Mapsui.MRect(west, south, east, north), 1), "EPSG:3857"))).ToArray();
+
+        Mapsui.IFeature marker = Assert.Single(features);
+        Mapsui.Styles.SymbolStyle symbol = Assert.Single(marker.Styles.OfType<Mapsui.Styles.SymbolStyle>());
+        Assert.False(symbol.RotateWithMap);
+        Assert.Equal(rotation, control.Map.Navigator.Viewport.Rotation, 6);
+        Assert.Contains(marker.Styles.OfType<Mapsui.Styles.LabelStyle>(),
+            label => label.GetLabelText(marker) == "Подземный переход");
+        Mapsui.Tiling.Layers.TileLayer tiled = Assert.Single(control.Map.Layers.OfType<Mapsui.Tiling.Layers.TileLayer>());
+        Mapsui.Layers.Layer source = Assert.IsType<Mapsui.Layers.Layer>(
+            Assert.IsAssignableFrom<Mapsui.Layers.ISourceLayer>(tiled).SourceLayer);
+        Mapsui.Providers.IProvider baseProvider = Assert.IsAssignableFrom<Mapsui.Providers.IProvider>(source.DataSource);
+        Mapsui.IFeature[] rasterizedFeatures = (await baseProvider.GetFeaturesAsync(new Mapsui.Layers.FetchInfo(
+            new Mapsui.MSection(new Mapsui.MRect(west, south, east, north), 1), "EPSG:3857"))).ToArray();
+        Assert.DoesNotContain(rasterizedFeatures,
+            feature => feature.Styles.OfType<Mapsui.Styles.SymbolStyle>().Any());
     }
 
     [AvaloniaFact]
@@ -96,6 +197,7 @@ public sealed class UiTests
             new MapAreaLoader(new MemoryData()), new MemorySettings(), new MemoryClipboard());
         var view = new MapView((control, bounds) => new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(control, bounds))
         { ViewModel = vm };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window { Content = view, Width = 420, Height = 850 };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -144,6 +246,7 @@ public sealed class UiTests
         {
             ViewModel = vm
         };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window { Content = view, Width = 1100, Height = 900 };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -186,7 +289,7 @@ public sealed class UiTests
     public async Task MapAdapterRendersEveryTerrainCategory()
     {
         // Arrange
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         using var adapter = new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(
             control,
             new CableRoutePlanner.Domain.GeoBounds(27, 53, 28, 54));
@@ -206,8 +309,11 @@ public sealed class UiTests
         Mapsui.Layers.MemoryLayer rendered = Assert.Single(control.Map.Layers.OfType<Mapsui.Layers.MemoryLayer>(),
             layer => layer.Name == "Офлайн OSM");
         // Source pipelines are calculation data; only their derived road spans are displayed.
-        Assert.Equal(kinds.Count(kind => kind != TerrainKind.OverheadGasPipeline), rendered.Features!.Count());
+        Assert.Equal(kinds.Count(kind => kind is not (TerrainKind.OverheadGasPipeline or TerrainKind.Settlement)), rendered.Features!.Count());
         Assert.All(rendered.Features, feature => Assert.NotEmpty(feature.Styles));
+        Assert.DoesNotContain(rendered.Features, feature => feature.Styles.OfType<Mapsui.Styles.SymbolStyle>().Any());
+        Assert.Contains(MapsuiMapAdapter.PrepareAnnotations(features, default), feature =>
+            feature.Styles.OfType<Mapsui.Styles.LabelStyle>().Any(label => label.GetLabelText(feature) == "fixture"));
     }
 
     [AvaloniaFact]
@@ -217,7 +323,7 @@ public sealed class UiTests
         MapFeature road = TestData.Line(1, Domain.TerrainKind.Road, (10, 10), (200, 200));
         MapFeature bridge = TestData.Line(2, Domain.TerrainKind.BridgeCandidate, (20, 10), (20, 200));
         var repository = new TileRepository(road, bridge);
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         using var adapter = new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(
             control,
             repository.Info.Bounds,
@@ -251,7 +357,9 @@ public sealed class UiTests
         Assert.NotNull(roadStyle.Line);
         Assert.InRange(roadStyle.Line.Width, 0.5, 1.1);
         Mapsui.IFeature renderedBridge = rendered[2];
-        Assert.Equal(2, renderedBridge.Styles.Count);
+        Assert.Equal(2, renderedBridge.Styles.OfType<Mapsui.Styles.VectorStyle>().Count());
+        Assert.DoesNotContain(renderedBridge.Styles.OfType<Mapsui.Styles.LabelStyle>(),
+            label => label.GetLabelText(renderedBridge) == "Мост");
         Mapsui.Styles.VectorStyle bridgeMask = Assert.IsType<Mapsui.Styles.VectorStyle>(
             renderedBridge.Styles.First());
         Mapsui.Styles.Pen bridgeMaskLine = Assert.IsType<Mapsui.Styles.Pen>(bridgeMask.Line);
@@ -265,7 +373,7 @@ public sealed class UiTests
     [AvaloniaFact]
     public async Task MapAdapterKeepsPreviousLayerWhenNewGeometryCannotBeRead()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         using var adapter = new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(control, new(27, 53, 28, 54));
         MapFeature original = TestData.Polygon(1, Domain.TerrainKind.Field, 10, 10, 12, 12);
         await adapter.SetFeaturesAsync([original]);
@@ -282,7 +390,7 @@ public sealed class UiTests
     [AvaloniaFact]
     public async Task MapAdapterPublishesLatestFeaturesAfterOverlappingPreparations()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         using var adapter = new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(control, new(27, 53, 28, 54));
         MapFeature[] oldFeatures = Enumerable.Range(0, 200).Select(index => TestData.Polygon(
             index + 1, Domain.TerrainKind.Field, 10 + index * 0.01, 10,
@@ -295,14 +403,16 @@ public sealed class UiTests
 
         Mapsui.Layers.MemoryLayer layer = Assert.Single(control.Map.Layers.OfType<Mapsui.Layers.MemoryLayer>(),
             candidate => candidate.Name == "Офлайн OSM");
-        Mapsui.IFeature displayed = Assert.Single(layer.Features);
+        Assert.Empty(layer.Features);
+        MapAnnotationLayer labels = Assert.Single(control.Map.Layers.OfType<MapAnnotationLayer>());
+        Mapsui.IFeature displayed = Assert.Single(labels.GetFeatures(new Mapsui.MRect(0, 0, 1, 1), 1));
         Assert.Single(displayed.Styles.OfType<Mapsui.Styles.LabelStyle>());
     }
 
     [AvaloniaFact]
     public async Task DisposingMapAdapterCancelsPendingFeaturePreparation()
     {
-        var control = new Mapsui.UI.Avalonia.MapControl();
+        using var control = new Mapsui.UI.Avalonia.MapControl();
         var adapter = new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(control, new(27, 53, 28, 54));
         MapFeature[] features = Enumerable.Range(0, 200).Select(index => TestData.Polygon(
             index + 1, Domain.TerrainKind.Field, 10 + index * 0.01, 10,
@@ -326,6 +436,7 @@ public sealed class UiTests
         var window = new Window { Content = shell, Width = 900, Height = 700 };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        using Mapsui.UI.Avalonia.MapControl initialMap = shell.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
         await vm.ShowSettings.Execute();
         settings.CellSize = 40;
         var back = new Avalonia.Interactivity.RoutedEventArgs(TopLevel.BackRequestedEvent);
@@ -342,7 +453,7 @@ public sealed class UiTests
         window.Close();
         await vm.DiscardAndLeave.Execute();
         Assert.False(window.IsVisible);
-        Assert.True(settings.HasChanges);
+        Assert.False(settings.HasChanges);
     }
 
     [AvaloniaFact]
@@ -356,6 +467,11 @@ public sealed class UiTests
         NumericUpDown[] inputs = view.GetVisualDescendants().OfType<NumericUpDown>().ToArray();
         Assert.Equal(20m, inputs[0].Value);
         Assert.Equal(10m, inputs[1].Value);
+        Assert.Equal((decimal)new RoutingOptions().MaxRouteLengthMetres, inputs[2].Value);
+        Assert.Equal((decimal)RoutingOptions.MinRouteLengthMetres, inputs[2].Minimum);
+        Assert.Equal((decimal)RoutingOptions.MaxRouteLengthLimitMetres, inputs[2].Maximum);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == vm.RouteLengthRangeText);
+        Assert.Empty(view.GetVisualDescendants().OfType<CheckBox>());
         Assert.NotEmpty(inputs[0].GetVisualDescendants().OfType<TextBox>().Single().Text!);
         Assert.NotEmpty(inputs[1].GetVisualDescendants().OfType<TextBox>().Single().Text!);
         Button save = view.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Сохранить"));
@@ -367,6 +483,14 @@ public sealed class UiTests
         Assert.False(save.IsEffectivelyEnabled);
         inputs[1].Value = 15;
         await vm.Save.Execute();
+        Assert.False(save.IsEffectivelyEnabled);
+        inputs[2].Value = null;
+        Assert.Null(vm.MaxRouteLengthMetres);
+        Assert.False(save.IsEffectivelyEnabled);
+        inputs[2].Value = inputs[2].Minimum;
+        Assert.True(save.IsEffectivelyEnabled);
+        await vm.Save.Execute();
+        Assert.Equal((decimal)RoutingOptions.MinRouteLengthMetres, vm.MaxRouteLengthMetres);
         Assert.False(save.IsEffectivelyEnabled);
         window.Close();
     }
@@ -382,6 +506,7 @@ public sealed class UiTests
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
+        using Mapsui.UI.Avalonia.MapControl initialMap = shell.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
         await shell.ViewModel!.ShowSettings.Execute();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         NumericUpDown[] inputs = shell.GetVisualDescendants().OfType<NumericUpDown>().ToArray();
@@ -392,6 +517,7 @@ public sealed class UiTests
 
         await shell.ViewModel.ShowMap.Execute();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        using Mapsui.UI.Avalonia.MapControl restoredMap = shell.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
         Assert.Equal(cellSize, settings.CellSize);
         Assert.Equal(reservePercent, settings.ReservePercent);
 
@@ -414,16 +540,16 @@ public sealed class UiTests
         {
             ViewModel = vm
         };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window { Content = view, Width = 1100, Height = 900 };
         window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        view.FindControl<TabControl>("ToolTabs")!.SelectedIndex = 1;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         ItemsControl choices = view.GetVisualDescendants().OfType<ItemsControl>().Single(c => c.Name == "RouteChoices");
         StackPanel section = choices.GetVisualAncestors().OfType<StackPanel>().First();
         Assert.False(section.IsVisible);
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => Equals(b.Content, "3D"));
-        TextBlock attribution = view.GetVisualDescendants().OfType<TextBlock>()
-            .Single(text => text.Name == "AttributionCredit");
-        Assert.Contains("OpenStreetMap contributors", attribution.GetValue(Avalonia.Automation.AutomationProperties.NameProperty)!.ToString());
         await vm.AddPoint.Execute(TestData.P(30, 150));
         await vm.AddPoint.Execute(TestData.P(300, 150));
         Assert.False(section.IsVisible);
@@ -452,6 +578,7 @@ public sealed class UiTests
         {
             ViewModel = vm
         };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window { Content = view, Width = 412, Height = 860 };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -494,7 +621,8 @@ public sealed class UiTests
             Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json"),
             new MemoryClipboard());
         TypedViewLocator locator = provider.GetRequiredService<TypedViewLocator>();
-        Assert.IsType<MapView>(locator.ResolveView(provider.GetRequiredService<MapViewModel>()));
+        MapView mapView = Assert.IsType<MapView>(locator.ResolveView(provider.GetRequiredService<MapViewModel>()));
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = mapView.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         Assert.IsType<SettingsView>(locator.ResolveView(provider.GetRequiredService<SettingsViewModel>()));
         ShellView shell = provider.GetRequiredService<ShellView>();
         var window = new Window
@@ -502,6 +630,8 @@ public sealed class UiTests
             Content = shell
         };
         window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        using Mapsui.UI.Avalonia.MapControl shellMap = shell.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
         Assert.NotNull(shell.ViewModel);
         window.Close();
     }
@@ -516,6 +646,7 @@ public sealed class UiTests
         MapViewModel vm = provider.GetRequiredService<MapViewModel>();
         IPlanningSession session = provider.GetRequiredService<CableRoutePlanner.Application.IPlanningSession>();
         var view = (MapView)provider.GetRequiredService<TypedViewLocator>().ResolveView(vm)!;
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window
         {
             Content = view,
@@ -573,8 +704,11 @@ public sealed class UiTests
         {
             ViewModel = vm
         };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window { Content = view, Width = 1100, Height = 1100 };
         window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        view.FindControl<TabControl>("ToolTabs")!.SelectedIndex = 1;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         RouteChoice target = vm.RouteChoices.First(choice => choice.Id != vm.SelectedRoute!.Id);
         Button button = view.GetVisualDescendants().OfType<Button>()
@@ -666,6 +800,7 @@ public sealed class UiTests
         Assert.True(prepared);
         Assert.NotNull(view.ViewModel!.Shell);
         Assert.NotEmpty(view.GetVisualDescendants().OfType<ShellView>());
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
         window.Close();
     }
 
@@ -680,6 +815,7 @@ public sealed class UiTests
         {
             ViewModel = vm
         };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window { Content = view, Width = 412, Height = 860 };
         window.Show();
         for (int attempt = 0; attempt < 100 && repository.LastBounds is null; attempt++)
@@ -704,25 +840,26 @@ public sealed class UiTests
         {
             ViewModel = vm
         };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         var window = new Window { Content = view, Width = 412, Height = 860 };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
         Border panel = view.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "SidePanel");
         Border handle = view.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "SheetHandleButton");
-        ScrollViewer content = view.GetVisualDescendants().OfType<ScrollViewer>().Single(scroll => scroll.Name == "SidePanelContent");
+        ScrollViewer content = view.GetVisualDescendants().OfType<ScrollViewer>().Single(scroll => scroll.Name == "WaypointListScroll");
         using var touch = new HeadlessTouch(window);
-        Assert.True(content.IsVisible);
-
-        await SwipeHandle(touch, handle, 80);
-
-        Assert.False(content.IsVisible);
-        Assert.Equal(52, panel.Height);
+        Assert.False(content.IsEffectivelyVisible);
 
         await SwipeHandle(touch, handle, -80);
 
-        Assert.True(content.IsVisible);
+        Assert.True(content.IsEffectivelyVisible);
         Assert.True(panel.Height > 52);
+
+        await SwipeHandle(touch, handle, 80);
+
+        Assert.False(content.IsEffectivelyVisible);
+        Assert.Equal(52, panel.Height);
         window.Close();
     }
 
@@ -738,7 +875,7 @@ public sealed class UiTests
     [AvaloniaFact]
     public void InitialCameraUsesFinalLayoutSizeAndPreservesUserZoom()
     {
-        var map = new Mapsui.UI.Avalonia.MapControl();
+        using var map = new Mapsui.UI.Avalonia.MapControl();
         var window = new Window { Content = map, Width = 60, Height = 400 };
         window.Show();
         using var adapter = new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(

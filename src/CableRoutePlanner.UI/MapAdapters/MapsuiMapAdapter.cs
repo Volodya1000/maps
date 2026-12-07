@@ -16,6 +16,7 @@ using Mapsui.Tiling.Layers;
 using Mapsui.UI.Avalonia;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
+using NetTopologySuite.LinearReferencing;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 
@@ -29,6 +30,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     private readonly Subject<Guid> _waypointSelected = new();
     private readonly Subject<double> _northIndicatorRotationChanged = new();
     private readonly Subject<int> _routeVertexSelected = new();
+    private readonly Subject<MapViewportState> _viewportStateChanged = new();
 
     public IObservable<(GeoBounds Bounds, double Resolution)> ViewportChangedStream => _viewportChanged.AsObservable();
     public IObservable<GeoCoordinate> PointAddedStream => _pointAdded.AsObservable();
@@ -36,6 +38,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public IObservable<Guid> WaypointSelectedStream => _waypointSelected.AsObservable();
     public IObservable<double> NorthIndicatorRotationChangedStream => _northIndicatorRotationChanged.AsObservable();
     public IObservable<int> RouteVertexSelectedStream => _routeVertexSelected.AsObservable();
+    public IObservable<MapViewportState> ViewportStateChangedStream => _viewportStateChanged.AsObservable();
     private const double MapReloadDistanceViewportFraction = 0.25;
 
     private const double MapReloadResolutionRatio = 1.25;
@@ -45,7 +48,14 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private readonly OfflineRasterLayer? _tiledBase;
 
+    private readonly MapAnnotationLayer _annotations = new();
+
     private readonly MemoryLayer _routes = new("Маршруты")
+    {
+        Style = null
+    };
+
+    private readonly MemoryLayer _progress = new("Пройденный маршрут")
     {
         Style = null
     };
@@ -53,6 +63,13 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     private readonly MemoryLayer _roadContacts = new("Пересечения с дорогами") { Style = null };
 
     private readonly MemoryLayer _points = new("Точки")
+    {
+        Style = null
+    };
+
+    private readonly MemoryLayer _elevationCursor = new("Курсор профиля высот") { Style = null };
+
+    private readonly MemoryLayer _location = new("Моё местоположение")
     {
         Style = null
     };
@@ -68,6 +85,19 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private const double ChildMarkerSpacingPixels = 48;
 
+    private const double UnderpassDisplayHalfLengthMetres = 8;
+
+    private static readonly Lazy<int> UnderpassSymbolId = new(() =>
+    {
+        using Stream resource = typeof(MapsuiMapAdapter).Assembly.GetManifestResourceStream(
+            "CableRoutePlanner.UI.Assets.underpass.svg")
+            ?? throw new InvalidOperationException("Underpass symbol resource is missing.");
+        MemoryStream bitmap = new();
+        resource.CopyTo(bitmap);
+        bitmap.Position = 0;
+        return BitmapRegistry.Instance.Register(bitmap);
+    });
+
     private readonly Dictionary<int, double> _vertexVisibility = [];
 
     private CancellationTokenSource _featurePreparation = new();
@@ -81,6 +111,18 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     private bool _initialized;
 
     private bool _routeExtentShown;
+
+    private MapViewportState? _restoredViewportState;
+
+    public MapViewportState? CurrentViewportState { get; private set; }
+
+    private bool _following;
+
+    private LocationMeasurement? _lastLocation;
+
+    private HeadingMeasurement? _lastHeading;
+
+    private bool _lastLocationInsideCoverage;
 
     private readonly MRect _extent;
 
@@ -99,6 +141,10 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public event Action<double>? NorthIndicatorRotationChanged;
 
     public event Action<int>? RouteVertexSelected;
+
+    public event Action? ManualCameraUsed;
+
+    public bool IsFollowing => _following;
 
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds)
         : this(control, bounds, null)
@@ -128,17 +174,22 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 DataSource = new GeodataFeatureProvider(geodata),
                 Style = null
             };
-            _tiledBase = new OfflineRasterLayer(source);
+            _tiledBase = new OfflineRasterLayer(source, geodata as IMapPreviewRepository, control.Map.Navigator);
             control.Map.Layers.Add(_tiledBase);
             if (geodata.Info.Coverage is not null)
             {
                 control.Map.Layers.Add(new OfflineCoverageLayer(geodata.Info));
             }
+            _annotations.DataSource = new MapAnnotationFeatureProvider(geodata);
         }
+        control.Map.Layers.Add(_annotations);
         control.Map.Layers.Add(_routes);
+        control.Map.Layers.Add(_progress);
         control.Map.Layers.Add(_roadContacts);
         control.Map.Layers.Add(_routeVertices);
         control.Map.Layers.Add(_points);
+        control.Map.Layers.Add(_elevationCursor);
+        control.Map.Layers.Add(_location);
         (double x, double y) = SphericalMercator.FromLonLat(
             (bounds.West + bounds.East) / 2,
             (bounds.South + bounds.North) / 2);
@@ -159,7 +210,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             id => { _waypointSelected.OnNext(id); WaypointSelected?.Invoke(id); },
             RenderPoints,
             number => { _routeVertexSelected.OnNext(number); RouteVertexSelected?.Invoke(number); },
-            () => _cameraWasUsed = true,
+            UserUsedCamera,
             SetRotation);
         control.Map.Navigator.CenterOnAndZoomTo(new MPoint(x, y), 7);
         control.AddHandler(
@@ -179,19 +230,24 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         control.Map.Navigator.ViewportChanged += OnViewportChanged;
     }
 
-    public void InitializeViewport()
+    public void InitializeViewport(MapViewportState? restoredState = null)
     {
-        // Fitting is queued after layout: Android can report a temporary narrow viewport
-        // while the responsive panel is being arranged. Fit again until the user moves it.
+        _restoredViewportState = restoredState is { IsValid: true } ? restoredState : null;
+        if (_restoredViewportState is not null)
+        {
+            _cameraWasUsed = true;
+            _routeExtentShown = true;
+        }
+
         _initialized = true;
-        QueueInitialFit();
+        QueueInitialViewport();
     }
 
-    private void OnMapSizeChanged(object? sender, SizeChangedEventArgs e) => QueueInitialFit();
+    private void OnMapSizeChanged(object? sender, SizeChangedEventArgs e) => QueueInitialViewport();
 
-    private void QueueInitialFit()
+    private void QueueInitialViewport()
     {
-        if (!_initialized || _cameraWasUsed || _fitQueued || _disposed)
+        if (!_initialized || _fitQueued || _disposed)
         {
             return;
         }
@@ -200,7 +256,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         Dispatcher.UIThread.Post(() =>
         {
             _fitQueued = false;
-            if (_cameraWasUsed || _disposed)
+            if (_disposed)
             {
                 return;
             }
@@ -208,13 +264,26 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             Viewport viewport = _control.Map.Navigator.Viewport;
             if (viewport.Width > 0 && viewport.Height > 0)
             {
-                _control.Map.Navigator.ZoomToBox(_extent);
-                OnViewportChanged(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(InitializeViewport)));
+                if (_restoredViewportState is { } restored)
+                {
+                    _control.Map.Navigator.SetViewport(viewport with
+                    {
+                        CenterX = restored.CenterX,
+                        CenterY = restored.CenterY,
+                        Resolution = restored.Resolution,
+                        Rotation = restored.Rotation
+                    }, 0);
+                    _restoredViewportState = null;
+                }
+                else if (!_cameraWasUsed)
+                {
+                    _control.Map.Navigator.ZoomToBox(_extent);
+                }
             }
         }, DispatcherPriority.Loaded);
     }
 
-    private void WheelChanged(object? sender, PointerWheelEventArgs e) => _cameraWasUsed = true;
+    private void WheelChanged(object? sender, PointerWheelEventArgs e) => UserUsedCamera();
 
     internal static Coordinate Project(GeoCoordinate p)
     {
@@ -236,10 +305,12 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         previous.Dispose();
         CancellationToken cancellationToken = current.Token;
         MapFeature[] snapshot = features.ToArray();
+        double metresPerPixel = _control.Map.Navigator.Viewport.Resolution;
         try
         {
-            IFeature[] prepared = await Task.Run(
-                () => PrepareFeatures(snapshot, cancellationToken), cancellationToken);
+            (IFeature[] Terrain, IFeature[] Annotations) prepared = await Task.Run(() =>
+                (PrepareFeatures(snapshot, cancellationToken, metresPerPixel, includeAnnotations: false),
+                    PrepareAnnotations(snapshot, cancellationToken)), cancellationToken);
             void Publish()
             {
                 if (_disposed || cancellationToken.IsCancellationRequested)
@@ -247,7 +318,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                     return;
                 }
 
-                _base.Features = prepared;
+                _base.Features = prepared.Terrain;
+                _annotations.SetFeatures(prepared.Annotations);
                 _base.DataHasChanged();
                 _control.RefreshGraphics();
             }
@@ -270,41 +342,257 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     internal static IFeature[] PrepareFeatures(
         IReadOnlyList<MapFeature> features,
         CancellationToken cancellationToken,
-        double metresPerPixel = 0)
+        double metresPerPixel = 0,
+        bool includeAnnotations = true)
     {
         var reader = new WKBReader();
         var transform = new MercatorTransformer();
         var terrainStyles = new Dictionary<TerrainKind, IReadOnlyList<IStyle>>();
-        return features.Where(feature => feature.Kind != TerrainKind.OverheadGasPipeline).OrderBy(f => MapsuiStyleFactory.DrawingOrder(f.Kind)).Select(f =>
+        cancellationToken.ThrowIfCancellationRequested();
+        Dictionary<long, Geometry> roads = [];
+        if (metresPerPixel <= MapsuiStyleFactory.UnderpassLineMaxResolution)
+        {
+            HashSet<long> linkedRoads = features
+                .Where(feature => feature is { Kind: TerrainKind.PedestrianUnderpassCandidate, UnderpassTopology: null })
+                .SelectMany(feature => feature.UnderpassRoadIds ?? []).ToHashSet();
+            if (linkedRoads.Count > 0)
+            {
+                foreach (MapFeature road in features.Where(feature => feature.Kind == TerrainKind.Road && linkedRoads.Contains(feature.Id)))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    roads.Add(road.Id, transform.Transform(reader.Read(road.Wkb)));
+                }
+            }
+        }
+        List<(TerrainKind Kind, IFeature Feature)> terrain = features
+            .Where(feature => feature.Kind is not (TerrainKind.OverheadGasPipeline or TerrainKind.Settlement
+                or TerrainKind.Railway or TerrainKind.RailwayBridge or TerrainKind.RailwayTunnel)
+                && (feature.Kind != TerrainKind.PedestrianUnderpassCandidate || metresPerPixel <= MapsuiStyleFactory.UnderpassLineMaxResolution))
+            .Select(f =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var feature = new GeometryFeature(transform.Transform(reader.Read(f.Wkb)));
-            if (f.Kind == TerrainKind.Settlement)
+            Geometry geometry = f.Kind == TerrainKind.Road && roads.TryGetValue(f.Id, out Geometry? linkedRoad)
+                ? linkedRoad : transform.Transform(reader.Read(f.Wkb));
+            if (f.Kind == TerrainKind.PedestrianUnderpassCandidate)
             {
-                feature.Styles.Add(
-                    new LabelStyle
-                    {
-                        Text = f.Name,
-                        ForeColor = new Color(57, 70, 61),
-                        BackColor = new Brush(new Color(255, 255, 255, 180)),
-                        CollisionDetection = true
-                    });
+                geometry = DisplayUnderpassSpan(f, geometry, roads);
             }
-            else
+            var feature = new GeometryFeature(geometry);
+            if (!terrainStyles.TryGetValue(f.Kind, out IReadOnlyList<IStyle>? styles))
             {
-                if (!terrainStyles.TryGetValue(f.Kind, out IReadOnlyList<IStyle>? styles))
-                {
-                    styles = MapsuiStyleFactory.ForTerrain(f.Kind, metresPerPixel);
-                    terrainStyles.Add(f.Kind, styles);
-                }
-                foreach (IStyle style in styles)
-                {
-                    feature.Styles.Add(style);
-                }
+                styles = MapsuiStyleFactory.ForTerrain(f.Kind, metresPerPixel);
+                terrainStyles.Add(f.Kind, styles);
+            }
+            foreach (IStyle style in styles)
+            {
+                feature.Styles.Add(style);
             }
 
-            return (IFeature)feature;
-        }).ToArray();
+            (TerrainKind Kind, IFeature Feature) prepared = (f.Kind, feature);
+            return prepared;
+        }).ToList();
+        // Dissolve duplicate/overlapping OSM linework before drawing. A single
+        // bed pass followed by inserts prevents later segments covering dashes.
+        foreach (IGrouping<TerrainKind, MapFeature> group in features.Where(feature => feature.Kind is
+            TerrainKind.Railway or TerrainKind.RailwayBridge or TerrainKind.RailwayTunnel).GroupBy(feature => feature.Kind))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Geometry network = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(
+                group.Select(feature => transform.Transform(reader.Read(feature.Wkb))).ToArray());
+            NetTopologySuite.Operation.Linemerge.LineMerger merger = new();
+            merger.Add(network);
+            GeometryFeature railway = new(new GeometryFactory().BuildGeometry(merger.GetMergedLineStrings().Cast<Geometry>().ToArray()));
+            foreach (IStyle style in MapsuiStyleFactory.ForTerrain(group.Key, metresPerPixel))
+            {
+                railway.Styles.Add(style);
+            }
+            terrain.Add((group.Key, railway));
+        }
+        if (metresPerPixel <= MapsuiStyleFactory.DetailedBridgeMaxResolution)
+        {
+            foreach (MapFeature bridge in features.Where(feature =>
+                feature.Kind == TerrainKind.BridgeCandidate && feature.WaterCrossingWkb is not null))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (reader.Read(bridge.Wkb) is LineString deck
+                    && reader.Read(bridge.WaterCrossingWkb!) is LineString passage
+                    && passage.Covers(deck))
+                {
+                    Geometry approaches = passage.Difference(deck);
+                    if (!approaches.IsEmpty)
+                    {
+                        GeometryFeature feature = new(transform.Transform(approaches));
+                        feature.Styles.Add(MapsuiStyleFactory.BridgeApproach());
+                        terrain.Add((TerrainKind.Road, feature));
+                    }
+                }
+            }
+        }
+
+        IFeature[] preparedTerrain = terrain.OrderBy(item => MapsuiStyleFactory.DrawingOrder(item.Kind))
+            .Select(item => item.Feature).ToArray();
+        return includeAnnotations && metresPerPixel <= MapsuiStyleFactory.CrossingSymbolMaxResolution
+            ? preparedTerrain.Concat(PrepareAnnotations(features, cancellationToken)).ToArray()
+            : preparedTerrain;
+    }
+
+    internal static IFeature[] PrepareAnnotations(
+        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken)
+    {
+        MapFeature[] unique = features.DistinctBy(feature => feature.Id).OrderBy(feature => feature.Id).ToArray();
+        List<IFeature> annotations = [.. PrepareUnderpassMarkers(unique, cancellationToken)];
+        WKBReader reader = new();
+        MercatorTransformer transform = new();
+        foreach (MapFeature bridge in unique.Where(feature => feature.Kind == TerrainKind.BridgeCandidate))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Geometry geometry = transform.Transform(reader.Read(bridge.Wkb));
+            Point anchor = geometry is LineString or MultiLineString
+                ? new Point(new LengthIndexedLine(geometry).ExtractPoint(geometry.Length / 2))
+                : geometry.InteriorPoint;
+            GeometryFeature label = new(anchor);
+            label[MapAnnotationLayer.LabelKeyField] = $"bridge/{bridge.Id.ToString(CultureInfo.InvariantCulture)}";
+            label.Styles.Add(MapsuiStyleFactory.MapLabel("Мост", new Color(77, 91, 99),
+                new Brush(MapsuiStyleFactory.MapBackground), new Offset(0, 16), MapsuiStyleFactory.CrossingSymbolMaxResolution));
+            annotations.Add(label);
+        }
+        foreach (MapFeature gas in unique.Where(feature => feature.Kind == TerrainKind.GasPipelineCrossingCandidate))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Geometry geometry = transform.Transform(reader.Read(gas.Wkb));
+            Point anchor = geometry is LineString or MultiLineString
+                ? new Point(new LengthIndexedLine(geometry).ExtractPoint(geometry.Length / 2))
+                : geometry.InteriorPoint;
+            GeometryFeature marker = new(anchor);
+            marker[MapAnnotationLayer.SymbolKeyField] = $"gas/{gas.Id.ToString(CultureInfo.InvariantCulture)}";
+            marker.Styles.Add(new SymbolStyle
+            {
+                SymbolType = SymbolType.Image,
+                BitmapId = GasLabelSymbol.BitmapId,
+                RotateWithMap = true,
+                MaxVisible = MapsuiStyleFactory.CrossingSymbolMaxResolution
+            });
+            annotations.Add(marker);
+        }
+        foreach (MapFeature settlement in unique.Where(feature => feature.Kind == TerrainKind.Settlement
+            && !string.IsNullOrWhiteSpace(feature.Name)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            GeometryFeature label = new(transform.Transform(reader.Read(settlement.Wkb)).Centroid);
+            label[MapAnnotationLayer.LabelKeyField] = $"settlement/{settlement.Id.ToString(CultureInfo.InvariantCulture)}";
+            label.Styles.Add(MapsuiStyleFactory.MapLabel(settlement.Name,
+                new Color(57, 70, 61), new Brush(new Color(255, 255, 255, 180)),
+                new Offset(0, 0), double.MaxValue));
+            annotations.Add(label);
+        }
+        for (int index = 0; index < annotations.Count; index++)
+        {
+            annotations[index][MapAnnotationLayer.OrderField] = index;
+        }
+        return annotations.ToArray();
+    }
+
+    internal static IFeature[] PrepareUnderpassMarkers(
+        IReadOnlyList<MapFeature> features,
+        CancellationToken cancellationToken)
+    {
+        WKBReader reader = new();
+        MercatorTransformer transform = new();
+        Dictionary<long, NetTopologySuite.Geometries.Geometry> roads = features
+            .Where(feature => feature.Kind == TerrainKind.Road)
+            .ToDictionary(feature => feature.Id, feature => transform.Transform(reader.Read(feature.Wkb)));
+        HashSet<(long Network, long Node)> markedNodes = [];
+        HashSet<long> labelledNetworks = [];
+        return features
+            .Where(feature => feature.Kind == TerrainKind.PedestrianUnderpassCandidate)
+            .SelectMany(feature =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                NetTopologySuite.Geometries.Geometry source = transform.Transform(reader.Read(feature.Wkb));
+                NetTopologySuite.Geometries.Geometry span = DisplayUnderpassSpan(feature, source, roads);
+                return EntranceMarkers(feature, span, markedNodes, labelledNetworks);
+            })
+            .ToArray();
+    }
+
+    private static IEnumerable<IFeature> EntranceMarkers(MapFeature feature,
+        NetTopologySuite.Geometries.Geometry geometry, HashSet<(long Network, long Node)> markedNodes,
+        HashSet<long> labelledNetworks)
+    {
+        if (feature.UnderpassTopology is not { } topology)
+        {
+            yield return CreateUnderpassMarker(geometry, feature.Id);
+            yield break;
+        }
+        Coordinate[] coordinates = geometry.Coordinates;
+        for (int i = 0; i < topology.NodeIds.Count; i++)
+        {
+            long node = topology.NodeIds[i];
+            if (!topology.EntranceNodeIds.Contains(node) || !markedNodes.Add((topology.NetworkId, node)))
+            {
+                continue;
+            }
+            GeometryFeature marker = CreateUnderpassMarker(new Point(coordinates[i]), topology.NetworkId);
+            if (!labelledNetworks.Add(topology.NetworkId))
+            {
+                foreach (LabelStyle label in marker.Styles.OfType<LabelStyle>().ToArray())
+                {
+                    marker.Styles.Remove(label);
+                }
+            }
+            yield return marker;
+        }
+    }
+
+    private static GeometryFeature CreateUnderpassMarker(NetTopologySuite.Geometries.Geometry geometry, long networkId)
+    {
+        GeometryFeature marker = new(geometry.Centroid);
+        marker[MapAnnotationLayer.LabelKeyField] = $"underpass/{networkId.ToString(CultureInfo.InvariantCulture)}";
+        marker[MapAnnotationLayer.CacheAnchorField] = true;
+        marker.Styles.Add(new SymbolStyle
+        {
+            SymbolType = SymbolType.Image,
+            BitmapId = UnderpassSymbolId.Value,
+            RotateWithMap = false,
+            SymbolScale = 0.75,
+            MaxVisible = MapsuiStyleFactory.CrossingSymbolMaxResolution
+        });
+        marker.Styles.Add(MapsuiStyleFactory.MapLabel("Подземный переход", Color.White,
+            new Brush(new Color(26, 111, 210)), new Offset(0, 20), MapsuiStyleFactory.UnderpassLabelMaxResolution));
+        return marker;
+    }
+
+    private static NetTopologySuite.Geometries.Geometry DisplayUnderpassSpan(
+        MapFeature candidate,
+        NetTopologySuite.Geometries.Geometry source,
+        Dictionary<long, NetTopologySuite.Geometries.Geometry> roads)
+    {
+        if (candidate.UnderpassTopology is not null || source is not LineString line || candidate.UnderpassRoadIds is null)
+        {
+            return source;
+        }
+
+        foreach (long roadId in candidate.UnderpassRoadIds)
+        {
+            if (!roads.TryGetValue(roadId, out NetTopologySuite.Geometries.Geometry? road))
+            {
+                continue;
+            }
+
+            NetTopologySuite.Geometries.Geometry contact = line.Intersection(road);
+            if (contact is not Point point)
+            {
+                continue;
+            }
+
+            LengthIndexedLine indexed = new(line);
+            double index = indexed.Project(point.Coordinate);
+            double start = Math.Max(indexed.StartIndex, index - UnderpassDisplayHalfLengthMetres);
+            double end = Math.Min(indexed.EndIndex, index + UnderpassDisplayHalfLengthMetres);
+            return indexed.ExtractLine(start, end);
+        }
+
+        return source;
     }
 
     public void SetPoints(IReadOnlyList<WaypointRow> points)
@@ -439,6 +727,116 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         _control.RefreshGraphics();
     }
 
+    public void SetElevationCursor(GeoCoordinate? coordinate)
+    {
+        if (coordinate is { } sample)
+        {
+            GeometryFeature marker = new(new Point(Project(sample)));
+            marker.Styles.Add(new SymbolStyle
+            {
+                SymbolType = SymbolType.Ellipse,
+                SymbolScale = 0.72,
+                Fill = new Brush(new Color(168, 82, 19)),
+                Outline = new Pen(Color.White, 2)
+            });
+            _elevationCursor.Features = [marker];
+        }
+        else
+        {
+            _elevationCursor.Features = [];
+        }
+        _elevationCursor.DataHasChanged();
+        _control.RefreshGraphics();
+    }
+
+    public void SetProgress(RouteProgressState? progress)
+    {
+        _progress.Features = progress?.CoveredGeometry
+            .Where(geometry => geometry.Count >= 2)
+            .Select(geometry =>
+            {
+                GeometryFeature feature = new(new LineString(geometry.Select(Project).ToArray()));
+                feature.Styles.Add(new VectorStyle
+                {
+                    Line = new Pen(new Color(38, 166, 91), 7)
+                    {
+                        PenStrokeCap = PenStrokeCap.Round
+                    }
+                });
+                return (IFeature)feature;
+            })
+            .ToArray() ?? [];
+        _progress.DataHasChanged();
+        _control.RefreshGraphics();
+    }
+
+    public void SetLocation(
+        LocationMeasurement? location,
+        HeadingMeasurement? heading,
+        bool isInsideCoverage)
+    {
+        _lastLocation = location;
+        _lastHeading = heading;
+        _lastLocationInsideCoverage = isInsideCoverage;
+        RenderLocation(isInsideCoverage);
+    }
+
+    private void RenderLocation(bool isInsideCoverage)
+    {
+        LocationMeasurement? location = _lastLocation;
+        if (location is null)
+        {
+            _location.Features = Array.Empty<IFeature>();
+            _location.DataHasChanged();
+            _control.RefreshGraphics();
+            return;
+        }
+
+        List<IFeature> features = [];
+        Coordinate center = Project(location.Coordinate);
+        if (double.IsFinite(location.AccuracyMetres) && location.AccuracyMetres > 0)
+        {
+            GeometryFeature accuracy = new(CreateCircle(center, location.AccuracyMetres));
+            accuracy.Styles.Add(new VectorStyle
+            {
+                Fill = new Brush(new Color(32, 112, 220, isInsideCoverage ? (byte)55 : (byte)35)),
+                Outline = new Pen(new Color(32, 112, 220, 110), 1)
+            });
+            features.Add(accuracy);
+        }
+
+        if (_lastHeading is { IsReliable: true } reliable)
+        {
+            double radius = Math.Max(location.AccuracyMetres * 1.8, 45);
+            // The sector is world geometry. Mapsui applies viewport rotation when
+            // rendering it, just as it does for the route and the north direction.
+            GeometryFeature sector = new(CreateHeadingSector(center, reliable.Degrees, radius));
+            sector.Styles.Add(new VectorStyle
+            {
+                Fill = new Brush(new Color(32, 112, 220, 70)),
+                Outline = null
+            });
+            features.Add(sector);
+        }
+
+        GeometryFeature marker = new(new Point(center));
+        marker.Styles.Add(new SymbolStyle
+        {
+            Fill = new Brush(new Color(32, 112, 220)),
+            Outline = new Pen(Color.White, 2),
+            SymbolScale = 1.1
+        });
+        features.Add(marker);
+        _location.Features = features;
+        _location.DataHasChanged();
+        if (_following)
+        {
+            CenterOnLocation();
+        }
+
+        _control.RefreshGraphics();
+    }
+
     public void SetRoadContacts(IReadOnlyList<RouteRoadContact> contacts)
     {
         List<IFeature> features = [];
@@ -475,22 +873,40 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     public void ZoomIn()
     {
-        _cameraWasUsed = true;
+        UserUsedCamera();
         _control.Map.Navigator.ZoomIn();
     }
 
     public void ZoomOut()
     {
-        _cameraWasUsed = true;
+        UserUsedCamera();
         _control.Map.Navigator.ZoomOut();
     }
 
     public void ResetNorth()
-        => SetRotation(0);
+    {
+        UserUsedCamera();
+        SetRotation(0);
+    }
+
+    public void CenterOnLocation()
+    {
+        if (_lastLocation is not { } location)
+        {
+            return;
+        }
+
+        _following = true;
+        _cameraWasUsed = true;
+        Coordinate point = Project(location.Coordinate);
+        _control.Map.Navigator.CenterOn(new MPoint(point.X, point.Y));
+        _control.RefreshGraphics();
+    }
 
     private void SetRotation(double rotation)
     {
         _control.Map.Navigator.RotateTo(rotation, 0);
+        RenderLocation(_lastLocationInsideCoverage);
         // Navigator updates its state immediately, but Avalonia may retain the previous
         // raster frame until the next pointer event unless graphics are invalidated.
         _control.RefreshGraphics();
@@ -511,6 +927,45 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         return new(lat, lon);
     }
 
+    private void UserUsedCamera()
+    {
+        bool wasFollowing = _following;
+        _cameraWasUsed = true;
+        _following = false;
+        if (wasFollowing)
+        {
+            ManualCameraUsed?.Invoke();
+        }
+    }
+
+    private static Polygon CreateCircle(Coordinate center, double radius)
+    {
+        Coordinate[] points = Enumerable.Range(0, 33)
+            .Select(index =>
+            {
+                double angle = index * Math.PI * 2 / 32;
+                return new Coordinate(center.X + Math.Cos(angle) * radius,
+                    center.Y + Math.Sin(angle) * radius);
+            })
+            .ToArray();
+        return new GeometryFactory().CreatePolygon(points);
+    }
+
+    private static Polygon CreateHeadingSector(Coordinate center, double headingDegrees, double radius)
+    {
+        List<Coordinate> points = [center];
+        for (int index = -6; index <= 6; index++)
+        {
+            double angle = (headingDegrees + index * 5) * Math.PI / 180;
+            points.Add(new Coordinate(
+                center.X + Math.Sin(angle) * radius,
+                center.Y + Math.Cos(angle) * radius));
+        }
+
+        points.Add(center);
+        return new GeometryFactory().CreatePolygon(points.ToArray());
+    }
+
     private void OnViewportChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         Viewport viewport = _control.Map.Navigator.Viewport;
@@ -528,6 +983,18 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             screenNorth.X - screenCenter.X) * 180 / Math.PI + 90;
         _northIndicatorRotationChanged.OnNext(northAngle);
         NorthIndicatorRotationChanged?.Invoke(northAngle);
+
+        if (MapViewportState.TryCreate(
+                viewport.CenterX,
+                viewport.CenterY,
+                viewport.Resolution,
+                viewport.Rotation,
+                out MapViewportState? state)
+            && state is { } validState)
+        {
+            CurrentViewportState = validState;
+            _viewportStateChanged.OnNext(validState);
+        }
 
         if (_tiledBase is not null)
         {
@@ -593,6 +1060,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         _waypointSelected.OnCompleted();
         _northIndicatorRotationChanged.OnCompleted();
         _routeVertexSelected.OnCompleted();
+        _viewportStateChanged.OnCompleted();
         _featurePreparation.Cancel();
         _featurePreparation.Dispose();
         _tiledBase?.AbortFetch();
@@ -612,6 +1080,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         _waypointSelected.Dispose();
         _northIndicatorRotationChanged.Dispose();
         _routeVertexSelected.Dispose();
+        _viewportStateChanged.Dispose();
     }
 
 }

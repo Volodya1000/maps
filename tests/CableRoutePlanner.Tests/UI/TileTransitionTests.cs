@@ -14,6 +14,129 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class TileTransitionTests
 {
+    [Fact]
+    public void MissingOverviewUsesFourCachedChildrenUntilItsOwnTileIsReady()
+    {
+        using var strategy = new FadingTileRenderFetchStrategy();
+        using var cache = new MemoryCache<IFeature?>(8, 16);
+        var schema = new GlobalSphericalMercator();
+        (_, TileInfo parent) = Tiles(schema);
+        TileInfo[] children = schema.GetTileInfos(parent.Extent, 15).ToArray();
+        Assert.Equal(4, children.Length);
+        SKColor[] colors = [SKColors.Blue, SKColors.Yellow, SKColors.Green, SKColors.Magenta];
+        for (int index = 0; index < children.Length; index++)
+        {
+            cache.Add(children[index].Index, Raster(children[index], colors[index]));
+        }
+
+        double resolution = schema.Resolutions[14].UnitsPerPixel;
+        var viewport = new Viewport(parent.Extent.CenterX, parent.Extent.CenterY, resolution, 37, 512, 512);
+        using SKBitmap pending = Render(strategy.Get(Rect(parent.Extent), resolution, schema, cache), viewport);
+        cache.Add(parent.Index, Raster(parent, SKColors.Red));
+        using SKBitmap loaded = Render(strategy.Get(Rect(parent.Extent), resolution, schema, cache), viewport);
+
+        for (int index = 0; index < children.Length; index++)
+        {
+            MPoint screen = viewport.WorldToScreen(children[index].Extent.CenterX, children[index].Extent.CenterY);
+            Assert.Equal(colors[index], pending.GetPixel((int)screen.X, (int)screen.Y));
+            Assert.Equal(SKColors.Red, loaded.GetPixel((int)screen.X, (int)screen.Y));
+        }
+    }
+
+    [Theory]
+    [InlineData(14)]
+    [InlineData(12)]
+    public void ZoomOutKeepsPriorDetailOverCoarseCoverageUntilTheRequestedTileArrives(int targetLevel)
+    {
+        using var strategy = new FadingTileRenderFetchStrategy();
+        using var cache = new MemoryCache<IFeature?>(8, 16);
+        var schema = new GlobalSphericalMercator();
+        (TileInfo child, _) = Tiles(schema);
+        cache.Add(child.Index, Raster(child, SKColors.Blue));
+        _ = strategy.Get(Rect(child.Extent), schema.Resolutions[15].UnitsPerPixel, schema, cache);
+        var point = new Extent(child.Extent.CenterX, child.Extent.CenterY, child.Extent.CenterX, child.Extent.CenterY);
+        TileInfo target = Assert.Single(schema.GetTileInfos(point, targetLevel));
+        TileInfo ancestor = Assert.Single(schema.GetTileInfos(point, targetLevel - 1));
+        cache.Add(ancestor.Index, Raster(ancestor, SKColors.Green));
+        double resolution = schema.Resolutions[targetLevel].UnitsPerPixel;
+        var viewport = new Viewport(target.Extent.CenterX, target.Extent.CenterY, resolution, 0, 256, 256);
+        MPoint detail = viewport.WorldToScreen(child.Extent.CenterX, child.Extent.CenterY);
+
+        using SKBitmap pending = Render(strategy.Get(Rect(target.Extent), resolution, schema, cache), viewport);
+        Assert.Equal(SKColors.Blue, pending.GetPixel((int)detail.X, (int)detail.Y));
+        Assert.Equal(SKColors.Green, pending.GetPixel(255 - (int)detail.X, 255 - (int)detail.Y));
+
+        cache.Add(target.Index, Raster(target, SKColors.Red));
+        using SKBitmap loaded = Render(strategy.Get(Rect(target.Extent), resolution, schema, cache), viewport);
+        Assert.Equal(SKColors.Red, loaded.GetPixel((int)detail.X, (int)detail.Y));
+        Assert.Equal(SKColors.Red, loaded.GetPixel(255 - (int)detail.X, 255 - (int)detail.Y));
+    }
+
+    [Fact]
+    public void ReversingZoomKeepsTheChildThatWasAlreadyDrawnOpaque()
+    {
+        using var strategy = new FadingTileRenderFetchStrategy(new ManualClock());
+        using var cache = new MemoryCache<IFeature?>(8, 16);
+        var schema = new GlobalSphericalMercator();
+        (TileInfo child, TileInfo parent) = Tiles(schema);
+        cache.Add(child.Index, Raster(child, SKColors.Blue));
+        Assert.Single(strategy.Get(Rect(child.Extent), schema.Resolutions[14].UnitsPerPixel, schema, cache));
+        cache.Add(parent.Index, Raster(parent, SKColors.Red));
+
+        double resolution = schema.Resolutions[15].UnitsPerPixel;
+        var viewport = new Viewport(child.Extent.CenterX, child.Extent.CenterY, resolution, 0, 256, 256);
+        using SKBitmap zoomed = Render(strategy.Get(Rect(child.Extent), resolution, schema, cache), viewport);
+
+        Assert.Equal(SKColors.Blue, zoomed.GetPixel(128, 128));
+        Assert.False(strategy.IsAnimating);
+    }
+
+    [Fact]
+    public void MissingOverviewUsesNearestAvailableDescendantForEachPortion()
+    {
+        using var strategy = new FadingTileRenderFetchStrategy();
+        using var cache = new MemoryCache<IFeature?>(8, 16);
+        var schema = new GlobalSphericalMercator();
+        (TileInfo child, TileInfo parent) = Tiles(schema);
+        cache.Add(child.Index, Raster(child, SKColors.Blue));
+        _ = strategy.Get(Rect(child.Extent), schema.Resolutions[15].UnitsPerPixel, schema, cache);
+        cache.Add(parent.Index, Raster(parent, SKColors.Red));
+        _ = strategy.Get(Rect(parent.Extent), schema.Resolutions[14].UnitsPerPixel, schema, cache);
+        double resolution = schema.Resolutions[12].UnitsPerPixel;
+        var viewport = new Viewport(child.Extent.CenterX, child.Extent.CenterY, resolution, 0, 256, 256);
+
+        using SKBitmap overview = Render(strategy.Get(Rect(parent.Extent), resolution, schema, cache), viewport);
+
+        Assert.Equal(SKColors.Red, overview.GetPixel(128, 128));
+    }
+
+    private static SKBitmap Render(IEnumerable<IFeature> features, Viewport viewport)
+    {
+        using var layer = new MemoryLayer { Features = features, Style = null };
+        using MemoryStream image = new MapRenderer().RenderToBitmapStream(viewport, [layer]);
+        return SKBitmap.Decode(image.ToArray());
+    }
+
+    [Fact]
+    public void ClosingTransitionReleasesTheDecodedNativeTile()
+    {
+        using var strategy = new FadingTileRenderFetchStrategy();
+        using var cache = new MemoryCache<IFeature?>(8, 16);
+        var schema = new GlobalSphericalMercator();
+        (TileInfo child, _) = Tiles(schema);
+        cache.Add(child.Index, Raster(child, SKColors.Blue));
+        double resolution = schema.Resolutions[15].UnitsPerPixel;
+        var view = new Viewport(child.Extent.CenterX, child.Extent.CenterY, resolution, 0, 256, 256);
+        IFeature feature = Assert.Single(strategy.Get(Rect(child.Extent), resolution, schema, cache));
+        using SKBitmap rendered = Render([feature], view);
+        Mapsui.Styles.RasterStyle style = Assert.IsType<Mapsui.Styles.RasterStyle>(Assert.Single(feature.Styles));
+        SKImage decoded = Assert.IsType<BitmapInfo>(Assert.Single(style.TileCache).Value).Bitmap!;
+
+        strategy.Dispose();
+
+        Assert.Equal(IntPtr.Zero, decoded.Handle);
+    }
+
     [Theory]
     [InlineData(0, 255, 0, true)]
     [InlineData(100, 128, 127, true)]
