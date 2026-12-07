@@ -30,6 +30,9 @@ internal sealed class MapAnnotationFeatureProvider(IGeodataRepository geodata) :
         IReadOnlyList<MapFeature> features = fetchInfo.Resolution > MapsuiStyleFactory.CrossingSymbolMaxResolution
             ? await geodata.QuerySettlementsAsync(bounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false)
             : await geodata.QueryMapAsync(bounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false);
-        return MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None);
+        IReadOnlyList<MetroStation> stations = fetchInfo.Resolution <= CityMapAnnotations.MetroSymbolMaxResolution
+            ? await geodata.QueryMetroStationsAsync(bounds, CancellationToken.None).ConfigureAwait(false)
+            : [];
+        return MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None, stations, extent);
     }
 }

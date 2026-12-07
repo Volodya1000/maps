@@ -443,10 +443,12 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     }
 
     internal static IFeature[] PrepareAnnotations(
-        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken)
+        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken,
+        IReadOnlyList<MetroStation>? stations = null, MRect? annotationExtent = null)
     {
         MapFeature[] unique = features.DistinctBy(feature => feature.Id).OrderBy(feature => feature.Id).ToArray();
-        List<IFeature> annotations = [.. PrepareUnderpassMarkers(unique, cancellationToken)];
+        List<IFeature> annotations = [.. CityMapAnnotations.Stations(stations ?? []),
+            .. PrepareUnderpassMarkers(unique, cancellationToken)];
         WKBReader reader = new();
         MercatorTransformer transform = new();
         foreach (MapFeature bridge in unique.Where(feature => feature.Kind == TerrainKind.BridgeCandidate))
@@ -491,6 +493,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 new Offset(0, 0), double.MaxValue));
             annotations.Add(label);
         }
+        annotations.AddRange(CityMapAnnotations.Streets(unique, cancellationToken, annotationExtent));
         for (int index = 0; index < annotations.Count; index++)
         {
             annotations[index][MapAnnotationLayer.OrderField] = index;
