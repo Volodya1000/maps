@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--package", required=True)
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--base-apk-directory", type=Path)
+    parser.add_argument("--original-apk-directory", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -84,6 +85,13 @@ def main():
     run("adb", "shell", "wm", "density", "160")
     run("adb", "shell", "settings", "put", "system", "screen_off_timeout", "600000")
     variants = []
+    if args.original_apk_directory:
+        candidates = list(args.original_apk_directory.glob("*-Signed.apk"))
+        if len(candidates) != 1:
+            raise ValueError("Expected one original Signed APK")
+        variants.append(
+            ("original", "by.cablerouteplanner.rotationoriginal", candidates[0])
+        )
     if args.base_apk_directory:
         candidates = list(args.base_apk_directory.glob("*-Signed.apk"))
         if len(candidates) != 1:
