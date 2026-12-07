@@ -4,6 +4,7 @@ using CableRoutePlanner.UI.MapAdapters;
 using CableRoutePlanner.UI.Views;
 using CableRoutePlanner.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ReactiveUI;
 
 namespace CableRoutePlanner.UI;
@@ -23,6 +24,11 @@ public static class PresentationServiceCollectionExtensions
         {
             services.AddSingleton(clipboard);
         }
+        services.TryAddSingleton<ILocationService>(_ => new DisabledLocationService());
+        services.TryAddSingleton<IHeadingService>(_ => new DisabledHeadingService());
+        services.AddSingleton<ILocationController, LocationController>();
+        services.AddSingleton<TrackingViewModel>();
+        services.AddSingleton<ITrackingViewModel>(provider => provider.GetRequiredService<TrackingViewModel>());
         services.AddSingleton<IScreen, NavigationHost>();
         services.AddSingleton<IMapAreaLoader, MapAreaLoader>();
         services.AddSingleton<IRouteCalculationService>(provider => new RouteCalculationService(
@@ -31,6 +37,7 @@ public static class PresentationServiceCollectionExtensions
             () => provider.GetRequiredService<IGeodataRepository>().Info.Bounds));
         services.AddSingleton<MapViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<SavedRoutesViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter>>(
             provider => (control, bounds) => new MapsuiMapAdapter(
@@ -39,10 +46,12 @@ public static class PresentationServiceCollectionExtensions
                 provider.GetRequiredService<IGeodataRepository>()));
         services.AddTransient<MapView>();
         services.AddTransient<SettingsView>();
+        services.AddTransient<SavedRoutesView>();
         services.AddTransient<ShellView>();
         services.AddSingleton<Func<MapView>>(provider => () => provider.GetRequiredService<MapView>());
         services.AddSingleton<Func<SettingsView>>(provider => () => provider.GetRequiredService<SettingsView>());
         services.AddSingleton<Func<ShellView>>(provider => () => provider.GetRequiredService<ShellView>());
+        services.AddSingleton<Func<SavedRoutesView>>(provider => () => provider.GetRequiredService<SavedRoutesView>());
         services.AddSingleton<TypedViewLocator>();
         services.AddSingleton(provider => new StartupLoader(
             prepareData,

@@ -4,7 +4,8 @@ namespace CableRoutePlanner.Application;
 
 public sealed class PlanningSession(
     IRoutePlanner planner,
-    IPointPlacementValidator pointPlacementValidator) : IPlanningSession
+    IPointPlacementValidator pointPlacementValidator,
+    IRouteElevationAnalyzer? elevationAnalyzer = null) : IPlanningSession
 {
     public const int MaximumWaypointCount = 100;
 
@@ -12,6 +13,7 @@ public sealed class PlanningSession(
         pointPlacementValidator ?? throw new ArgumentNullException(nameof(pointPlacementValidator));
 
     private readonly List<Waypoint> _points = [];
+    private long _replacementRevision;
 
     public IReadOnlyList<Waypoint> Points => _points.AsReadOnly();
 
@@ -22,7 +24,12 @@ public sealed class PlanningSession(
 
     public async Task<Waypoint> AddAsync(GeoCoordinate coordinate, CancellationToken cancellationToken)
     {
+        long replacementRevision = _replacementRevision;
         await _pointPlacementValidator.ValidateAsync(coordinate, cancellationToken).ConfigureAwait(false);
+        if (replacementRevision != _replacementRevision)
+        {
+            throw new PlanningException("Рабочий маршрут заменён. Изменение точки отменено.");
+        }
         cancellationToken.ThrowIfCancellationRequested();
         if (_points.Count >= MaximumWaypointCount)
         {
@@ -43,7 +50,12 @@ public sealed class PlanningSession(
             throw new PlanningException("Точка не найдена.");
         }
 
+        long replacementRevision = _replacementRevision;
         await _pointPlacementValidator.ValidateAsync(coordinate, cancellationToken).ConfigureAwait(false);
+        if (replacementRevision != _replacementRevision)
+        {
+            throw new PlanningException("Рабочий маршрут заменён. Изменение точки отменено.");
+        }
         cancellationToken.ThrowIfCancellationRequested();
         _points[index] = _points[index] with
         {
@@ -79,6 +91,16 @@ public sealed class PlanningSession(
         Revision++;
     }
 
+    public void Restore(IReadOnlyList<Waypoint> points)
+    {
+        SavedRoute.ValidatePoints(points);
+        Waypoint[] snapshot = points.ToArray();
+        _points.Clear();
+        _points.AddRange(snapshot);
+        _replacementRevision++;
+        Revision++;
+    }
+
     public async Task<IReadOnlyList<RouteAlternative>> BuildAsync(
         RoutingOptions options,
         CancellationToken cancellationToken)
@@ -93,12 +115,28 @@ public sealed class PlanningSession(
         long revision = Revision;
         GeoCoordinate[] coordinates = _points.Select(p => p.Coordinate).ToArray();
         IReadOnlyList<RouteAlternative> result = await planner.PlanAsync(coordinates, options, cancellationToken).ConfigureAwait(false);
+        EnsureCurrentCalculation(revision, cancellationToken);
+        if (elevationAnalyzer is null)
+        {
+            return result;
+        }
+
+        RouteAlternative[] enriched = new RouteAlternative[result.Count];
+        for (int index = 0; index < enriched.Length; index++)
+        {
+            enriched[index] = await elevationAnalyzer.AnalyzeAsync(result[index], cancellationToken).ConfigureAwait(false);
+            EnsureCurrentCalculation(revision, cancellationToken);
+        }
+
+        return Array.AsReadOnly(enriched);
+    }
+
+    private void EnsureCurrentCalculation(long revision, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         if (Revision != revision)
         {
             throw new PlanningException("Точки изменились во время расчёта. Постройте маршруты заново.");
         }
-
-        return result;
     }
 }

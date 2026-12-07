@@ -12,6 +12,8 @@ import time
 from pathlib import Path
 
 PACKAGE = "by.cablerouteplanner.app"
+# Country startup includes DEM extraction, SHA-256 and full SQLite integrity_check.
+FULL_MAP_SETTLE_SECONDS = 600
 
 
 def file_digest(path):
@@ -32,7 +34,15 @@ def main():
     parser.add_argument("--launches", type=int, default=3)
     parser.add_argument("--settle-seconds", type=int, default=10)
     parser.add_argument("--wait-map-ready", action="store_true")
+    parser.add_argument(
+        "--full-map",
+        action="store_true",
+        help="Use the full-country validation budget; requires --wait-map-ready.",
+    )
     args = parser.parse_args()
+    if args.full_map and not args.wait_map_ready:
+        parser.error("--full-map requires --wait-map-ready")
+    settle_seconds = FULL_MAP_SETTLE_SECONDS if args.full_map else args.settle_seconds
     args.output.mkdir(parents=True, exist_ok=True)
     apk = args.apk
     if apk is None:
@@ -45,7 +55,9 @@ def main():
     if not apk.is_file():
         parser.error("APK does not exist")
 
-    def adb(*command, check=True, binary=False, timeout=90):
+    def adb(
+        *command, check=True, binary=False, timeout=90, failure_prefix="adb-failure"
+    ):
         result = subprocess.run(
             [args.adb, *command],
             capture_output=True,
@@ -53,14 +65,25 @@ def main():
             timeout=timeout,
         )
         if check and result.returncode:
-            raise RuntimeError(
-                f"adb {command}: stdout={result.stdout!r}; stderr={result.stderr!r}"
+            (args.output / f"{failure_prefix}.stdout").write_bytes(
+                result.stdout if binary else result.stdout.encode("utf-8")
+            )
+            (args.output / f"{failure_prefix}.stderr").write_bytes(
+                result.stderr if binary else result.stderr.encode("utf-8")
+            )
+            raise subprocess.CalledProcessError(
+                result.returncode,
+                result.args,
+                output=result.stdout,
+                stderr=result.stderr,
             )
         return result.stdout
 
     report = dict(
         package=args.package,
         sha256=file_digest(apk),
+        apk_bytes=apk.stat().st_size,
+        install_seconds=None,
         launches=[],
         success=False,
     )
@@ -70,7 +93,9 @@ def main():
             "shell", "getprop", "ro.build.version.release"
         ).strip()
         report["abi"] = adb("shell", "getprop", "ro.product.cpu.abi").strip()
+        install_started = time.perf_counter()
         adb("install", "-r", str(apk), timeout=600)
+        report["install_seconds"] = time.perf_counter() - install_started
         resolved = adb(
             "shell",
             "cmd",
@@ -97,13 +122,16 @@ def main():
         for index in range(args.launches):
             adb("shell", "am", "force-stop", args.package)
             adb("logcat", "-c")
+            launch_started = time.perf_counter()
             start = adb("shell", "am", "start", "-W", "-n", component, timeout=180)
+            activity_start_seconds = time.perf_counter() - launch_started
             if "Error:" in start or "Exception" in start:
                 raise RuntimeError("Activity start failed: " + start)
             # Keep observing after am start: AppCompat failures can occur just after it returns.
             map_ready = None
+            map_ready_seconds = None
             observation_seconds = (
-                args.settle_seconds if args.wait_map_ready or index == 0 else 15
+                settle_seconds if args.wait_map_ready or index == 0 else 15
             )
             for _ in range(observation_seconds):
                 time.sleep(1)
@@ -111,7 +139,7 @@ def main():
                 if not pid:
                     raise RuntimeError("Application died after launching Activity")
                 if args.wait_map_ready:
-                    current_logs = adb("logcat", "-d", "-v", "brief")
+                    current_logs = adb("logcat", "-d", f"--pid={pid}", "-v", "brief")
                     map_ready = next(
                         (
                             line
@@ -121,6 +149,7 @@ def main():
                         None,
                     )
                     if map_ready:
+                        map_ready_seconds = time.perf_counter() - launch_started
                         time.sleep(
                             2
                         )  # Allow the next map frame to be presented before capture.
@@ -141,7 +170,7 @@ def main():
                 raise RuntimeError(
                     "Application Activity is not resumed: " + "\n".join(resumed)
                 )
-            logs = adb("logcat", "-d", "-v", "threadtime")
+            logs = adb("logcat", "-d", f"--pid={pid}", "-v", "threadtime")
             (args.output / f"launch-{index + 1}.logcat.txt").write_text(logs)
             # The crash buffer avoids false positives from unrelated system services.
             crashes = adb("logcat", "-b", "crash", "-d")
@@ -156,11 +185,27 @@ def main():
                     pid=pid,
                     resumed=resumed,
                     map_ready=map_ready,
+                    activity_start_seconds=activity_start_seconds,
+                    map_ready_seconds=map_ready_seconds,
                 )
             )
         report["success"] = True
     except Exception as error:
         report["error"] = str(error)
+        if isinstance(error, subprocess.CalledProcessError):
+            report["adb_failure"] = dict(command=error.cmd, returncode=error.returncode)
+        try:
+            (args.output / "failure.png").write_bytes(
+                adb(
+                    "exec-out",
+                    "screencap",
+                    "-p",
+                    binary=True,
+                    failure_prefix="capture-failure",
+                )
+            )
+        except (OSError, subprocess.SubprocessError) as capture_error:
+            report["capture_error"] = str(capture_error)
         raise
     finally:
         try:

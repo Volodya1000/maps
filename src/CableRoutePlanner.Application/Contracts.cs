@@ -3,7 +3,20 @@ using CableRoutePlanner.Domain;
 namespace CableRoutePlanner.Application;
 
 // Geometry is portable WKB in EPSG:4326; neither Domain nor ViewModels reference a GIS library.
-public sealed record MapFeature(long Id, TerrainKind Kind, byte[] Wkb, string Name, string? ApprovalId = null);
+public sealed record MapFeature(long Id, TerrainKind Kind, byte[] Wkb, string Name, string? ApprovalId = null, IReadOnlyList<long>? UnderpassRoadIds = null, UnderpassTopology? UnderpassTopology = null)
+{
+    /// <summary>Mapped bridge and connected approaches used only for the water passage.</summary>
+    public byte[]? WaterCrossingWkb { get; init; }
+
+    /// <summary>Verified OSM node identities shared by this roof perimeter and underpass entrances.</summary>
+    public IReadOnlyList<long>? UnderpassRoofEntranceNodeIds { get; init; }
+
+    /// <summary>Confirmed underground networks with geometry beneath this explicitly elevated roof.</summary>
+    public IReadOnlyList<long>? UnderpassElevatedRoofNetworkIds { get; init; }
+}
+
+/// <summary>Source OSM node identities; entrances are terminal underground nodes shared with mapped surface pedestrian ways.</summary>
+public sealed record UnderpassTopology(long NetworkId, IReadOnlyList<long> NodeIds, IReadOnlyList<long> EntranceNodeIds);
 
 public sealed record DataPackageInfo(
     string RegionId,
@@ -27,6 +40,19 @@ public interface IGeodataRepository
         GeoBounds bounds,
         double metresPerPixel,
         CancellationToken cancellationToken) => QueryAsync(bounds, cancellationToken);
+
+    async Task<IReadOnlyList<MapFeature>> QuerySettlementsAsync(
+        GeoBounds bounds, double metresPerPixel, CancellationToken cancellationToken) =>
+        (await QueryMapAsync(bounds, metresPerPixel, cancellationToken).ConfigureAwait(false))
+        .Where(feature => feature.Kind == TerrainKind.Settlement && !string.IsNullOrWhiteSpace(feature.Name)).ToArray();
+}
+
+public sealed record MapPreviewImage(GeoBounds Bounds, byte[] Png);
+
+public interface IMapPreviewRepository
+{
+    MapPreviewImage? Overview { get; }
+    Task<IReadOnlyList<MapPreviewImage>> QueryPreviewsAsync(GeoBounds bounds, CancellationToken cancellationToken);
 }
 
 public interface IRoutePlanner
@@ -56,14 +82,23 @@ public enum PlanningErrorReason
     BlockedTerrain,
     GridConnectionUnavailable,
     NoRouteInSearchArea,
-    ResourceLimit
+    ResourceLimit,
+    RouteLengthLimitExceeded
 }
+
+public sealed record ProfileSearchFailure(string Profile, PlanningException Error);
 
 public sealed class PlanningException : Exception
 {
     public PlanningErrorReason Reason { get; }
 
     public TerrainKind? TerrainKind { get; }
+
+    public double? ActualRouteLengthMetres { get; init; }
+
+    public double? MaximumRouteLengthMetres { get; init; }
+
+    public IReadOnlyList<ProfileSearchFailure> SearchFailures { get; init; } = [];
 
     public PlanningException()
     {
@@ -74,8 +109,9 @@ public sealed class PlanningException : Exception
     {
     }
 
-    public PlanningException(string message, PlanningErrorReason reason, TerrainKind? terrainKind = null)
-        : base(message)
+    public PlanningException(string message, PlanningErrorReason reason, TerrainKind? terrainKind = null,
+        Exception? innerException = null)
+        : base(message, innerException)
     {
         Reason = reason;
         TerrainKind = terrainKind;
@@ -102,6 +138,8 @@ public interface IPlanningSession
     void Reorder(int oldIndex, int newIndex);
 
     void Clear();
+
+    void Restore(IReadOnlyList<Waypoint> points);
 
     Task<IReadOnlyList<RouteAlternative>> BuildAsync(RoutingOptions options, CancellationToken cancellationToken);
 }

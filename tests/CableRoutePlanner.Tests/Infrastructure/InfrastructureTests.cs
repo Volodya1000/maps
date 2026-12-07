@@ -87,6 +87,22 @@ public sealed class InfrastructureTests
     }
 
     [Fact]
+    public void LegacyDisabledMandatoryCrossingPreferencesAreMigratedToAlwaysOn()
+    {
+        using var fixture = new TemporaryDirectory();
+        string path = Path.Combine(fixture.DirectoryPath, "settings.json");
+        File.WriteAllText(path, "{\"PreferOverheadGasCrossings\":false,\"AllowExperimentalPedestrianUnderpasses\":false}");
+
+        var store = new JsonSettingsStore(path);
+
+        Assert.True(store.Load().PreferOverheadGasCrossings);
+        Assert.True(store.Load().AllowExperimentalPedestrianUnderpasses);
+        store.Save(store.Load());
+        Assert.Contains("\"PreferOverheadGasCrossings\":true", File.ReadAllText(path));
+        Assert.Contains("\"AllowExperimentalPedestrianUnderpasses\":true", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void MissingSettingsLoadDefaultsButMalformedValuesAreReported()
     {
         // Arrange
@@ -106,6 +122,7 @@ public sealed class InfrastructureTests
 
         // Assert
         Assert.Equal(new RoutingOptions().CellSizeMetres, missing.CellSizeMetres);
+        Assert.True(missing.AllowExperimentalPedestrianUnderpasses);
         Assert.IsType<JsonException>(malformed.InnerException);
         Assert.IsType<JsonException>(nullSettings.InnerException);
         Assert.IsType<ArgumentOutOfRangeException>(invalid.InnerException);
@@ -113,14 +130,14 @@ public sealed class InfrastructureTests
     }
 
     [Fact]
-    public async Task RealOsmRouteIsComputedFromPackage()
+    public async Task RealOsmRoadCrossingWithoutMappedTransitionIsRejected()
     {
         var data = new SqliteGeodataRepository(TestData.RealData);
         var planner = new GridRoutePlanner(data, new GridGenerator(), new AStarGridPathfinder(),
             NullLogger<GridRoutePlanner>.Instance);
-        // OSM service road in the real Novinki area; endpoints chosen on mapped free ground.
-        IReadOnlyList<RouteAlternative> result = await planner.PlanAsync([new(53.9490, 27.5180), new(53.9500, 27.5190)], new(25), default);
-        Assert.NotEmpty(result);
-        Assert.All(result, r => Assert.InRange(r.Metrics.LengthMetres, 110, 2000));
+        // The selected real-package segment has no mapped bridge or gas-pipeline transition.
+        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(
+            [new(53.9490, 27.5180), new(53.9500, 27.5190)], new(25), default));
+        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
     }
 }

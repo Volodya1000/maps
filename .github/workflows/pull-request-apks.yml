@@ -10,6 +10,14 @@ on:
         description: Exact commit SHA checked by the caller workflow
         required: true
         type: string
+      country_manifest_sha256:
+        description: Manifest identity from the verified parent country preparation
+        required: true
+        type: string
+      preview_package_id:
+        description: Application ID of the already tested Minsk preview
+        required: true
+        type: string
 permissions:
   contents: read
 env:
@@ -30,73 +38,40 @@ jobs:
           test -n "$PR_NUMBER_PAYLOAD" && test "$PR_NUMBER" = "$PR_NUMBER_PAYLOAD"
           [[ "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]
 
-  geodata:
-    needs: verify-source
-    outputs:
-      android_version_code: ${{ steps.version.outputs.android_version_code }}
+  android:
+    needs: [verify-source]
     runs-on: ubuntu-22.04
     timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tested_sha }}
-      - name: Read application version
-        id: version
-        run: echo "android_version_code=$(python3 tools/release_version.py | sed -n 's/^ANDROID_VERSION_CODE=//p')" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@v10.3.2
-        with:
-          version: '0.12.23'
-          python-version: '3.12'
-      - uses: actions/cache@v6
-        id: data-cache
-        with:
-          path: artifacts/belarus
-          key: belarus-a2327228173b7fe8e74e2097e3dae0d4-${{ hashFiles('tools/GeodataPreparation/prepare_country.py', 'tools/GeodataPreparation/display_lod.py', 'tools/GeodataPreparation/prepare.py', 'tools/GeodataPreparation/feature_classification.py', 'tools/GeodataPreparation/pipeline_crossings.py') }}
-      - if: steps.data-cache.outputs.cache-hit != 'true'
-        name: Download verified OSM snapshot
-        run: |
-          uv sync --project tools/GeodataPreparation --locked
-          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 https://download.geofabrik.de/europe/belarus-261022.osm.pbf --output source.osm.pbf
-      - if: steps.data-cache.outputs.cache-hit != 'true'
-        name: Prepare country database and compressed asset
-        run: |
-          uv run --project tools/GeodataPreparation --locked python tools/GeodataPreparation/prepare_country.py --pbf source.osm.pbf --expected-md5 a2327228173b7fe8e74e2097e3dae0d4 --output artifacts/belarus --compress
-          cp -r samples/real-geodata-fixtures/minsk/licenses artifacts/belarus/
-          rm artifacts/belarus/geodata.sqlite
-      - name: Include country attribution
-        run: |
-          cp tools/GeodataPreparation/COUNTRY-NOTICE.txt artifacts/belarus/NOTICE.txt
-          cp tools/GeodataPreparation/COUNTRY-NOTICE.txt artifacts/belarus/licenses/NOTICE.txt
-      - if: steps.data-cache.outputs.cache-hit != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: pull-request-belarus-data
-          path: artifacts/belarus/
-          compression-level: 0
-
-  android:
-    needs: [verify-source, geodata]
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
     env:
-      ANDROID_VERSION_CODE: ${{ needs.geodata.outputs.android_version_code }}
-      # The signing key is temporary. A per-attempt package ID prevents Android
-      # from treating different PR previews as incompatible updates.
-      PREVIEW_PACKAGE_ID: by.cablerouteplanner.preview.pr${{ inputs.pr_number }}.r${{ github.run_id }}a${{ github.run_attempt }}
+      # A consumer-only retry must retain the tested APK's ID and signing key.
+      PREVIEW_PACKAGE_ID: ${{ inputs.preview_package_id }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tested_sha }}
-      - uses: actions/cache/restore@v6
-        id: data-cache
+      - uses: actions/setup-python@v7
         with:
-          path: artifacts/belarus
-          key: belarus-a2327228173b7fe8e74e2097e3dae0d4-${{ hashFiles('tools/GeodataPreparation/prepare_country.py', 'tools/GeodataPreparation/display_lod.py', 'tools/GeodataPreparation/prepare.py', 'tools/GeodataPreparation/feature_classification.py', 'tools/GeodataPreparation/pipeline_crossings.py') }}
-      - if: steps.data-cache.outputs.cache-hit != 'true'
-        uses: actions/download-artifact@v8
-        with:
-          name: pull-request-belarus-data
-          path: artifacts/belarus
+          python-version: '3.12'
+      - name: Read application version
+        run: python3 tools/release_version.py >> "$GITHUB_ENV"
+      - name: Obtain the current verified country package
+        uses: ./.github/actions/country-data
+      - name: Verify the shared country identity
+        id: verify_country_identity
+        env:
+          EXPECTED_COUNTRY_MANIFEST_SHA256: ${{ inputs.country_manifest_sha256 }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          expected = os.environ['EXPECTED_COUNTRY_MANIFEST_SHA256']
+          actual = hashlib.sha256(Path('artifacts/belarus/manifest.json').read_bytes()).hexdigest()
+          if actual != expected:
+              raise ValueError(f'country_manifest_sha256: expected {expected}, actual {actual}; consumers must use the same package')
+          print('Verified country manifest: ' + actual)
+          PY
+      - uses: ./.github/actions/country-elevation
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -151,7 +126,36 @@ jobs:
             fi
             signer="$actual_signer"
           done
+          python3 tools/check_apk_elevation.py "artifacts/apk/CableRoutePlanner-PR-${{ inputs.pr_number }}-Belarus.apk" --country
+          python3 tools/check_apk_map.py "artifacts/apk/CableRoutePlanner-PR-${{ inputs.pr_number }}-Belarus.apk" --manifest artifacts/belarus/manifest.json --output artifacts/apk/map-integrity.json
 
+      # A signed/parsable APK is not necessarily installable: the full country
+      # package is much larger than the Minsk smoke-tested build.
+      - name: Enable KVM for full APK startup test
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and start full Belarus APK on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          # Keep the APK, unpacked country map and DEM together in /data.
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # android_smoke installs this exact APK before checking both launches.
+          # Installing it twice exhausts emulator storage for the full country map.
+          script: >-
+            python3 tools/android_smoke.py --apk "artifacts/apk/CableRoutePlanner-PR-${{ inputs.pr_number }}-Belarus.apk" --package "$PREVIEW_PACKAGE_ID" --output artifacts/android-full-map-smoke --launches 2 --full-map --wait-map-ready
+      - name: Preserve full-map startup evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-full-map-startup-evidence
+          path: artifacts/android-full-map-smoke/
       - name: Explain preview installation behavior
         run: |
           {
@@ -162,6 +166,7 @@ jobs:
             echo "Each run/attempt uses a separate test app ID and temporary signing key."
             echo "Previews can be installed alongside the main application; they do not update older preview runs."
             echo "The exact downloadable Minsk APK passed the parent Android build and emulator startup gate."
+            echo "The exact downloadable Belarus APK passed two Activity launches with offline map readiness and crash checks."
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
@@ -171,25 +176,21 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: CableRoutePlanner-PR-${{ inputs.pr_number }}-checksums
-          path: artifacts/apk/SHA256SUMS.txt
+          path: |
+            artifacts/apk/SHA256SUMS.txt
+            artifacts/apk/map-integrity.json
           if-no-files-found: error
 
   routing-benchmark:
     if: contains(github.event.pull_request.labels.*.name, 'ci:routing-benchmark')
-    needs: [verify-source, geodata]
+    needs: [verify-source]
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tested_sha }}
-      - uses: actions/cache/restore@v6
-        id: benchmark-data
-        with:
-          path: artifacts/belarus
-          key: belarus-a2327228173b7fe8e74e2097e3dae0d4-${{ hashFiles('tools/GeodataPreparation/prepare_country.py', 'tools/GeodataPreparation/display_lod.py', 'tools/GeodataPreparation/prepare.py', 'tools/GeodataPreparation/feature_classification.py', 'tools/GeodataPreparation/pipeline_crossings.py') }}
-      - if: steps.benchmark-data.outputs.cache-hit != 'true'
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
           name: pull-request-belarus-data
           path: artifacts/belarus

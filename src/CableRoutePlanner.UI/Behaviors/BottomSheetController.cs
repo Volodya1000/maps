@@ -14,7 +14,9 @@ internal sealed class BottomSheetController
     private IPointer? _pointer;
     private Point _start;
 
-    public bool IsExpanded { get; private set; } = true;
+    public bool IsExpanded { get; private set; }
+
+    public void Expand() => IsExpanded = true;
 
     public IDisposable Bind(Control handle, Control coordinateRoot, Action changed)
     {

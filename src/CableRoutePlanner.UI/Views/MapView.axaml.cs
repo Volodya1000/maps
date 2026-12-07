@@ -2,8 +2,6 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
-using Avalonia.Media;
 using Avalonia.ReactiveUI;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.UI.Behaviors;
@@ -15,7 +13,6 @@ namespace CableRoutePlanner.UI.Views;
 
 public partial class MapView : ReactiveUserControl<MapViewModel>
 {
-    private readonly RotateTransform _northArrowRotation = new();
     private readonly BottomSheetController _sheet = new();
     private readonly Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> _adapterFactory;
 
@@ -23,7 +20,6 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
     {
         _adapterFactory = adapterFactory;
         InitializeComponent();
-        NorthArrow.RenderTransform = _northArrowRotation;
         this.WhenActivated(Activate);
         SizeChanged += OnSizeChanged;
     }
@@ -34,32 +30,102 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         // Detach subscriptions and cancel their tasks before disposing the adapter.
         CompositeDisposable bindings = new CompositeDisposable().DisposeWith(lifetime);
         IMapAdapter adapter = _adapterFactory(MapControl, viewModel.DataInfo.Bounds).DisposeWith(lifetime);
+        adapter.ViewportStateChangedStream
+            .Subscribe(state => viewModel.UpdateViewportState(state))
+            .DisposeWith(bindings);
+        Disposable.Create(() => viewModel.UpdateViewportState(adapter.CurrentViewportState))
+            .DisposeWith(lifetime);
         MapGestureBindings.Bind(viewModel, adapter, bindings);
         MapLayerBindings.Bind(viewModel, adapter, bindings);
         _sheet.Bind(SheetHandleButton, this, AdaptLayout).DisposeWith(bindings);
+        viewModel.BuildRoutes.ObserveOn(RxApp.MainThreadScheduler)
+            .Subscribe(_ =>
+            {
+                if (viewModel.HasRoute)
+                {
+                    ToolTabs.SelectedIndex = 1;
+                }
+                AdaptLayout();
+            }).DisposeWith(bindings);
+        viewModel.WhenAnyValue(vm => vm.HasRoute).Skip(1)
+            .Subscribe(hasRoute =>
+            {
+                if (!hasRoute)
+                {
+                    ToolTabs.SelectedIndex = 0;
+                }
+                AdaptLayout();
+            }).DisposeWith(bindings);
+        viewModel.WhenAnyValue(vm => vm.PointCount)
+            .Subscribe(_ => AdaptLayout()).DisposeWith(bindings);
+        viewModel.Tracking?.WhenAnyValue(vm => vm.CompactProgressText)
+            .Subscribe(_ => AdaptLayout()).DisposeWith(bindings);
+        MapOverlay.ZoomInRequested += adapter.ZoomIn;
+        MapOverlay.ZoomOutRequested += adapter.ZoomOut;
+        MapOverlay.ResetNorthRequested += adapter.ResetNorth;
+        MapOverlay.CenterLocationRequested += adapter.CenterOnLocation;
+        Disposable.Create(() =>
+        {
+            MapOverlay.ZoomInRequested -= adapter.ZoomIn;
+            MapOverlay.ZoomOutRequested -= adapter.ZoomOut;
+            MapOverlay.ResetNorthRequested -= adapter.ResetNorth;
+            MapOverlay.CenterLocationRequested -= adapter.CenterOnLocation;
+        }).DisposeWith(bindings);
         adapter.NorthIndicatorRotationChangedStream
-            .Subscribe(angle => _northArrowRotation.Angle = angle).DisposeWith(bindings);
-        BindButton(ZoomInButton, adapter.ZoomIn);
-        BindButton(ZoomOutButton, adapter.ZoomOut);
-        BindButton(NorthButton, adapter.ResetNorth);
-        adapter.InitializeViewport();
+            .Subscribe(MapOverlay.SetNorthIndicatorRotation).DisposeWith(bindings);
+        adapter.InitializeViewport(viewModel.ViewportState);
         adapter.SetPoints(viewModel.Points.ToArray());
         adapter.SetRoutes(viewModel.Alternatives.ToArray(), viewModel.SelectedRoute?.Id);
         adapter.SetRouteVertices(viewModel.RouteVertices.ToArray(), viewModel.ShowAllRouteVertices);
+        bool active = true;
+        Disposable.Create(() => active = false).DisposeWith(bindings);
+        viewModel.WhenAnyValue(vm => vm.OpenedRouteVersion).Subscribe(_ =>
+        {
+            if (!viewModel.ConsumeRouteOpen())
+            {
+                return;
+            }
+            _sheet.Expand();
+            ToolTabs.SelectedIndex = 1;
+            AdaptLayout();
+            // The mobile sheet changes the usable map size. Fit after layout and
+            // after queued viewport restoration, so an old camera cannot win.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (active)
+                {
+                    adapter.SetRoutes([], null);
+                    adapter.SetRoutes(viewModel.Alternatives.ToArray(), viewModel.SelectedRoute?.Id);
+                }
+            }, Avalonia.Threading.DispatcherPriority.Loaded);
+        }).DisposeWith(bindings);
         AdaptLayout();
 
-        void BindButton(Button button, Action action) =>
-            Observable.FromEventPattern<RoutedEventArgs>(handler => button.Click += handler,
-                    handler => button.Click -= handler)
-                .Subscribe(_ => action()).DisposeWith(bindings);
     }
 
     private void OnSizeChanged(object? sender, SizeChangedEventArgs args) => AdaptLayout();
 
+    private void ShowTraversal(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>
+        ToolTabs.SelectedIndex = 2;
+
     private void AdaptLayout()
     {
+        MapViewModel? viewModel = ViewModel;
         BottomSheetLayout layout = BottomSheetLayout.Create(Bounds.Width, Bounds.Height, _sheet.IsExpanded);
         bool narrow = layout.IsNarrow;
+        PointEditorScroll.VerticalScrollBarVisibility = narrow
+            ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+            : Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
+        PointEditorLayout.RowDefinitions = new(narrow ? "Auto,Auto" : "Auto,*");
+        WaypointListScroll.VerticalScrollBarVisibility = narrow
+            ? Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+            : Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
+        PointEditingHint.Text = narrow
+            ? "Добавьте точки на карте или введите координаты. Маркеры можно перетаскивать."
+            : "Нажмите на карту, чтобы добавить точки. Маркеры можно перетаскивать; вращайте карту правой кнопкой мыши.";
+        // Keep camera fitting and overlay controls in the visible map rectangle,
+        // above the phone sheet rather than behind it.
+        MapArea.Margin = narrow ? new Thickness(0, 0, 0, layout.Height!.Value) : default;
         Layout.ColumnDefinitions = new(narrow ? "*" : "*,350");
         Layout.RowDefinitions = new("*");
         Grid.SetColumn(MapArea, 0);
@@ -71,8 +137,14 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
             ? Avalonia.Layout.VerticalAlignment.Bottom
             : Avalonia.Layout.VerticalAlignment.Stretch;
         SheetHandleButton.IsVisible = narrow;
-        SidePanelContent.IsVisible = !narrow || _sheet.IsExpanded;
-        SheetHandleText.Text = layout.HandleText;
+        ToolTabs.IsVisible = !narrow || _sheet.IsExpanded;
+        SheetHandleText.Text = narrow && !_sheet.IsExpanded
+            ? viewModel?.Tracking is { HasRoute: true } tracking
+                ? "↑ " + tracking.CompactProgressText
+                : viewModel?.SelectedRoute is { } route
+                    ? $"↑ Маршрут · {route.Metrics.LengthMetres:N0} м"
+                    : $"↑ Точки: {viewModel?.PointCount ?? 0} · открыть панель"
+            : layout.HandleText;
 
         if (narrow)
         {

@@ -1,6 +1,8 @@
 # Локальная проверка перед отправкой
 
-Нужны Git, Python 3.12, uv 0.12.23 и SDK из `global.json`. Для аудита автономности Linux нужен `strace`. Установите hooks один раз в каждом клоне:
+Каждый desktop-запуск пишет тесты и coverage в новый подкаталог `artifacts/tests/<run-id>`. Gate и HTML используют только этот запуск: ошибка сборщика покрытия не может пройти за счёт старого успешного отчёта.
+
+Нужны Git, Python 3.12, uv 0.13.9 и SDK из `global.json`. Для аудита автономности Linux нужен `strace`. Установите hooks один раз в каждом клоне:
 
 ```sh
 uv sync --locked
@@ -12,6 +14,8 @@ Pre-commit проверяет changelog-фрагмент, синтаксис Pyt
 Правила находятся в `Directory.Build.props` и `.editorconfig`. Исправляйте причину предупреждения в коде; не используйте `#pragma warning disable`, `#nullable disable`, `WarningsNotAsErrors`, `SuppressMessage` или массовое отключение правил. Единственное текущее исключение — точечный `AVLN3001` для DI-only Avalonia views: публичный конструктор для runtime loader нарушил бы фабричную архитектуру; причина зафиксирована рядом с настройкой проекта. Новые исключения допустимы только после такого же исследования и документирования.
 
 CI вызывает тот же `tools/check.py`, а не копию его команд. Отсутствие инструмента завершает проверку ошибкой. Для первичной подготовки Playwright в Linux можно установить системные зависимости командой `npx --package playwright@1.55.1 playwright install-deps chromium`.
+
+В Windows desktop CI SDK из `global.json` устанавливается в `${{ runner.temp }}/dotnet` через `DOTNET_INSTALL_DIR`. Изоляция от общесистемной установки runner применяется из-за повторявшегося сбоя обнаружения CLI в `dotnet format` ([dotnet/sdk#44957](https://github.com/dotnet/sdk/issues/44957)); команды форматирования, сборки, тестов и quality gates остаются теми же.
 
 ```sh
 uv run --locked python tools/check.py lint
@@ -26,7 +30,7 @@ uv run --locked pre-commit run --all-files --hook-stage pre-push
 
 `lint` дополнительно проверяет локальные AXAML includes, запускает штатный `dotnet sln list`, actionlint, расширенный Ruff и `ruff format --check`. Полная XML/project validation выполняется SDK restore/build в `desktop`; CSS проверяется Stylelint в существующем `terrain`-проходе. Надёжный кроссплатформенный форматтер AXAML с подтверждённой совместимостью Avalonia 11 не подключён: форматирование отдельно не проверяется, а компиляция Avalonia и локальные include-инварианты остаются проверками разметки. Для actionlint используется зафиксированный pre-commit hook `rhysd/actionlint` в manual-stage, который запускается ровно один раз из `tools/check.py lint`; требуется Go 1.23.4+ (официальный архив с go.dev/dl на рабочих станциях, `actions/setup-go` в CI).
 
-`desktop` выполняет restore, `dotnet format` для whitespace/style/analyzers, Release build и единственный запуск xUnit-тестов с Coverlet. Покрытие собирается в Cobertura, проверяется `tools/check_coverage.py`, а HTML создаётся ReportGenerator в `artifacts/coverage-report`. Минимумы — 85% строк и 80% ветвей; проценты считаются по суммарному числу покрытых и всех строк/ветвей, а не как среднее проектов. В статистику входят Domain, Application, ViewModels, Infrastructure, Persistence и UI. Desktop/Android entry points и тестовая сборка не входят; Android анализируется отдельной Android-проверкой.
+`desktop` выполняет restore, единый `dotnet format` для whitespace/style/analyzers, Release build и единственный запуск xUnit-тестов с Coverlet. Покрытие собирается в Cobertura, проверяется `tools/check_coverage.py`, а HTML создаётся ReportGenerator в `artifacts/coverage-report`. Минимумы — 85% строк и 80% ветвей; проценты считаются по суммарному числу покрытых и всех строк/ветвей, а не как среднее проектов. В статистику входят Domain, Application, ViewModels, Infrastructure, Persistence и UI. Desktop/Android entry points и тестовая сборка не входят; Android анализируется отдельной Android-проверкой.
 
 [Ресурсы и стили Avalonia](ui-styling.md) описывают палитру, подключение StyleInclude и раздельные обязанности разметки и оформления.
 
@@ -41,3 +45,38 @@ Windows publish записывает RID-зависимости в отдель�
 Для зависимого PR задайте `CHANGELOG_BASE=origin/<родительская-ветка>` перед запуском hooks, чтобы локальное сравнение использовало ту же базу, что и CI. Для обычных PR база по умолчанию — `origin/main`.
 
 Не используйте `--no-verify` для обычной отправки. Не заявляйте успешную проверку Android/Windows только на основании сборки на другой ОС. Локальная проверка убирает воспроизводимые ошибки перед Actions, но не отменяет независимую проверку целевых платформ.
+
+Полная карта в CI получается из версионированного Release; кеш служит ускорением. [Источники, SHA-256, обновление и восстановление геоданных](ci-geodata.md).
+
+Для полной карты Android smoke использует `--full-map --wait-map-ready`.
+Единый бюджет `FULL_MAP_SETTLE_SECONDS` в `tools/android_smoke.py` составляет
+600 односекундных наблюдений на запуск плюс время команд adb; готовность карты
+завершает ожидание сразу. Обычные пакеты используют прежний `--settle-seconds`.
+В [PR #72, run 46142284268](https://github.com/Volodya1000/maps/actions/runs/46142284268/job/140975549899)
+прежние 180 наблюдений закончились на штатном `PRAGMA integrity_check` после
+распаковки 2464 МБ и SHA-256-проверки. Профиль полной карты применяется в PR,
+demo и offline-packages; проверки SHA-256, SQLite, process-scoped map-ready,
+resumed Activity, crash buffer и повторного запуска остаются обязательными.
+
+
+## Контракты Python/C#
+
+`lint` обязательно запускает locked mypy в строгом режиме для типизированной
+границы: JSON `routingOptions`, классификация OSM и сгенерированные имена terrain.
+Список модулей находится в `[tool.mypy]` корневого `pyproject.toml` и расширяется
+поэтапно. Domain `TerrainKind` остаётся источником истины; Python Literal
+генерируется из него (`uv run --locked python tools/generate_terrain_contract.py`),
+а `--check` внутри lint выявляет переименования и устаревшую генерацию.
+
+`data` требует SDK из `global.json`: контрактные тесты создают маленький пакет
+реальным Python pipeline, читают его действующим C# reader и распаковывают
+Python-created Android chunks тем же компонентом, который использует Android.
+Проверяются SQLite v3, связи переходов и совместимость v1/v2. Это не заменяет
+установку APK в эмуляторе и проверку физического устройства.
+
+Coverage gate выбирает Cobertura по вложению единственного TRX текущего
+UUID-прогона; подтверждённая идентичная Windows-копия того же вложения допускается.
+Независимые, отличающиеся или неоднозначные отчёты отклоняются; выбор по `mtime`
+запрещён. Gate и ReportGenerator используют один подтверждённый отчёт.
+
+[Измерения производительности CI и opt-in эксперименты](ci-performance.md) описывают критический путь, методику gzip/профилирования и метки для быстрой итерации.

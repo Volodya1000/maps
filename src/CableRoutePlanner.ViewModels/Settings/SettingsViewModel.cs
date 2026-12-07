@@ -12,9 +12,11 @@ namespace CableRoutePlanner.ViewModels;
 public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDisposable
 {
     private readonly ISettingsStore _store;
+    private readonly ILocationController? _locationController;
     private readonly CompositeDisposable _lifetime = new();
     private RoutingOptions _saved = new();
     private bool _loadFailed;
+    private bool _showLocation;
 
     public string UrlPathSegment => "Настройки";
     public IScreen HostScreen { get; }
@@ -30,16 +32,48 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
     {
         get; set;
     }
-    [Reactive] public bool PreferOverheadGasCrossings { get; set; }
-
+    [Reactive]
+    public decimal? MaxRouteLengthMetres
+    {
+        get; set;
+    }
     [Reactive] public string Status { get; private set; } = "";
+
+    public bool IsLocationSupported => _locationController?.IsSupported == true;
+
+    public bool ShowLocation
+    {
+        get => _showLocation;
+        private set => this.RaiseAndSetIfChanged(ref _showLocation, value);
+    }
+
+    public string LocationStatus => _locationController?.State.Message ?? "";
+
+    public ReactiveCommand<Unit, Unit> ToggleLocation
+    {
+        get; private set;
+    }
+
+    public ReactiveCommand<Unit, Unit> OpenLocationSettings
+    {
+        get; private set;
+    }
+
+    public decimal MinimumRouteLengthMetres { get; } = (decimal)RoutingOptions.MinRouteLengthMetres;
+
+    public decimal MaximumRouteLengthMetres { get; } = (decimal)RoutingOptions.MaxRouteLengthLimitMetres;
+
+    public string RouteLengthRangeText =>
+        $"Максимальная длина маршрута, м ({MinimumRouteLengthMetres:N0}–{MaximumRouteLengthMetres:N0})";
 
     public bool HasChanges => CellSize != (decimal)_saved.CellSizeMetres
         || ReservePercent != (decimal)(_saved.ReserveFraction * 100)
-        || PreferOverheadGasCrossings != _saved.PreferOverheadGasCrossings;
+        || MaxRouteLengthMetres != (decimal)_saved.MaxRouteLengthMetres;
 
     public bool CanSave => HasChanges && CellSize is >= 5 and <= 200
-        && ReservePercent is >= 0 and <= 100 && !_loadFailed;
+        && ReservePercent is >= 0 and <= 100
+        && MaxRouteLengthMetres >= MinimumRouteLengthMetres
+        && MaxRouteLengthMetres <= MaximumRouteLengthMetres && !_loadFailed;
 
     public bool CanReset => _loadFailed;
 
@@ -53,36 +87,67 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
         get; private set;
     }
 
-    public SettingsViewModel(IScreen screen, ISettingsStore store)
+    public SettingsViewModel(IScreen screen, ISettingsStore store, ILocationController? locationController = null)
     {
         HostScreen = screen;
         _store = store;
+        _locationController = locationController;
+        ShowLocation = locationController?.IsEnabled == true;
         Reload();
         SetupSubscriptions();
         InitializeCommands();
+        if (_locationController is not null)
+        {
+            _locationController.PropertyChanged += LocationControllerPropertyChanged;
+        }
     }
 
     private void SetupSubscriptions() =>
-        this.WhenAnyValue(x => x.CellSize, x => x.ReservePercent, x => x.PreferOverheadGasCrossings)
+        this.WhenAnyValue(x => x.CellSize, x => x.ReservePercent, x => x.MaxRouteLengthMetres)
             .Subscribe(_ => NotifyChanges()).DisposeWith(_lifetime);
 
-    [MemberNotNull(nameof(Save), nameof(ResetDefaults))]
+    [MemberNotNull(nameof(Save), nameof(ResetDefaults), nameof(ToggleLocation), nameof(OpenLocationSettings))]
     private void InitializeCommands()
     {
         Save = ReactiveCommand.Create(SaveSettings, this.WhenAnyValue(x => x.CanSave))
             .DisposeWith(_lifetime);
         ResetDefaults = ReactiveCommand.Create(ResetSettings, this.WhenAnyValue(x => x.CanReset))
             .DisposeWith(_lifetime);
+        ToggleLocation = ReactiveCommand.CreateFromTask(() => SetLocationEnabledAsync(!ShowLocation))
+            .DisposeWith(_lifetime);
+        OpenLocationSettings = ReactiveCommand.Create(() => _locationController?.OpenSystemSettings())
+            .DisposeWith(_lifetime);
     }
+
+    public async Task SetLocationEnabledAsync(bool enabled)
+    {
+        if (_locationController is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _locationController.SetEnabledAsync(enabled);
+            ShowLocation = _locationController.IsEnabled;
+            LocationStatusChanged();
+        }
+        catch (Exception ex)
+        {
+            Status = $"Ошибка включения геолокации: {ex.Message}";
+        }
+    }
+
+    public bool HasLocationStatus => !string.IsNullOrWhiteSpace(LocationStatus);
 
     public void Reload()
     {
         try
         {
             _saved = _store.Load();
-            PreferOverheadGasCrossings = _saved.PreferOverheadGasCrossings;
             CellSize = (decimal)_saved.CellSizeMetres;
             ReservePercent = (decimal)(_saved.ReserveFraction * 100);
+            MaxRouteLengthMetres = (decimal)_saved.MaxRouteLengthMetres;
             _loadFailed = false;
             Status = "";
             NotifyChanges();
@@ -92,9 +157,9 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
             _loadFailed = true;
             RoutingOptions defaults = new();
             _saved = defaults;
-            PreferOverheadGasCrossings = defaults.PreferOverheadGasCrossings;
             CellSize = (decimal)defaults.CellSizeMetres;
             ReservePercent = (decimal)(defaults.ReserveFraction * 100);
+            MaxRouteLengthMetres = (decimal)defaults.MaxRouteLengthMetres;
             Status = $"Ошибка загрузки настроек: {ex.Message}";
             NotifyChanges();
         }
@@ -121,9 +186,10 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
             // Preserve settings which are not edited by this screen.
             RoutingOptions options = _store.Load() with
             {
-                PreferOverheadGasCrossings = PreferOverheadGasCrossings,
+                PreferOverheadGasCrossings = true,
                 CellSizeMetres = (double)CellSize!.Value,
-                ReserveFraction = (double)ReservePercent!.Value / 100
+                ReserveFraction = (double)ReservePercent!.Value / 100,
+                MaxRouteLengthMetres = (double)MaxRouteLengthMetres!.Value
             };
             _store.Save(options);
             _saved = _store.Load();
@@ -143,5 +209,30 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
         this.RaisePropertyChanged(nameof(CanReset));
     }
 
-    public void Dispose() => _lifetime.Dispose();
+    private void LocationControllerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ILocationController.IsEnabled)
+            or nameof(ILocationController.State))
+        {
+            ShowLocation = _locationController?.IsEnabled == true;
+            LocationStatusChanged();
+        }
+    }
+
+    private void LocationStatusChanged()
+    {
+        this.RaisePropertyChanged(nameof(IsLocationSupported));
+        this.RaisePropertyChanged(nameof(LocationStatus));
+        this.RaisePropertyChanged(nameof(HasLocationStatus));
+    }
+
+    public void Dispose()
+    {
+        if (_locationController is not null)
+        {
+            _locationController.PropertyChanged -= LocationControllerPropertyChanged;
+        }
+
+        _lifetime.Dispose();
+    }
 }

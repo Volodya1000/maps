@@ -12,6 +12,11 @@ public interface IMapAdapter : IDisposable
     IObservable<Guid> WaypointSelectedStream { get; }
     IObservable<double> NorthIndicatorRotationChangedStream { get; }
     IObservable<int> RouteVertexSelectedStream { get; }
+    IObservable<MapViewportState> ViewportStateChangedStream { get; }
+
+    MapViewportState? CurrentViewportState { get; }
+
+    bool IsFollowing { get; }
 
     event Action<GeoBounds, double>? ViewportChanged;
 
@@ -25,7 +30,9 @@ public interface IMapAdapter : IDisposable
 
     event Action<int>? RouteVertexSelected;
 
-    void InitializeViewport();
+    event Action? ManualCameraUsed;
+
+    void InitializeViewport(MapViewportState? restoredState = null);
 
     Task SetFeaturesAsync(IReadOnlyList<MapFeature> features);
 
@@ -34,6 +41,12 @@ public interface IMapAdapter : IDisposable
     void SetRouteVertices(IReadOnlyList<RouteVertexRow> vertices, bool showAll = false);
 
     void SetRoutes(IReadOnlyList<RouteAlternative> routes, Guid? selectedId);
+
+    void SetElevationCursor(GeoCoordinate? coordinate);
+
+    void SetProgress(RouteProgressState? progress);
+
+    void SetLocation(LocationMeasurement? location, HeadingMeasurement? heading, bool isInsideCoverage);
 
     void SetRoadContacts(IReadOnlyList<RouteRoadContact> contacts);
 
@@ -44,4 +57,6 @@ public interface IMapAdapter : IDisposable
     void ZoomOut();
 
     void ResetNorth();
+
+    void CenterOnLocation();
 }

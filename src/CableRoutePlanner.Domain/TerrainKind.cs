@@ -14,5 +14,9 @@ public enum TerrainKind
     ApprovedCrossing,
     Settlement,
     OverheadGasPipeline,
-    GasPipelineCrossingCandidate
+    GasPipelineCrossingCandidate,
+    PedestrianUnderpassCandidate,
+    Railway,
+    RailwayBridge,
+    RailwayTunnel
 }

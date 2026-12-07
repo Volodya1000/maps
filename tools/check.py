@@ -11,13 +11,16 @@ import subprocess
 import sys
 import time
 import tomllib
+import uuid
 from pathlib import Path
 
 import yaml
+from check_coverage import find_report
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
 SOLUTION = "CableRoutePlanner.Desktop.slnf"
+DOTNET_FORMAT_ATTEMPTS = 3
 
 
 def run(
@@ -39,12 +42,33 @@ def executable(name: str) -> str:
     return result
 
 
+def run_dotnet_format(dotnet: str, *arguments: str, env: dict[str, str]) -> None:
+    # SDK 8's ProcessRunner can complete its CLI version probe before starting
+    # stdout readers. Exit 4 identifies that probe; formatting violations use 2.
+    # https://github.com/dotnet/format/blob/6eca172fd9205e0275d2d88bebe1e4f4fbb173d4/src/Utilities/ProcessRunner.cs
+    # https://github.com/dotnet/format/blob/6eca172fd9205e0275d2d88bebe1e4f4fbb173d4/src/Commands/FormatCommandCommon.cs
+    for attempt in range(1, DOTNET_FORMAT_ATTEMPTS + 1):
+        try:
+            run(dotnet, "format", *arguments, env=env)
+            return
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 4 or attempt == DOTNET_FORMAT_ATTEMPTS:
+                raise
+            print(
+                "dotnet format CLI probe failed (exit 4; upstream stdout race); "
+                f"retrying {attempt + 1}/{DOTNET_FORMAT_ATTEMPTS}.",
+                flush=True,
+            )
+
+
 def lint() -> None:
     run(sys.executable, "tools/check_architecture.py")
     run(sys.executable, "tools/check_quality.py")
     uv = executable("uv")
     run(uv, "run", "--locked", "ruff", "check", ".")
     run(uv, "run", "--locked", "ruff", "format", "--check", ".")
+    run(sys.executable, "tools/generate_terrain_contract.py", "--check")
+    run(uv, "run", "--locked", "mypy")
     dotnet = executable("dotnet")
     run(dotnet, "sln", "CableRoutePlanner.sln", "list")
     run(
@@ -97,30 +121,38 @@ def lint() -> None:
 
 def desktop() -> None:
     dotnet = executable("dotnet")
-    run(dotnet, "restore", SOLUTION, "--locked-mode")
-    run(dotnet, "tool", "restore")
-    run(dotnet, "format", "whitespace", SOLUTION, "--no-restore", "--verify-no-changes")
-    run(
+    dotnet_env = os.environ.copy()
+    dotnet_directory = str(Path(dotnet).resolve().parent)
+    dotnet_env["PATH"] = os.pathsep.join((dotnet_directory, dotnet_env.get("PATH", "")))
+    dotnet_env["DOTNET_ROOT"] = dotnet_directory
+    dotnet_env["DOTNET_HOST_PATH"] = dotnet
+    run(dotnet, "restore", SOLUTION, "--locked-mode", env=dotnet_env)
+    run(dotnet, "tool", "restore", env=dotnet_env)
+    # dotnet format probes a bare `dotnet --version` and hides the exception
+    # behind exit code 4. Keep the runtime and inherited CLI lookup observable.
+    run(dotnet, "--info", env=dotnet_env)
+    run("dotnet", "--version", env=dotnet_env)
+    run_dotnet_format(
         dotnet,
-        "format",
-        "style",
         SOLUTION,
         "--no-restore",
         "--verify-no-changes",
         "--severity",
         "warn",
+        env=dotnet_env,
     )
     run(
         dotnet,
-        "format",
-        "analyzers",
+        "build",
         SOLUTION,
         "--no-restore",
-        "--verify-no-changes",
-        "--severity",
-        "warn",
+        "-c",
+        "Release",
+        "-warnaserror",
+        env=dotnet_env,
     )
-    run(dotnet, "build", SOLUTION, "--no-restore", "-c", "Release", "-warnaserror")
+    # A failed collector must never reuse an older successful coverage report.
+    results_directory = f"artifacts/tests/{uuid.uuid4().hex}"
     run(
         dotnet,
         "test",
@@ -134,28 +166,32 @@ def desktop() -> None:
         "--logger",
         "trx",
         "--results-directory",
-        "artifacts/tests",
+        results_directory,
         "--collect:XPlat Code Coverage",
         "--settings",
         "coverage.runsettings",
         timeout=180,
+        env=dotnet_env,
     )
-    run(sys.executable, "tools/check_coverage.py", "artifacts/tests")
+    run(sys.executable, "tools/check_coverage.py", results_directory)
+    coverage_report = find_report(ROOT / results_directory)
     run(
         dotnet,
         "tool",
         "run",
         "reportgenerator",
-        "-reports:artifacts/tests/**/coverage.cobertura.xml",
+        f"-reports:{coverage_report}",
         "-targetdir:artifacts/coverage-report",
         "-reporttypes:Html",
+        env=dotnet_env,
     )
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         report = subprocess.check_output(
-            [sys.executable, "tools/check_coverage.py", "artifacts/tests"],
+            [sys.executable, "tools/check_coverage.py", results_directory],
             cwd=ROOT,
             text=True,
+            env=dotnet_env,
         )
         Path(summary).write_text(
             "## C# code coverage\n\n```text\n" + report + "```\n", encoding="utf-8"
@@ -172,8 +208,13 @@ def desktop() -> None:
             "tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
             "samples/real-geodata-fixtures/minsk",
             "artifacts/route.geojson",
-            "53.9400,27.4900",
-            "53.9550,27.5200",
+            # Keep the smoke route on a mapped bridge.  The previous points
+            # crossed a road without an approved bridge or gas-pipeline
+            # candidate and therefore became invalid when road crossings were
+            # made subject to the same terrain rules as all other obstacles.
+            "53.9409,27.4977",
+            "53.9424,27.4991",
+            env=dotnet_env,
         )
         run(
             sys.executable,
@@ -196,6 +237,7 @@ def desktop() -> None:
             "-p:NuGetLockFilePath=obj/publish.win-x64.lock.json",
             "-o",
             "artifacts/win-x64",
+            env=dotnet_env,
         )
 
 
@@ -275,21 +317,32 @@ def terrain() -> None:
 
 def android() -> None:
     dotnet = executable("dotnet")
+    dotnet_env = os.environ.copy()
+    dotnet_directory = str(Path(dotnet).resolve().parent)
+    dotnet_env["PATH"] = os.pathsep.join((dotnet_directory, dotnet_env.get("PATH", "")))
+    dotnet_env["DOTNET_ROOT"] = dotnet_directory
+    dotnet_env["DOTNET_HOST_PATH"] = dotnet
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     if not sdk:
         raise ValueError(
             "Set ANDROID_HOME to Android SDK with API/build-tools 34.0.0; install JDK 17 and the .NET Android workload."
         )
-    run(dotnet, "restore", "src/CableRoutePlanner.Android", "--locked-mode")
     run(
         dotnet,
-        "format",
+        "restore",
+        "src/CableRoutePlanner.Android",
+        "--locked-mode",
+        env=dotnet_env,
+    )
+    run_dotnet_format(
+        dotnet,
         "style",
         "src/CableRoutePlanner.Android",
         "--no-restore",
         "--verify-no-changes",
         "--severity",
         "warn",
+        env=dotnet_env,
     )
     version_values = subprocess.check_output(
         [sys.executable, "tools/release_version.py"], cwd=ROOT, text=True
@@ -332,7 +385,7 @@ def android() -> None:
                 f"-p:AndroidSigningStorePass={os.environ.get('ANDROID_SIGNING_STORE_PASSWORD', 'android')}",
             )
         )
-    run(*publish)
+    run(*publish, env=dotnet_env)
     publish_directory = (
         ROOT / "src/CableRoutePlanner.Android/bin/Release/net8.0-android/publish"
     )

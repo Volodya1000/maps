@@ -6,7 +6,22 @@ namespace CableRoutePlanner.UI.MapAdapters;
 
 internal static class MapsuiStyleFactory
 {
+    public const double CrossingSymbolMaxResolution = 5;
+    public const double UnderpassLabelMaxResolution = 2;
+    public const double UnderpassLineMaxResolution = 10;
+    internal const double DetailedRailwayMaxResolution = 2;
+    internal const double DetailedBridgeMaxResolution = 10;
     public static Color MapBackground { get; } = new(244, 242, 233);
+
+    public static VectorStyle BridgeApproach() => new()
+    {
+        Line = new Pen(new Color(161, 123, 80), 1.6)
+        {
+            PenStrokeCap = PenStrokeCap.Butt,
+            StrokeJoin = StrokeJoin.Round
+        },
+        MaxVisible = DetailedBridgeMaxResolution
+    };
 
     public static int DrawingOrder(TerrainKind kind) => kind switch
     {
@@ -15,21 +30,81 @@ internal static class MapsuiStyleFactory
         TerrainKind.Building => 2,
         TerrainKind.Clearing => 3,
         TerrainKind.Road => 4,
-        TerrainKind.BridgeCandidate or TerrainKind.ApprovedCrossing => 5,
-        TerrainKind.Settlement => 6,
+        TerrainKind.RailwayTunnel => 4,
+        TerrainKind.Railway => 5,
+        TerrainKind.BridgeCandidate or TerrainKind.ApprovedCrossing => 6,
+        TerrainKind.RailwayBridge => 7,
+        TerrainKind.Settlement => 8,
         TerrainKind.GasPipelineCrossingCandidate => 7,
+        TerrainKind.PedestrianUnderpassCandidate => 8,
         _ => 3
     };
 
     public static IReadOnlyList<IStyle> ForTerrain(TerrainKind kind, double metresPerPixel = 0)
     {
+        if (kind is TerrainKind.Railway or TerrainKind.RailwayBridge or TerrainKind.RailwayTunnel)
+        {
+            bool detailed = metresPerPixel <= DetailedRailwayMaxResolution;
+            double width = detailed ? 2.8 : metresPerPixel > 20 ? 1.4 : 1.6;
+            Color bedColor = detailed ? new Color(85, 85, 85) : new Color(145, 145, 145);
+            VectorStyle bed = new()
+            {
+                Fill = null,
+                Outline = null,
+                Line = new Pen(bedColor, width)
+                {
+                    PenStrokeCap = PenStrokeCap.Butt,
+                    StrokeJoin = StrokeJoin.Round,
+                    PenStyle = detailed && kind == TerrainKind.RailwayTunnel ? PenStyle.ShortDash : PenStyle.Solid
+                }
+            };
+            if (!detailed || kind == TerrainKind.RailwayTunnel)
+            {
+                return [bed];
+            }
+            List<IStyle> railwayStyles = [];
+            if (kind == TerrainKind.RailwayBridge)
+            {
+                railwayStyles.Add(new VectorStyle
+                {
+                    Line = new Pen(MapBackground, width + 1) { PenStrokeCap = PenStrokeCap.Butt }
+                });
+            }
+            railwayStyles.Add(bed);
+            railwayStyles.Add(new VectorStyle
+            {
+                Line = new Pen(Color.White, 1.4)
+                {
+                    // Mapsui scales dash lengths by the stroke width: these
+                    // inserts and gaps are 8.4 screen pixels, even when zoomed.
+                    PenStyle = PenStyle.UserDefined,
+                    DashArray = [6, 6],
+                    PenStrokeCap = PenStrokeCap.Butt
+                }
+            });
+            return railwayStyles;
+        }
         if (kind == TerrainKind.GasPipelineCrossingCandidate)
         {
             return [
                 new VectorStyle { Line = new Pen(Color.White, 7) },
-                new VectorStyle { Line = new Pen(new Color(0, 143, 157), 4) },
-                new LabelStyle { Text = "ГАЗ", ForeColor = Color.White,
-                    BackColor = new Brush(new Color(0, 112, 126)), CollisionDetection = true }
+                new VectorStyle { Line = new Pen(new Color(0, 143, 157), 4) }
+            ];
+        }
+        if (kind == TerrainKind.PedestrianUnderpassCandidate)
+        {
+            return
+            [
+                new VectorStyle { Line = new Pen(Color.White, 6), MaxVisible = UnderpassLineMaxResolution },
+                new VectorStyle
+                {
+                    Line = new Pen(new Color(26, 111, 210), 3)
+                    {
+                        PenStyle = PenStyle.ShortDash,
+                        PenStrokeCap = PenStrokeCap.Round
+                    },
+                    MaxVisible = UnderpassLineMaxResolution
+                },
             ];
         }
         Color color = kind switch
@@ -45,13 +120,16 @@ internal static class MapsuiStyleFactory
         };
 
         double roadWidth = RoadWidth(metresPerPixel);
+        bool detailedBridge = kind == TerrainKind.BridgeCandidate && metresPerPixel <= DetailedBridgeMaxResolution;
         var main = new VectorStyle
         {
             Fill = new Brush(color),
             Outline = new Pen(new Color(182, 187, 174), 0.5),
             Line = new Pen(
-                kind == TerrainKind.Road ? new Color(195, 182, 155) : color,
+                kind == TerrainKind.Road ? new Color(195, 182, 155)
+                    : detailedBridge ? new Color(77, 91, 99) : color,
                 kind == TerrainKind.Road ? roadWidth
+                    : detailedBridge ? 3
                     : kind is TerrainKind.BridgeCandidate or TerrainKind.ApprovedCrossing ? Math.Max(1, roadWidth)
                     : 3)
             {
@@ -64,21 +142,38 @@ internal static class MapsuiStyleFactory
             return [main];
         }
 
-        return
+        List<IStyle> bridgeStyles =
         [
             new VectorStyle
             {
                 // The light casing masks the water below the OSM bridge centreline.
                 // Square caps extend half a stroke beyond the tagged span and make
                 // small shoreline mismatches less prominent without changing geometry.
-                Line = new Pen(MapBackground, Math.Max(3, roadWidth + 2))
+                Line = new Pen(MapBackground, detailedBridge ? 6 : Math.Max(3, roadWidth + 2))
                 {
                     PenStrokeCap = PenStrokeCap.Square
                 }
             },
             main
         ];
+        return bridgeStyles;
     }
+
+    // Point labels are drawn directly by Mapsui in screen coordinates. They
+    // must never be included in an OfflineRasterLayer source feature.
+    public static LabelStyle MapLabel(string text, Color color, Brush background,
+        Offset offset, double maxVisible) => new()
+        {
+            Text = text,
+            Font = new Font { FontFamily = "DejaVu Sans", Size = 12 },
+            ForeColor = color,
+            BackColor = background,
+            Offset = offset,
+            MaxVisible = maxVisible,
+            CollisionDetection = true,
+            HorizontalAlignment = LabelStyle.HorizontalAlignmentEnum.Center,
+            VerticalAlignment = LabelStyle.VerticalAlignmentEnum.Center
+        };
 
     private static double RoadWidth(double metresPerPixel) => metresPerPixel switch
     {

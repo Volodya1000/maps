@@ -25,6 +25,29 @@ public sealed class MapViewModelRefactoringTests : ReactiveTestScope
     }
 
     [Fact]
+    public async Task MapViewModelDelegatesRouteLegExpansionToItsTreeViewModel()
+    {
+        using MapViewModel vm = CreateVm(new MemoryData());
+        GeoCoordinate start = TestData.P(0, 0);
+        GeoCoordinate bend = TestData.P(100, 80);
+        GeoCoordinate end = TestData.P(200, 0);
+        await vm.AddPoint.Execute(start).ToTask();
+        await vm.AddPoint.Execute(end).ToTask();
+        vm.SelectedRoute = new RouteAlternative(
+            Guid.NewGuid(),
+            "Маршрут",
+            [start, bend, end],
+            new RouteMetrics(200, 0, 200, 0, 0, 0, 200, null));
+
+        RouteVertexRow child = Assert.Single(vm.RouteVertices, vertex => vertex.IsChild);
+        Assert.DoesNotContain(vm.VisibleRouteVertices, vertex => vertex.Number == child.Number);
+
+        await vm.ToggleRouteLeg.Execute(child.LegIndex).ToTask();
+
+        Assert.Contains(vm.VisibleRouteVertices, vertex => vertex.Number == child.Number);
+    }
+
+    [Fact]
     public async Task LatestMapRequestWinsWhenOlderRequestFinishesLast()
     {
         var data = new DeferredMapData();
@@ -235,10 +258,51 @@ public sealed class MapViewModelRefactoringTests : ReactiveTestScope
         string result = RouteMetricsFormatter.Format(route, new RoutingOptions(ReserveFraction: 0.25));
 
         Assert.Contains($"Кабель с запасом {0.25:P0}: {125:N0} м", result);
-        Assert.Contains("Пересечённых дорог: 1", result);
+        Assert.Contains("Пересечения дорог: 1", result);
         Assert.Contains("Переходов по мостам: 0", result);
         Assert.DoesNotContain("Высотные характеристики", result);
         Assert.DoesNotContain("Требуются обследование и согласование.", result);
+        Assert.DoesNotContain("Подземный переход.", result);
+    }
+
+    [Fact]
+    public void RouteMetricsFormattingDoesNotExposeEngineeringWarningForPedestrianUnderpass()
+    {
+        var route = new RouteAlternative(
+            Guid.NewGuid(),
+            "test",
+            [],
+            new RouteMetrics(100, 0, 0, 1, 0, 0, 100, null),
+            UnderpassCandidateIds: [24422904]);
+
+        string result = RouteMetricsFormatter.Format(route, new RoutingOptions());
+
+        Assert.DoesNotContain("Подземный переход. Прокладка кабеля требует инженерной проверки", result);
+    }
+
+    [Fact]
+    public void RouteMetricsFormattingGroupsActualRoadCrossingEventsByMethod()
+    {
+        GeoCoordinate first = TestData.P(10, 10);
+        GeoCoordinate second = TestData.P(20, 20);
+        GeoCoordinate third = TestData.P(30, 30);
+        var route = new RouteAlternative(
+            Guid.NewGuid(),
+            "test",
+            [],
+            new RouteMetrics(100, 0, 0, 3, 0, 0, 100, null),
+            RoadCrossingEvents:
+            [
+                new RoadCrossingEvent(1, RoadCrossingKind.OverheadGasPipeline, first),
+                new RoadCrossingEvent(2, RoadCrossingKind.PedestrianUnderpass, second),
+                new RoadCrossingEvent(3, RoadCrossingKind.PedestrianUnderpass, third)
+            ]);
+
+        string result = RouteMetricsFormatter.Format(route, new RoutingOptions());
+
+        Assert.Contains("Пересечения дорог: 3", result);
+        Assert.Contains("По надземному газопроводу: 1", result);
+        Assert.Contains("Через подземный пешеходный переход: 2", result);
     }
 
     private static MapViewModel CreateVm(IGeodataRepository data) => TestData.CreateMapViewModel(

@@ -58,7 +58,7 @@ OpenStreetMap / Geofabrik (belarus.osm.pbf)
 ```sh
 uv sync --project tools/GeodataPreparation --locked
 uv run --project tools/GeodataPreparation --locked python tools/GeodataPreparation/prepare_country.py \
-  --pbf /data/belarus.osm.pbf --expected-md5 <MD5-исходного-PBF> \
+  --pbf /data/belarus.osm.pbf --expected-sha256 <SHA-256-из-belarus.lock.json> \
   --output /data/belarus-package --compress
 ```
 
@@ -219,7 +219,7 @@ MapViewModel -> RouteCalculationService
 - Desktop: `LocalApplicationData/CableRoutePlanner/settings.json`;
 - Android: `FilesDir/settings.json`.
 
-Файл содержит сериализованный `RoutingOptions`: `CellSizeMetres` (по умолчанию 25 м), `MaxNodes` (100 000), `ReserveFraction` (0.10 = 10 %) и `PreferOverheadGasCrossings` (по умолчанию `false`). При отсутствии файла возвращаются значения по умолчанию. При загрузке и сохранении выполняется `Validate()`. Сохранение идёт через временный файл `settings.json.tmp` и замену целевого.
+Файл содержит сериализованный `RoutingOptions`: `CellSizeMetres` (по умолчанию 25 м), `MaxNodes` (100 000), `ReserveFraction` (0.10 = 10 %) и историческое поле `PreferOverheadGasCrossings`. Предпочтение mapped-переходов газопроводов теперь всегда включено; старое значение `false` при загрузке нормализуется к `true`, чтобы обновление приложения не отключало правило. При отсутствии файла возвращаются значения по умолчанию. При загрузке и сохранении выполняется `Validate()`. Сохранение идёт через временный файл `settings.json.tmp` и замену целевого.
 
 `SettingsViewModel` редактирует настройки через `ISettingsStore`. Перед следующим расчётом `RouteCalculationService.BuildAsync()` снова вызывает `Load()`. Настройки **не меняют уже рассчитанный маршрут задним числом**.
 
@@ -265,8 +265,28 @@ SELECT COUNT(*) FROM display_index;
 | Создание базы v2 | [`tools/GeodataPreparation/prepare_country.py`](../tools/GeodataPreparation/prepare_country.py) |
 | Отбор объектов по масштабу | [`tools/GeodataPreparation/display_lod.py`](../tools/GeodataPreparation/display_lod.py) |
 | Загрузка тайлов для карты | [`UI/MapAdapters/GeodataFeatureProvider.cs`](../src/CableRoutePlanner.UI/MapAdapters/GeodataFeatureProvider.cs) |
-| Подготовка области маршрутизации | [`Infrastructure/Routing/PreparedRoutingAreaCache.cs`](../src/CableRoutePlanner.Infrastructure/Routing/PreparedRoutingAreaCache.cs) |
+| Подготовка области маршрутизации | [`Infrastructure/Routing/Terrain/PreparedRoutingAreaCache.cs`](../src/CableRoutePlanner.Infrastructure/Routing/Terrain/PreparedRoutingAreaCache.cs) |
 | Проверка точки | [`Infrastructure/GeodataPointPlacementValidator.cs`](../src/CableRoutePlanner.Infrastructure/GeodataPointPlacementValidator.cs) |
 | Использование настроек при расчёте | [`Application/RouteCalculationService.cs`](../src/CableRoutePlanner.Application/RouteCalculationService.cs) |
 
 Документ основан на исходниках, а не на структуре предполагаемой будущей БД. Все приведённые SELECT — запросы на чтение; рабочее приложение не импортирует и не редактирует OSM-объекты.
+
+## Сохранённые расчёты
+
+`ISavedRouteStore` хранит избранное в `saved-routes.json` рядом с пользовательским
+`settings.json`, вне поставляемого каталога карты и отдельно от `tracking-session.json`.
+Обновление офлайн-пакета не затрагивает этот файл. `JsonSavedRouteStore` заменяет файл
+атомарно после записи и сброса временного файла на диск; удаление использует тот же путь.
+
+Версия формата 1 сохраняет собственный ID записи, необязательное имя, дату UTC,
+исходные `Waypoint` по порядку, все `RouteAlternative` со всеми метаданными, выбранный
+ID варианта и `RoutingOptions` расчёта. Обязательные поля проверяются до десериализации,
+чтобы неполный файл не превращался в правдоподобный расчёт с нулевыми значениями.
+
+Открытие сначала полностью читает и проверяет снимок, затем инвалидирует незавершённую
+работу и заменяет точки `PlanningSession` и результат карты. Планировщик и проверка
+размещения точек не вызываются: отображается сохранённая геометрия и статистика.
+Смена геометрии передаётся обычному GPS-трекеру; сохранённый прогресс восстанавливается
+только при совпадении геометрии, в состоянии паузы и с явным продолжением.
+
+Профили высот сохраняются в формате v2 (чтение v1 поддерживается): nullable ElevationProfile каждой альтернативы содержит исходные выборки, источник, дистанции WGS84, итог по поверхности и подъём/спуск. Metrics.SurfaceLengthMetres проверяется вместе с профилем и применимостью к переходам; независимая запись правдоподобного противоречивого итога не допускается. Чтение восстанавливает проверенную Domain-модель без повторного DEM/A*. Подробности и ограничения — [профиль высот](route-elevation.md).

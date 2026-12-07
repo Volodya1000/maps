@@ -1,0 +1,450 @@
+{
+  "commit": "b91e7926ece1fafc40f04e0cc38c2d54e1529ad4",
+  "databaseSha256": "ab33e9c66693042fb7ac13fb583295bbd7b77c50310007e26be7037e20f0d11b",
+  "platform": "Windows Server 2022 x64, Xeon E5-2680 v4, Release net8.0, Skia without window",
+  "viewport": {
+    "latitude": 53.9,
+    "longitude": 27.56,
+    "width": 1024,
+    "height": 640
+  },
+  "runs": [
+    {
+      "run": 1,
+      "zoomOut": {
+        "cachedChildren": 4,
+        "displayedZ15": 4,
+        "displayedZ14": 0,
+        "displayedZ14AfterLoading": 1,
+        "imageHeader": "89504E470D0A1A0A"
+      },
+      "scenes": [
+        {
+          "z": 8,
+          "res": 611.4962262814026,
+          "rows": 25089,
+          "bytes": 1587790,
+          "annotations": 7,
+          "visibleLabels": 7,
+          "annotationProviderMs": 1995.7,
+          "layoutMedianMs": 0.21,
+          "layoutMaxMs": 22.29,
+          "layoutAllocatedBytes": 32944,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 25,
+          "exactRasterMs": 3158,
+          "exactRasterManagedMiB": 293.6,
+          "rasterBytes": 664112,
+          "workingMiB": 135
+        },
+        {
+          "z": 10,
+          "res": 152.87405657035066,
+          "rows": 21670,
+          "bytes": 2365459,
+          "annotations": 12,
+          "visibleLabels": 11,
+          "annotationProviderMs": 559.1,
+          "layoutMedianMs": 0.49,
+          "layoutMaxMs": 4.69,
+          "layoutAllocatedBytes": 56232,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 1250,
+          "exactRasterManagedMiB": 212.4,
+          "rasterBytes": 1371970,
+          "workingMiB": 137
+        },
+        {
+          "z": 12,
+          "res": 38.218514142587665,
+          "rows": 58394,
+          "bytes": 3762800,
+          "annotations": 15,
+          "visibleLabels": 11,
+          "annotationProviderMs": 438,
+          "layoutMedianMs": 0.46,
+          "layoutMaxMs": 3.95,
+          "layoutAllocatedBytes": 69680,
+          "exactTiles": 20,
+          "parentTiles": 9,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 1600,
+          "exactRasterManagedMiB": 323.6,
+          "rasterBytes": 1963335,
+          "workingMiB": 143
+        },
+        {
+          "z": 14,
+          "res": 9.554628535646916,
+          "rows": 12511,
+          "bytes": 1765539,
+          "annotations": 1,
+          "visibleLabels": 1,
+          "annotationProviderMs": 123.8,
+          "layoutMedianMs": 0.01,
+          "layoutMaxMs": 0.38,
+          "layoutAllocatedBytes": 5384,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 692,
+          "exactRasterManagedMiB": 141.1,
+          "rasterBytes": 1695843,
+          "workingMiB": 144
+        },
+        {
+          "z": 15,
+          "res": 4.777314267823458,
+          "rows": 3320,
+          "bytes": 542938,
+          "annotations": 103,
+          "visibleLabels": 75,
+          "annotationProviderMs": 48.9,
+          "layoutMedianMs": 0.54,
+          "layoutMaxMs": 0.7,
+          "layoutAllocatedBytes": 324880,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 25,
+          "exactRasterMs": 287,
+          "exactRasterManagedMiB": 50.5,
+          "rasterBytes": 1091365,
+          "workingMiB": 141
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "zoomOut": {
+        "cachedChildren": 4,
+        "displayedZ15": 4,
+        "displayedZ14": 0,
+        "displayedZ14AfterLoading": 1,
+        "imageHeader": "89504E470D0A1A0A"
+      },
+      "scenes": [
+        {
+          "z": 8,
+          "res": 611.4962262814026,
+          "rows": 25089,
+          "bytes": 1587790,
+          "annotations": 7,
+          "visibleLabels": 7,
+          "annotationProviderMs": 2064.6,
+          "layoutMedianMs": 0.42,
+          "layoutMaxMs": 23.2,
+          "layoutAllocatedBytes": 32944,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 25,
+          "exactRasterMs": 2844,
+          "exactRasterManagedMiB": 293.5,
+          "rasterBytes": 664112,
+          "workingMiB": 137
+        },
+        {
+          "z": 10,
+          "res": 152.87405657035066,
+          "rows": 21670,
+          "bytes": 2365459,
+          "annotations": 12,
+          "visibleLabels": 11,
+          "annotationProviderMs": 513.3,
+          "layoutMedianMs": 0.31,
+          "layoutMaxMs": 3.28,
+          "layoutAllocatedBytes": 56232,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 1099,
+          "exactRasterManagedMiB": 212.4,
+          "rasterBytes": 1371970,
+          "workingMiB": 123
+        },
+        {
+          "z": 12,
+          "res": 38.218514142587665,
+          "rows": 58394,
+          "bytes": 3762800,
+          "annotations": 15,
+          "visibleLabels": 11,
+          "annotationProviderMs": 402.9,
+          "layoutMedianMs": 0.23,
+          "layoutMaxMs": 3.71,
+          "layoutAllocatedBytes": 69680,
+          "exactTiles": 20,
+          "parentTiles": 9,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 1562,
+          "exactRasterManagedMiB": 323.6,
+          "rasterBytes": 1963335,
+          "workingMiB": 137
+        },
+        {
+          "z": 14,
+          "res": 9.554628535646916,
+          "rows": 12511,
+          "bytes": 1765539,
+          "annotations": 1,
+          "visibleLabels": 1,
+          "annotationProviderMs": 113.2,
+          "layoutMedianMs": 0.01,
+          "layoutMaxMs": 0.32,
+          "layoutAllocatedBytes": 5384,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 713,
+          "exactRasterManagedMiB": 141.1,
+          "rasterBytes": 1695843,
+          "workingMiB": 140
+        },
+        {
+          "z": 15,
+          "res": 4.777314267823458,
+          "rows": 3320,
+          "bytes": 542938,
+          "annotations": 103,
+          "visibleLabels": 75,
+          "annotationProviderMs": 69.2,
+          "layoutMedianMs": 0.67,
+          "layoutMaxMs": 5.57,
+          "layoutAllocatedBytes": 324880,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 25,
+          "exactRasterMs": 278,
+          "exactRasterManagedMiB": 50.5,
+          "rasterBytes": 1091365,
+          "workingMiB": 137
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "zoomOut": {
+        "cachedChildren": 4,
+        "displayedZ15": 4,
+        "displayedZ14": 0,
+        "displayedZ14AfterLoading": 1,
+        "imageHeader": "89504E470D0A1A0A"
+      },
+      "scenes": [
+        {
+          "z": 8,
+          "res": 611.4962262814026,
+          "rows": 25089,
+          "bytes": 1587790,
+          "annotations": 7,
+          "visibleLabels": 7,
+          "annotationProviderMs": 2015.3,
+          "layoutMedianMs": 0.16,
+          "layoutMaxMs": 13.79,
+          "layoutAllocatedBytes": 32944,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 25,
+          "exactRasterMs": 2960,
+          "exactRasterManagedMiB": 293.5,
+          "rasterBytes": 664112,
+          "workingMiB": 129
+        },
+        {
+          "z": 10,
+          "res": 152.87405657035066,
+          "rows": 21670,
+          "bytes": 2365459,
+          "annotations": 12,
+          "visibleLabels": 11,
+          "annotationProviderMs": 628.9,
+          "layoutMedianMs": 0.22,
+          "layoutMaxMs": 3.11,
+          "layoutAllocatedBytes": 56232,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 1268,
+          "exactRasterManagedMiB": 212.4,
+          "rasterBytes": 1371970,
+          "workingMiB": 129
+        },
+        {
+          "z": 12,
+          "res": 38.218514142587665,
+          "rows": 58394,
+          "bytes": 3762800,
+          "annotations": 15,
+          "visibleLabels": 11,
+          "annotationProviderMs": 470.9,
+          "layoutMedianMs": 0.47,
+          "layoutMaxMs": 2.91,
+          "layoutAllocatedBytes": 69680,
+          "exactTiles": 20,
+          "parentTiles": 9,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 1596,
+          "exactRasterManagedMiB": 323.6,
+          "rasterBytes": 1963335,
+          "workingMiB": 146
+        },
+        {
+          "z": 14,
+          "res": 9.554628535646916,
+          "rows": 12511,
+          "bytes": 1765539,
+          "annotations": 1,
+          "visibleLabels": 1,
+          "annotationProviderMs": 124.3,
+          "layoutMedianMs": 0.01,
+          "layoutMaxMs": 0.32,
+          "layoutAllocatedBytes": 5384,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 30,
+          "exactRasterMs": 637,
+          "exactRasterManagedMiB": 141.2,
+          "rasterBytes": 1695843,
+          "workingMiB": 145
+        },
+        {
+          "z": 15,
+          "res": 4.777314267823458,
+          "rows": 3320,
+          "bytes": 542938,
+          "annotations": 103,
+          "visibleLabels": 75,
+          "annotationProviderMs": 54.5,
+          "layoutMedianMs": 0.52,
+          "layoutMaxMs": 0.66,
+          "layoutAllocatedBytes": 324880,
+          "exactTiles": 15,
+          "parentTiles": 6,
+          "rotatedTiles45": 25,
+          "exactRasterMs": 287,
+          "exactRasterManagedMiB": 50.5,
+          "rasterBytes": 1091365,
+          "workingMiB": 144
+        }
+      ]
+    }
+  ],
+  "annotationSql": [
+    {
+      "z": 8,
+      "labels": 7,
+      "wide_ms": [
+        1848.1,
+        1898.9,
+        1871.5,
+        1992.7,
+        1899.8
+      ],
+      "scoped_ms": [
+        1858.5,
+        1868.7,
+        1850.7,
+        1873.4,
+        1797.7
+      ],
+      "wide_median": 1898.9,
+      "scoped_median": 1858.5
+    },
+    {
+      "z": 10,
+      "labels": 12,
+      "wide_ms": [
+        552.0,
+        578.7,
+        580.7,
+        575.1,
+        611.0
+      ],
+      "scoped_ms": [
+        510.1,
+        471.6,
+        510.4,
+        508.3,
+        514.5
+      ],
+      "wide_median": 578.7,
+      "scoped_median": 510.1
+    },
+    {
+      "z": 12,
+      "labels": 15,
+      "wide_ms": [
+        349.5,
+        369.6,
+        338.0,
+        337.4,
+        334.8
+      ],
+      "scoped_ms": [
+        235.1,
+        215.0,
+        233.1,
+        212.1,
+        196.9
+      ],
+      "wide_median": 338.0,
+      "scoped_median": 215.0
+    },
+    {
+      "z": 14,
+      "labels": 1,
+      "wide_ms": [
+        84.7,
+        113.4,
+        111.7,
+        92.1,
+        98.3
+      ],
+      "scoped_ms": [
+        52.2,
+        49.6,
+        69.5,
+        56.6,
+        58.3
+      ],
+      "wide_median": 98.3,
+      "scoped_median": 56.6
+    }
+  ],
+  "temporaryAnnotationIndex": [
+    {
+      "prepared_rows": 44308,
+      "build_s": 3.1
+    },
+    {
+      "z": 8,
+      "lod": 0,
+      "labels": 7,
+      "index_ms": 7.855,
+      "max_ms": 8.299
+    },
+    {
+      "z": 10,
+      "lod": 1,
+      "labels": 12,
+      "index_ms": 0.915,
+      "max_ms": 1.22
+    },
+    {
+      "z": 12,
+      "lod": 2,
+      "labels": 15,
+      "index_ms": 0.07,
+      "max_ms": 0.117
+    },
+    {
+      "z": 14,
+      "lod": -1,
+      "labels": 1,
+      "index_ms": 0.015,
+      "max_ms": 0.051
+    }
+  ]
+}
