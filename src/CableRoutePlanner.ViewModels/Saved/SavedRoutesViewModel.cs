@@ -18,6 +18,12 @@ public sealed class SavedRoutesViewModel : ReactiveObject, IRoutableViewModel, I
     public bool IsEmpty => Routes.Count == 0;
     [Reactive] public string Status { get; private set; } = "";
     [Reactive] public SavedRouteRow? PendingDelete { get; private set; }
+    [Reactive] public SavedRouteRow? PendingRename { get; private set; }
+    [Reactive] public string RenameName { get; set; } = "";
+    public bool HasPendingRename => PendingRename is not null;
+    public ReactiveCommand<Guid, Unit> RequestRename { get; }
+    public ReactiveCommand<Unit, Unit> ConfirmRename { get; }
+    public ReactiveCommand<Unit, Unit> CancelRename { get; }
     public bool HasPendingDelete => PendingDelete is not null;
     public string DeletePrompt => PendingDelete is { } row ? $"Удалить «{row.Title}» ({row.AddedText})?" : "";
     public ReactiveCommand<Guid, bool> Open { get; }
@@ -44,7 +50,23 @@ public sealed class SavedRoutesViewModel : ReactiveObject, IRoutableViewModel, I
                 return false;
             }
         }).DisposeWith(_lifetime);
-        RequestDelete = ReactiveCommand.Create<Guid>(id => PendingDelete = Routes.FirstOrDefault(row => row.Id == id))
+        RequestRename = ReactiveCommand.Create<Guid>(id =>
+        {
+            PendingDelete = null;
+            PendingRename = Routes.FirstOrDefault(row => row.Id == id);
+            RenameName = PendingRename?.Name ?? "";
+            Status = "";
+        }).DisposeWith(_lifetime);
+        CancelRename = ReactiveCommand.Create(CloseRename).DisposeWith(_lifetime);
+        ConfirmRename = ReactiveCommand.Create(Rename, this.WhenAnyValue(vm => vm.PendingRename).Select(row => row is not null))
+            .DisposeWith(_lifetime);
+        this.WhenAnyValue(vm => vm.PendingRename).Subscribe(_ => this.RaisePropertyChanged(nameof(HasPendingRename)))
+            .DisposeWith(_lifetime);
+        RequestDelete = ReactiveCommand.Create<Guid>(id =>
+        {
+            CloseRename();
+            PendingDelete = Routes.FirstOrDefault(row => row.Id == id);
+        })
             .DisposeWith(_lifetime);
         CancelDelete = ReactiveCommand.Create(() => { PendingDelete = null; }).DisposeWith(_lifetime);
         ConfirmDelete = ReactiveCommand.Create(Delete, this.WhenAnyValue(vm => vm.PendingDelete).Select(row => row is not null))
@@ -60,6 +82,7 @@ public sealed class SavedRoutesViewModel : ReactiveObject, IRoutableViewModel, I
     public void Reload()
     {
         PendingDelete = null;
+        CloseRename();
         try
         {
             IReadOnlyList<SavedRoute> snapshots = _store.List();
@@ -74,6 +97,29 @@ public sealed class SavedRoutesViewModel : ReactiveObject, IRoutableViewModel, I
         catch (Exception ex) when (IsStorageError(ex))
         {
             Status = "Не удалось загрузить сохранённые маршруты: " + ex.Message;
+        }
+    }
+
+    private void CloseRename()
+    {
+        PendingRename = null;
+        RenameName = "";
+    }
+
+    private void Rename()
+    {
+        if (PendingRename is not { } row)
+        {
+            return;
+        }
+        try
+        {
+            _store.Rename(row.Id, RenameName);
+            Reload();
+        }
+        catch (Exception ex) when (IsStorageError(ex))
+        {
+            Status = "Не удалось переименовать маршрут: " + ex.Message;
         }
     }
 

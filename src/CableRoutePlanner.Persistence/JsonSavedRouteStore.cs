@@ -41,6 +41,21 @@ public sealed class JsonSavedRouteStore(string path) : ISavedRouteStore
         }
     }
 
+    public void Rename(Guid id, string? name)
+    {
+        lock (_gate)
+        {
+            List<SavedRoute> routes = Read();
+            int index = routes.FindIndex(route => route.Id == id);
+            if (index < 0)
+            {
+                throw new PlanningException("Сохранённый маршрут не найден. Обновите список.");
+            }
+            routes[index] = routes[index] with { Name = name };
+            Write(routes);
+        }
+    }
+
     public void Delete(Guid id)
     {
         lock (_gate)

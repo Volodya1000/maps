@@ -79,5 +79,6 @@ public interface ISavedRouteStore
     IReadOnlyList<SavedRoute> List();
     SavedRoute Read(Guid id);
     void Add(SavedRoute route);
+    void Rename(Guid id, string? name);
     void Delete(Guid id);
 }
