@@ -1,4 +1,5 @@
 using Mapsui;
+using Mapsui.Extensions;
 using Mapsui.Layers;
 using Mapsui.Rendering.Skia;
 using Mapsui.Styles;
@@ -20,15 +21,17 @@ internal sealed class MapAnnotationLayer : Layer
     internal const string SymbolRadiusPixelsField = "map_symbol_radius_pixels";
     internal const string CacheAnchorField = "map_label_cache_anchor";
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
+    private readonly Func<double>? _rotation;
     private IFeature[]? _features;
 
-    public MapAnnotationLayer() : base("Подписи и знаки карты")
+    public MapAnnotationLayer(Func<double>? rotation = null) : base("Подписи и знаки карты")
     {
+        _rotation = rotation;
         Style = null;
     }
 
     public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution) =>
-        Layout(StableLabels(_features ?? base.GetFeatures(box, resolution)), resolution);
+        Layout(StableLabels(_features ?? base.GetFeatures(box, resolution)), resolution, _rotation?.Invoke() ?? 0);
 
     internal void SetFeatures(IFeature[] features)
     {
@@ -82,10 +85,11 @@ internal sealed class MapAnnotationLayer : Layer
         }
     }
 
-    internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution)
+    internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution, double rotation = 0)
     {
         List<(MPoint Center, double Radius)> occupied = [];
         List<(MPoint Center, double Radius)> occupiedSymbols = [];
+        Viewport viewport = new(0, 0, resolution, rotation, 0, 0);
         foreach (IFeature feature in features)
         {
             if (feature.Extent is not { } extent)
@@ -112,13 +116,13 @@ internal sealed class MapAnnotationLayer : Layer
                     styles.Add(style);
                     continue;
                 }
-                double radius = RadiusPixels(label, feature);
-                if (occupied.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
-                    + Math.Pow(anchor.Y - other.Center.Y, 2)) < (radius + other.Radius) * resolution))
+                (MPoint center, double radius) = LabelFootprint(label, feature, viewport.WorldToScreen(anchor.X, anchor.Y));
+                if (occupied.Any(other => Math.Sqrt(Math.Pow(center.X - other.Center.X, 2)
+                    + Math.Pow(center.Y - other.Center.Y, 2)) < radius + other.Radius))
                 {
                     continue;
                 }
-                occupied.Add((anchor, radius));
+                occupied.Add((center, radius));
                 styles.Add(style);
             }
             // Keep cached labels available for the next frame and zoom level.
@@ -131,7 +135,7 @@ internal sealed class MapAnnotationLayer : Layer
         }
     }
 
-    private static double RadiusPixels(LabelStyle label, IFeature feature)
+    private static (MPoint Center, double Radius) LabelFootprint(LabelStyle label, IFeature feature, MPoint screenAnchor)
     {
         using SKTypeface typeface = LabelStyleRenderer.CreateTypeFace(label.Font);
         using SKPaint paint = new() { Typeface = typeface, TextSize = (float)label.Font.Size };
@@ -140,10 +144,23 @@ internal sealed class MapAnnotationLayer : Layer
         double offsetX = label.Offset.IsRelative ? bounds.Width * label.Offset.X : label.Offset.X;
         double offsetY = label.Offset.IsRelative ? bounds.Height * label.Offset.Y : label.Offset.Y;
         double padding = BackgroundPaddingPixels + LabelSpacingPixels + (label.Halo?.Width ?? 0);
-        double halfWidth = bounds.Width / 2 + Math.Abs(offsetX) + padding;
-        double halfHeight = bounds.Height / 2 + Math.Abs(offsetY) + padding;
-        // Circumscribed circles prevent overlap at every angle without changing
-        // priority as the map rotates; close labels may be hidden conservatively.
-        return Math.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight);
+        double alignmentX = label.HorizontalAlignment switch
+        {
+            LabelStyle.HorizontalAlignmentEnum.Left => bounds.Width / 2,
+            LabelStyle.HorizontalAlignmentEnum.Right => -bounds.Width / 2,
+            _ => 0
+        };
+        double alignmentY = label.VerticalAlignment switch
+        {
+            LabelStyle.VerticalAlignmentEnum.Top => bounds.Height / 2,
+            LabelStyle.VerticalAlignmentEnum.Bottom => -bounds.Height / 2,
+            _ => 0
+        };
+        MPoint center = new(screenAnchor.X + offsetX + alignmentX, screenAnchor.Y + offsetY + alignmentY);
+        double halfWidth = bounds.Width / 2 + padding;
+        double halfHeight = bounds.Height / 2 + padding;
+        // Test the actual screen position, including side-aligned station names.
+        // A circle still conservatively contains the complete text rectangle.
+        return (center, Math.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight));
     }
 }

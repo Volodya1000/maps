@@ -48,7 +48,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private readonly OfflineRasterLayer? _tiledBase;
 
-    private readonly MapAnnotationLayer _annotations = new();
+    private readonly MapAnnotationLayer _annotations;
 
     private readonly MemoryLayer _routes = new("Маршруты")
     {
@@ -154,6 +154,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
+        _annotations = new(() => control.Map.Navigator.Viewport.Rotation);
         _base = new MemoryLayer("Офлайн OSM")
         {
             Style = null
@@ -316,7 +317,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         {
             (IFeature[] Terrain, IFeature[] Annotations) prepared = await Task.Run(() =>
                 (PrepareFeatures(snapshot, cancellationToken, metresPerPixel, includeAnnotations: false),
-                    PrepareAnnotations(snapshot, cancellationToken)), cancellationToken);
+                    PrepareAnnotations(snapshot, cancellationToken, annotationResolution: metresPerPixel)), cancellationToken);
             void Publish()
             {
                 if (_disposed || cancellationToken.IsCancellationRequested)
@@ -438,13 +439,13 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         IFeature[] preparedTerrain = terrain.OrderBy(item => MapsuiStyleFactory.DrawingOrder(item.Kind))
             .Select(item => item.Feature).ToArray();
         return includeAnnotations && metresPerPixel <= MapsuiStyleFactory.CrossingSymbolMaxResolution
-            ? preparedTerrain.Concat(PrepareAnnotations(features, cancellationToken)).ToArray()
+            ? preparedTerrain.Concat(PrepareAnnotations(features, cancellationToken, annotationResolution: metresPerPixel > 0 ? metresPerPixel : null)).ToArray()
             : preparedTerrain;
     }
 
     internal static IFeature[] PrepareAnnotations(
         IReadOnlyList<MapFeature> features, CancellationToken cancellationToken,
-        IReadOnlyList<MetroStation>? stations = null, MRect? annotationExtent = null)
+        IReadOnlyList<MetroStation>? stations = null, MRect? annotationExtent = null, double? annotationResolution = null)
     {
         MapFeature[] unique = features.DistinctBy(feature => feature.Id).OrderBy(feature => feature.Id).ToArray();
         List<IFeature> annotations = [.. CityMapAnnotations.Stations(stations ?? []),
@@ -493,7 +494,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 new Offset(0, 0), double.MaxValue));
             annotations.Add(label);
         }
-        annotations.AddRange(CityMapAnnotations.Streets(unique, cancellationToken, annotationExtent));
+        annotations.AddRange(CityMapAnnotations.Streets(unique, cancellationToken, annotationExtent, annotationResolution));
         for (int index = 0; index < annotations.Count; index++)
         {
             annotations[index][MapAnnotationLayer.OrderField] = index;

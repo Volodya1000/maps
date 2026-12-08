@@ -33,13 +33,16 @@ public sealed class CityMapAnnotationTests
     }
 
     [AvaloniaFact]
-    public void LongRoadCaptionIsAnchoredOnFetchedSectionInsteadOfOffscreenMidpoint()
+    public void LongRoadCaptionStaysInItsWorldCellInsteadOfFollowingViewportCenter()
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (0, 0), (10000, 0)) with { Name = "Длинная улица" };
         NetTopologySuite.Geometries.Coordinate center = MapsuiMapAdapter.Project(TestData.P(200, 0));
         MRect visible = new(center.X - 100, center.Y - 50, center.X + 100, center.Y + 50);
         IFeature caption = Assert.Single(CityMapAnnotations.Streets([road], default, visible));
-        Assert.Equal(center.X, caption.Extent!.Centroid.X, 5);
+        MRect moved = new(visible.MinX + 20, visible.MinY, visible.MaxX + 20, visible.MaxY);
+        IFeature afterPan = Assert.Single(CityMapAnnotations.Streets([road], default, moved));
+        Assert.Equal(caption.Extent, afterPan.Extent);
+        Assert.InRange(caption.Extent!.Centroid.X, center.X - 1024, center.X + 1024);
         Assert.Equal(center.Y, caption.Extent.Centroid.Y, 5);
     }
 
@@ -62,7 +65,7 @@ public sealed class CityMapAnnotationTests
         Assert.Contains(reference.Pixels, pixel => pixel.Red > 150 && pixel.Green < 100 && pixel.Alpha > 200);
         Assert.Equal(reference.Pixels, rotated.Pixels);
         IFeature street = Assert.Single(CityMapAnnotations.Streets(
-            [TestData.Line(1, TerrainKind.Road, (-200, 0), (200, 0)) with { Name = "проспект Независимости" }], default));
+            [TestData.Line(1, TerrainKind.Road, (-100, 0), (100, 0)) with { Name = "проспект Независимости" }], default));
         using MemoryLayer streets = new() { Features = [street], Style = null };
         using SKBitmap streetReference = MapAnnotationRenderingTests.Render(viewport, streets);
         using SKBitmap streetRotated = MapAnnotationRenderingTests.Render(viewport with { Rotation = rotation }, streets);
@@ -82,7 +85,7 @@ public sealed class CityMapAnnotationTests
         MetroStation station = new(1, "Площадь Победы", TestData.P(0, 0));
         IFeature metro = Assert.Single(CityMapAnnotations.Stations([station]));
         IFeature road = Assert.Single(CityMapAnnotations.Streets(
-            [TestData.Line(1, TerrainKind.Road, (-200, 0), (200, 0)) with { Name = "проспект Независимости" }], default));
+            [TestData.Line(1, TerrainKind.Road, (-100, 0), (100, 0)) with { Name = "проспект Независимости" }], default));
         Assert.Equal(street, HasInk(road, road.Styles, resolution));
         Assert.Equal(name, HasInk(metro, metro.Styles.OfType<LabelStyle>(), resolution));
         Assert.Equal(symbol, HasInk(metro, metro.Styles.OfType<SymbolStyle>(), resolution));
@@ -107,7 +110,7 @@ public sealed class CityMapAnnotationTests
     public void StationNameTakesPriorityOverCollidingStreetCaption()
     {
         MetroStation station = new(1, "Площадь Победы", TestData.P(0, 0));
-        MapFeature road = TestData.Line(1, TerrainKind.Road, (-200, 0), (200, 0)) with { Name = "проспект Независимости" };
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 0), (100, 0)) with { Name = "проспект Независимости" };
         using MapAnnotationLayer layer = new();
         layer.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([road], default, [station]));
         string?[] texts = layer.GetFeatures(new MRect(0, 0, 1, 1), 2)
@@ -144,6 +147,8 @@ public sealed class CityMapAnnotationTests
         }
         Assert.Single(annotations, feature => feature.Styles.OfType<SymbolStyle>().Any()
             && feature.Extent!.Centroid.Equals(new MPoint(center.X, center.Y)));
+        IFeature[] streetCaptions = annotations.Where(feature => feature[MapAnnotationLayer.LabelKeyField] is string key
+            && key.StartsWith("street/", StringComparison.Ordinal) && HasInk(feature, feature.Styles, resolution)).ToArray();
         string?[] streetNames = annotations.Where(feature => feature[MapAnnotationLayer.LabelKeyField] is string key
             && key.StartsWith("street/", StringComparison.Ordinal)).SelectMany(feature => feature.Styles.OfType<LabelStyle>()
             .Where(label => label.GetLabelText(feature) != station.Name && HasInk(feature, [label], resolution))
@@ -151,7 +156,7 @@ public sealed class CityMapAnnotationTests
         if (resolution <= CityMapAnnotations.StreetLabelMaxResolution)
         {
             Assert.NotEmpty(streetNames);
-            Assert.Equal(streetNames.Length, streetNames.Distinct(StringComparer.Ordinal).Count());
+            Assert.Equal(streetCaptions.Length, streetCaptions.Select(feature => feature[MapAnnotationLayer.LabelKeyField]).Distinct().Count());
         }
         else
         {

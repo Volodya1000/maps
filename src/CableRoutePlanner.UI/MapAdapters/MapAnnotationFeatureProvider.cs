@@ -27,12 +27,17 @@ internal sealed class MapAnnotationFeatureProvider(IGeodataRepository geodata) :
         (double west, double south) = SphericalMercator.ToLonLat(extent.MinX, extent.MinY);
         (double east, double north) = SphericalMercator.ToLonLat(extent.MaxX, extent.MaxY);
         GeoBounds bounds = new(west, south, east, north);
+        MRect mapExtent = fetchInfo.Resolution <= CityMapAnnotations.StreetLabelMaxResolution
+            ? CityMapAnnotations.StreetFetchExtent(extent, fetchInfo.Resolution) : extent;
+        (double mapWest, double mapSouth) = SphericalMercator.ToLonLat(mapExtent.MinX, mapExtent.MinY);
+        (double mapEast, double mapNorth) = SphericalMercator.ToLonLat(mapExtent.MaxX, mapExtent.MaxY);
+        GeoBounds mapBounds = new(mapWest, mapSouth, mapEast, mapNorth);
         IReadOnlyList<MapFeature> features = fetchInfo.Resolution > MapsuiStyleFactory.CrossingSymbolMaxResolution
             ? await geodata.QuerySettlementsAsync(bounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false)
-            : await geodata.QueryMapAsync(bounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false);
+            : await geodata.QueryMapAsync(mapBounds, fetchInfo.Resolution, CancellationToken.None).ConfigureAwait(false);
         IReadOnlyList<MetroStation> stations = fetchInfo.Resolution <= CityMapAnnotations.MetroSymbolMaxResolution
             ? await geodata.QueryMetroStationsAsync(bounds, CancellationToken.None).ConfigureAwait(false)
             : [];
-        return MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None, stations, extent);
+        return MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None, stations, extent, fetchInfo.Resolution);
     }
 }
