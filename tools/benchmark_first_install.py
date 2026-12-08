@@ -171,6 +171,7 @@ def benchmark(
     (output / "results.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
+    print("CRP_FIRST_INSTALL_BENCHMARK " + json.dumps(report), flush=True)
     return report
 
 
