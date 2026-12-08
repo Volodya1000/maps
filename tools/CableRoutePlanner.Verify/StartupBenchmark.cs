@@ -14,7 +14,7 @@ internal static class StartupBenchmark
         Stopwatch stopwatch = Stopwatch.StartNew();
         await BundledGeodataInstaller.InstallAsync(installed, manifest,
             Directory.GetFiles(assets).Select(Path.GetFileName).ToArray()!,
-            name => File.OpenRead(Path.Combine(assets, name)), new ConsoleProgress(), default);
+            name => File.OpenRead(Path.Combine(assets, name)), new ConsoleProgress(stopwatch), default);
         double preparationMs = stopwatch.Elapsed.TotalMilliseconds;
         stopwatch.Restart();
         SqliteGeodataRepository repository = new(installed);
@@ -31,12 +31,14 @@ internal static class StartupBenchmark
             preparationMs,
             repositoryMs,
             totalMs = preparationMs + repositoryMs,
+            peakWorkingSetBytes = Process.GetCurrentProcess().PeakWorkingSet64,
         };
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(report, VerifyJson.Options));
     }
 
-    private sealed class ConsoleProgress : IProgress<string>
+    private sealed class ConsoleProgress(Stopwatch stopwatch) : IProgress<string>
     {
-        public void Report(string value) => Console.WriteLine(value);
+        public void Report(string value) => Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"CRP_STARTUP_PROGRESS elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3} {value}"));
     }
 }

@@ -50,8 +50,15 @@ public static class BundledGeodataInstaller
             bool preserveBackup = false;
             try
             {
-                await ExtractAsync(candidate, assetNames, openAsset, progress, cancellationToken).ConfigureAwait(false);
-                await ValidateDatabaseAsync(candidate, expectedHash, progress, cancellationToken).ConfigureAwait(false);
+                await ExtractAsync(candidate, expectedHash, assetNames, openAsset, progress, cancellationToken).ConfigureAwait(false);
+                if (BundledGeodataIntegrity.IsVerified(expectedHash))
+                {
+                    Console.WriteLine("CRP_GEODATA_VALIDATION stage=sqlite-integrity source=build-verified elapsedMs=0");
+                }
+                else
+                {
+                    await ValidateSqliteAsync(candidate, expectedHash, progress, cancellationToken).ConfigureAwait(false);
+                }
                 await File.WriteAllTextAsync(candidateManifest, manifest, cancellationToken).ConfigureAwait(false);
                 progress.Report("Публикация карты…");
                 cancellationToken.ThrowIfCancellationRequested();
@@ -125,7 +132,7 @@ public static class BundledGeodataInstaller
         }
     }
 
-    private static async Task ExtractAsync(string candidate, IReadOnlyList<string> assetNames,
+    private static async Task ExtractAsync(string candidate, string expectedHash, IReadOnlyList<string> assetNames,
         Func<string, Stream> openAsset, IProgress<string> progress, CancellationToken cancellationToken)
     {
         string[] chunks = assetNames.Where(name => name.StartsWith("geodata.", StringComparison.Ordinal)
@@ -133,7 +140,20 @@ public static class BundledGeodataInstaller
             .OrderBy(name => name, StringComparer.Ordinal).ToArray();
         string[] files = chunks.Length > 0 ? chunks
             : [assetNames.Contains("geodata.sqlite.gz", StringComparer.Ordinal) ? "geodata.sqlite.gz" : "geodata.sqlite"];
+        Stopwatch stopwatch = Stopwatch.StartNew();
         await using FileStream output = File.Create(candidate);
+        await CopyAssetsAsync(output, expectedHash, files, openAsset, progress, cancellationToken).ConfigureAwait(false);
+        output.Flush(flushToDisk: true);
+        cancellationToken.ThrowIfCancellationRequested();
+        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"CRP_GEODATA_VALIDATION stage=extract-write-sha256 elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3} bytes={output.Length}"));
+    }
+
+    internal static async Task CopyAssetsAsync(Stream output, string expectedHash, IReadOnlyList<string> files,
+        Func<string, Stream> openAsset, IProgress<string> progress, CancellationToken cancellationToken)
+    {
+        long hashTicks = 0;
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer = new byte[1024 * 1024];
         long copied = 0;
         foreach (string file in files)
@@ -145,6 +165,9 @@ public static class BundledGeodataInstaller
             while ((count = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
             {
                 await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                long hashStarted = Stopwatch.GetTimestamp();
+                hash.AppendData(buffer, 0, count);
+                hashTicks += Stopwatch.GetTimestamp() - hashStarted;
                 long previouslyCopied = copied;
                 copied += count;
                 if (copied / ProgressIntervalBytes > previouslyCopied / ProgressIntervalBytes)
@@ -152,6 +175,22 @@ public static class BundledGeodataInstaller
                     progress.Report($"Подготовка карты: {copied / (1024 * 1024)} МБ…");
                 }
             }
+        }
+        // Observe buffered/delayed write failures before publication. Streaming SHA-256
+        // verifies the source bytes, not a read-back of the storage medium.
+        await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        string actualHash = Convert.ToHexString(hash.GetHashAndReset());
+        RequireChecksum(expectedHash, actualHash);
+        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"CRP_GEODATA_VALIDATION stage=stream-sha256 elapsedMs={hashTicks * 1000.0 / Stopwatch.Frequency:F3} bytes={copied}"));
+    }
+
+    private static void RequireChecksum(string expectedHash, string actualHash)
+    {
+        if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"database_sha256 mismatch: expected {expectedHash}, actual {actualHash}.");
         }
     }
 
@@ -179,13 +218,21 @@ public static class BundledGeodataInstaller
         {
             using SHA256 hash = SHA256.Create();
             string actualHash = Convert.ToHexString(await hash.ComputeHashAsync(stream, cancellationToken).ConfigureAwait(false));
-            if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException($"database_sha256 mismatch: expected {expectedHash}, actual {actualHash}.");
-            }
+            RequireChecksum(expectedHash, actualHash);
         }
         Console.WriteLine($"CRP_GEODATA_VALIDATION stage=sha256 elapsedMs={stopwatch.ElapsedMilliseconds}");
-        stopwatch.Restart();
+        await ValidateSqliteAsync(database, expectedHash, progress, cancellationToken).ConfigureAwait(false);
+        if (before != GeodataValidationReceipt.Capture(database, expectedHash))
+        {
+            throw new InvalidDataException("The SQLite database changed during validation.");
+        }
+    }
+
+    private static async Task ValidateSqliteAsync(string database, string expectedHash, IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        GeodataValidationReceipt before = GeodataValidationReceipt.Capture(database, expectedHash);
+        Stopwatch stopwatch = Stopwatch.StartNew();
         try
         {
             progress.Report("Проверка целостности карты…");

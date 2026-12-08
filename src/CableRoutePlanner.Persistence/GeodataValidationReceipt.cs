@@ -4,7 +4,8 @@ namespace CableRoutePlanner.Persistence;
 
 // This is a cache for an immutable, app-private bundled database, not a checksum
 // substitute for arbitrary input. Only the installer writes it after SHA-256 and
-// SQLite integrity validation. A missing/stale receipt always requires validation.
+// SQLite integrity validation (on-device or bound to a build-verified digest).
+// A missing/stale receipt always requires validation.
 internal sealed record GeodataValidationReceipt(
     int Version, string DatabaseSha256, long Length, long LastWriteUtcTicks, long CreationUtcTicks)
 {
@@ -30,25 +31,36 @@ internal sealed record GeodataValidationReceipt(
             GeodataValidationReceipt? receipt = JsonSerializer.Deserialize<GeodataValidationReceipt>(File.ReadAllText(path));
             return receipt == Capture(database, expectedHash);
         }
-        catch (JsonException)
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
         {
-            // An interrupted/old cache is disposable; the database is still verified.
+            Console.WriteLine($"CRP_GEODATA_VALIDATION cache=unavailable operation=read reason={error.GetType().Name}");
             return false;
         }
     }
 
     public static void Save(string directory, string expectedHash)
     {
-        GeodataValidationReceipt receipt = Capture(Path.Combine(directory, "geodata.sqlite"), expectedHash);
         string temporary = Path.Combine(directory, ".geodata-validation-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
+            GeodataValidationReceipt receipt = Capture(Path.Combine(directory, "geodata.sqlite"), expectedHash);
             File.WriteAllText(temporary, JsonSerializer.Serialize(receipt));
             File.Move(temporary, Path.Combine(directory, FileName), overwrite: true);
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"CRP_GEODATA_VALIDATION cache=unavailable operation=write reason={error.GetType().Name}");
+        }
         finally
         {
-            File.Delete(temporary);
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Console.WriteLine($"CRP_GEODATA_VALIDATION cache=unavailable operation=cleanup reason={error.GetType().Name}");
+            }
         }
     }
 }

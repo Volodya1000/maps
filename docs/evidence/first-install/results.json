@@ -1,0 +1,447 @@
+{
+  "baseline_sha": "3054886e8fb38840b1eb116ca99a73fb6d5c8029",
+  "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "cpu": "",
+  "methodology": "Alternating processes; unique empty installation directory per run; OS file cache not dropped. UI/rendering excluded.",
+  "database_sha256": "2e304811624b88bcbd664f7a78d3ee915bb37c5260396b5d7d72ce2dd9f154e6",
+  "binaries": {
+    "before": {
+      "verify_sha256": "223b4d501b1bd027c148d83cc7ab094044f83641e9832fe21dd020e75e786f29",
+      "persistence_sha256": "cb648b0432be58670985332707c066dcb034cc3b184618e9d0db1073fd9b7dba"
+    },
+    "after": {
+      "verify_sha256": "6c169a351f0e9d6b295469b9f351d013ba62df2601beb39ea40c80e582ee5be5",
+      "persistence_sha256": "796bf30b89cb3f2a1fb683ddb9395cef087bd7a47afcce608e8a2e1328d5ce8e"
+    }
+  },
+  "runs": [
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 23799.9264,
+      "repositoryMs": 25.1133,
+      "totalMs": 23825.0397,
+      "peakWorkingSetBytes": 72970240,
+      "version": "before",
+      "iteration": 0,
+      "command": [
+        "dotnet",
+        "/workspace/maps-baseline/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/before-0-a8a7hy9l",
+        "/workspace/maps/artifacts/first-install-benchmark/before-0-repeat.json"
+      ],
+      "stages": {
+        "sha256": 2536.0,
+        "sqlite-integrity": 3275.0,
+        "extract-write": 17949.501
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 54.2313,
+        "repositoryMs": 27.1421,
+        "totalMs": 81.3734,
+        "peakWorkingSetBytes": 44453888
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 16035.4597,
+      "repositoryMs": 31.1801,
+      "totalMs": 16066.639799999999,
+      "peakWorkingSetBytes": 71680000,
+      "version": "after",
+      "iteration": 0,
+      "command": [
+        "dotnet",
+        "/workspace/maps/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/after-0-k_q7c9hx",
+        "/workspace/maps/artifacts/first-install-benchmark/after-0-repeat.json"
+      ],
+      "stages": {
+        "stream-sha256": 1555.816,
+        "extract-write-sha256": 15975.229,
+        "sqlite-integrity": 0.0
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 68.9747,
+        "repositoryMs": 26.8455,
+        "totalMs": 95.8202,
+        "peakWorkingSetBytes": 44314624
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 20022.7502,
+      "repositoryMs": 25.3999,
+      "totalMs": 20048.1501,
+      "peakWorkingSetBytes": 73363456,
+      "version": "before",
+      "iteration": 1,
+      "command": [
+        "dotnet",
+        "/workspace/maps-baseline/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/before-1-948q7gub",
+        "/workspace/maps/artifacts/first-install-benchmark/before-1-repeat.json"
+      ],
+      "stages": {
+        "sha256": 2371.0,
+        "sqlite-integrity": 3117.0,
+        "extract-write": 14493.83
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 53.2757,
+        "repositoryMs": 30.0258,
+        "totalMs": 83.3015,
+        "peakWorkingSetBytes": 44101632
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 16390.9204,
+      "repositoryMs": 36.7949,
+      "totalMs": 16427.7153,
+      "peakWorkingSetBytes": 71299072,
+      "version": "after",
+      "iteration": 1,
+      "command": [
+        "dotnet",
+        "/workspace/maps/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/after-1-28xebsli",
+        "/workspace/maps/artifacts/first-install-benchmark/after-1-repeat.json"
+      ],
+      "stages": {
+        "stream-sha256": 1566.315,
+        "extract-write-sha256": 16316.179,
+        "sqlite-integrity": 0.0
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 56.9464,
+        "repositoryMs": 26.0475,
+        "totalMs": 82.9939,
+        "peakWorkingSetBytes": 44326912
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 21656.6505,
+      "repositoryMs": 27.9583,
+      "totalMs": 21684.608799999998,
+      "peakWorkingSetBytes": 73412608,
+      "version": "before",
+      "iteration": 2,
+      "command": [
+        "dotnet",
+        "/workspace/maps-baseline/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/before-2-n9ivumha",
+        "/workspace/maps/artifacts/first-install-benchmark/before-2-repeat.json"
+      ],
+      "stages": {
+        "sha256": 3021.0,
+        "sqlite-integrity": 3888.0,
+        "extract-write": 14696.126
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 60.4506,
+        "repositoryMs": 26.9731,
+        "totalMs": 87.4237,
+        "peakWorkingSetBytes": 44056576
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 20494.371,
+      "repositoryMs": 41.1689,
+      "totalMs": 20535.5399,
+      "peakWorkingSetBytes": 71278592,
+      "version": "after",
+      "iteration": 2,
+      "command": [
+        "dotnet",
+        "/workspace/maps/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/after-2-xxmfpn2z",
+        "/workspace/maps/artifacts/first-install-benchmark/after-2-repeat.json"
+      ],
+      "stages": {
+        "stream-sha256": 1682.174,
+        "extract-write-sha256": 20436.325,
+        "sqlite-integrity": 0.0
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 62.1936,
+        "repositoryMs": 29.6768,
+        "totalMs": 91.8704,
+        "peakWorkingSetBytes": 44302336
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 23029.8267,
+      "repositoryMs": 27.7145,
+      "totalMs": 23057.5412,
+      "peakWorkingSetBytes": 73154560,
+      "version": "before",
+      "iteration": 3,
+      "command": [
+        "dotnet",
+        "/workspace/maps-baseline/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/before-3-kddybw_z",
+        "/workspace/maps/artifacts/first-install-benchmark/before-3-repeat.json"
+      ],
+      "stages": {
+        "sha256": 2312.0,
+        "sqlite-integrity": 3121.0,
+        "extract-write": 17552.938
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 58.2809,
+        "repositoryMs": 28.7545,
+        "totalMs": 87.03540000000001,
+        "peakWorkingSetBytes": 44261376
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 17911.157,
+      "repositoryMs": 39.2945,
+      "totalMs": 17950.4515,
+      "peakWorkingSetBytes": 71585792,
+      "version": "after",
+      "iteration": 3,
+      "command": [
+        "dotnet",
+        "/workspace/maps/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/after-3-kfmnnumh",
+        "/workspace/maps/artifacts/first-install-benchmark/after-3-repeat.json"
+      ],
+      "stages": {
+        "stream-sha256": 1585.396,
+        "extract-write-sha256": 17847.994,
+        "sqlite-integrity": 0.0
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 57.1287,
+        "repositoryMs": 27.3574,
+        "totalMs": 84.4861,
+        "peakWorkingSetBytes": 44421120
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 20302.2018,
+      "repositoryMs": 28.7158,
+      "totalMs": 20330.9176,
+      "peakWorkingSetBytes": 73531392,
+      "version": "before",
+      "iteration": 4,
+      "command": [
+        "dotnet",
+        "/workspace/maps-baseline/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/before-4-qoweeurb",
+        "/workspace/maps/artifacts/first-install-benchmark/before-4-repeat.json"
+      ],
+      "stages": {
+        "sha256": 2279.0,
+        "sqlite-integrity": 3034.0,
+        "extract-write": 14950.029
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 56.8603,
+        "repositoryMs": 26.9555,
+        "totalMs": 83.8158,
+        "peakWorkingSetBytes": 44494848
+      }
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 17285.1734,
+      "repositoryMs": 39.0111,
+      "totalMs": 17324.1845,
+      "peakWorkingSetBytes": 71790592,
+      "version": "after",
+      "iteration": 4,
+      "command": [
+        "dotnet",
+        "/workspace/maps/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll",
+        "--benchmark-startup",
+        "/workspace/maps/artifacts/android-belarus-pinned",
+        "/workspace/maps/artifacts/first-install-benchmark/after-4-19ptegp8",
+        "/workspace/maps/artifacts/first-install-benchmark/after-4-repeat.json"
+      ],
+      "stages": {
+        "stream-sha256": 1564.523,
+        "extract-write-sha256": 17226.99,
+        "sqlite-integrity": 0.0
+      },
+      "repeat": {
+        "framework": ".NET 8.0.33",
+        "os": "Debian GNU/Linux 13 (trixie)",
+        "architecture": "X64",
+        "region": "belarus",
+        "databaseBytes": 2577502208,
+        "preparationMs": 57.9059,
+        "repositoryMs": 27.8682,
+        "totalMs": 85.7741,
+        "peakWorkingSetBytes": 44634112
+      }
+    }
+  ],
+  "summary": {
+    "before": {
+      "preparationMs": {
+        "median": 21656.6505,
+        "minimum": 20022.7502,
+        "maximum": 23799.9264
+      },
+      "repositoryMs": {
+        "median": 27.7145,
+        "minimum": 25.1133,
+        "maximum": 28.7158
+      },
+      "totalMs": {
+        "median": 21684.608799999998,
+        "minimum": 20048.1501,
+        "maximum": 23825.0397
+      },
+      "peakWorkingSetBytes": {
+        "median": 73363456,
+        "minimum": 72970240,
+        "maximum": 73531392
+      }
+    },
+    "after": {
+      "preparationMs": {
+        "median": 17285.1734,
+        "minimum": 16035.4597,
+        "maximum": 20494.371
+      },
+      "repositoryMs": {
+        "median": 39.0111,
+        "minimum": 31.1801,
+        "maximum": 41.1689
+      },
+      "totalMs": {
+        "median": 17324.1845,
+        "minimum": 16066.639799999999,
+        "maximum": 20535.5399
+      },
+      "peakWorkingSetBytes": {
+        "median": 71585792,
+        "minimum": 71278592,
+        "maximum": 71790592
+      }
+    }
+  },
+  "environment": {
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "cpu_quota": "400000 100000",
+    "visible_logical_cpus": 5,
+    "memory_total": "MemTotal:       18440076 kB",
+    "filesystem": "Linux overlay; shared managed cloud host",
+    "dotnet_sdk": "8.0.427",
+    "build_configuration": "Release",
+    "full_map_source": "belarus-261030-f94aa250266aee19 pinned Release with per-file SHA-256 and published prepared.key verification",
+    "android": "not measured",
+    "dem": "not measured; pinned source denied by network policy"
+  }
+}
