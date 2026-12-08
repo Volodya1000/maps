@@ -48,18 +48,18 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             throw new PlanningException("Отсутствует база геоданных.");
         }
 
-        using (FileStream stream = new(db, FileMode.Open, FileAccess.Read, FileShare.Read,
-            ChecksumBufferBytes, FileOptions.SequentialScan))
+        string? expectedHash = root.GetProperty("database_sha256").GetString();
+        if (expectedHash is null || !GeodataValidationReceipt.Matches(directory, expectedHash))
         {
+            using FileStream stream = new(db, FileMode.Open, FileAccess.Read, FileShare.Read,
+                ChecksumBufferBytes, FileOptions.SequentialScan);
 #if NET6_0
             using SHA256 algorithm = SHA256.Create();
             string actual = BitConverter.ToString(algorithm.ComputeHash(stream)).Replace("-", string.Empty, StringComparison.Ordinal);
 #else
             string actual = Convert.ToHexString(SHA256.HashData(stream));
 #endif
-            if (!actual.Equals(
-                root.GetProperty("database_sha256").GetString(),
-                StringComparison.OrdinalIgnoreCase))
+            if (!actual.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
             {
                 throw new PlanningException("Контрольная сумма базы не совпадает. Пакет повреждён.");
             }

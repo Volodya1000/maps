@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -24,10 +25,19 @@ public static class BundledGeodataInstaller
         await using FileStream installationLock = await AcquireLockAsync(directory, cancellationToken).ConfigureAwait(false);
         await Task.Run(async () =>
         {
-            if (File.Exists(database) && File.Exists(localManifest)
-                && await File.ReadAllTextAsync(localManifest, cancellationToken).ConfigureAwait(false) == manifest
+            bool matchingManifest = File.Exists(database) && File.Exists(localManifest)
+                && await File.ReadAllTextAsync(localManifest, cancellationToken).ConfigureAwait(false) == manifest;
+            if (matchingManifest && GeodataValidationReceipt.Matches(directory, expectedHash))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Console.WriteLine("CRP_GEODATA_VALIDATION cache=hit");
+                return;
+            }
+            if (matchingManifest
                 && await IsValidDatabaseAsync(database, expectedHash, progress, cancellationToken).ConfigureAwait(false))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                GeodataValidationReceipt.Save(directory, expectedHash);
                 return;
             }
 
@@ -84,6 +94,7 @@ public static class BundledGeodataInstaller
                     }
                     throw;
                 }
+                GeodataValidationReceipt.Save(directory, expectedHash);
             }
             finally
             {
@@ -161,6 +172,8 @@ public static class BundledGeodataInstaller
     private static async Task ValidateDatabaseAsync(string database, string expectedHash, IProgress<string> progress,
         CancellationToken cancellationToken)
     {
+        GeodataValidationReceipt before = GeodataValidationReceipt.Capture(database, expectedHash);
+        Stopwatch stopwatch = Stopwatch.StartNew();
         progress.Report("Проверка пакета карты…");
         await using (FileStream stream = File.OpenRead(database))
         {
@@ -171,6 +184,8 @@ public static class BundledGeodataInstaller
                 throw new InvalidDataException($"database_sha256 mismatch: expected {expectedHash}, actual {actualHash}.");
             }
         }
+        Console.WriteLine($"CRP_GEODATA_VALIDATION stage=sha256 elapsedMs={stopwatch.ElapsedMilliseconds}");
+        stopwatch.Restart();
         try
         {
             progress.Report("Проверка целостности карты…");
@@ -194,6 +209,11 @@ public static class BundledGeodataInstaller
         catch (SqliteException exception)
         {
             throw new InvalidDataException("The unpacked SQLite database is invalid.", exception);
+        }
+        Console.WriteLine($"CRP_GEODATA_VALIDATION stage=sqlite-integrity elapsedMs={stopwatch.ElapsedMilliseconds}");
+        if (before != GeodataValidationReceipt.Capture(database, expectedHash))
+        {
+            throw new InvalidDataException("The SQLite database changed during validation.");
         }
     }
 }
