@@ -802,11 +802,16 @@ public sealed class SqlitePlaceSearchTests
     private sealed class SearchMap : IDisposable
     {
         private readonly string _directory = Directory.CreateTempSubdirectory().FullName;
+        private readonly SqlitePlaceSearch _search;
+        private SqliteConnection? _seedConnection;
+        private SqliteTransaction? _seedTransaction;
 
         public SearchMap(bool indexed = true)
         {
             using SqliteConnection connection = Open();
+            using SqliteTransaction transaction = connection.BeginTransaction();
             using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
             command.CommandText = indexed
                 ? """
                   CREATE TABLE search_metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -822,19 +827,26 @@ public sealed class SqlitePlaceSearchTests
                   """
                 : "CREATE TABLE terrain(id INTEGER PRIMARY KEY);";
             command.ExecuteNonQuery();
-            Search = new SqlitePlaceSearch(_directory);
+            transaction.Commit();
+            _search = new SqlitePlaceSearch(_directory);
         }
 
-        public SqlitePlaceSearch Search { get; }
+        public SqlitePlaceSearch Search
+        {
+            get
+            {
+                CompleteSeed();
+                return _search;
+            }
+        }
 
         public string DatabasePath => Path.Combine(_directory, "geodata.sqlite");
 
         public void Add(int id, string kind, string name, string context, string house, params string[] tokens)
         {
-            using SqliteConnection connection = Open();
-            using SqliteTransaction transaction = connection.BeginTransaction();
+            SqliteConnection connection = SeedConnection();
             using SqliteCommand command = connection.CreateCommand();
-            command.Transaction = transaction;
+            command.Transaction = _seedTransaction;
             command.CommandText = """
                 INSERT INTO search_places VALUES($id, $id, $kind, $name, $context, $house, '[]',
                     X'01010000000000000000003B400000000000804A40', 27, 53, 27, 53, 27, 53, '');
@@ -854,19 +866,49 @@ public sealed class SqlitePlaceSearchTests
                 token.Value = value;
                 command.ExecuteNonQuery();
             }
-
-            transaction.Commit();
         }
 
         public void Execute(string sql)
         {
-            using SqliteConnection connection = Open();
+            SqliteConnection connection = SeedConnection();
             using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = _seedTransaction;
             command.CommandText = sql;
             command.ExecuteNonQuery();
         }
 
         public SqliteConnection Open()
+        {
+            CompleteSeed();
+            return OpenConnection();
+        }
+
+        private SqliteConnection SeedConnection()
+        {
+            if (_seedConnection is null)
+            {
+                _seedConnection = OpenConnection();
+                _seedTransaction = _seedConnection.BeginTransaction();
+            }
+            return _seedConnection;
+        }
+
+        private void CompleteSeed()
+        {
+            // Crowded-address fixtures contain hundreds of rows. Commit their
+            // setup together, then close the writer before the shipped reader
+            // opens its own connection (or a test inspects the query plan).
+            if (_seedTransaction is not null)
+            {
+                _seedTransaction.Commit();
+                _seedTransaction.Dispose();
+                _seedTransaction = null;
+                _seedConnection!.Dispose();
+                _seedConnection = null;
+            }
+        }
+
+        private SqliteConnection OpenConnection()
         {
             SqliteConnection connection = new(new SqliteConnectionStringBuilder
             {
@@ -877,6 +919,17 @@ public sealed class SqlitePlaceSearchTests
             return connection;
         }
 
-        public void Dispose() => Directory.Delete(_directory, recursive: true);
+        public void Dispose()
+        {
+            try
+            {
+                _seedTransaction?.Dispose();
+            }
+            finally
+            {
+                _seedConnection?.Dispose();
+                Directory.Delete(_directory, recursive: true);
+            }
+        }
     }
 }
