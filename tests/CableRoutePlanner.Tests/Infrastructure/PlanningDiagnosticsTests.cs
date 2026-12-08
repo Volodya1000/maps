@@ -56,12 +56,21 @@ public sealed class PlanningDiagnosticsTests
     [Theory]
     [InlineData(TerrainKind.Building)]
     [InlineData(TerrainKind.Road)]
-    public async Task FailedSearchRetainsEveryProfileWithoutInventingAnObstacleCause(TerrainKind kind)
+    public async Task FailedGroundSearchRetainsDiagnosticsOrOffersSeparateRoadOverhead(TerrainKind kind)
     {
         MapFeature barrier = kind == TerrainKind.Road
             ? TestData.Line(1, kind, (150, -5000), (150, 5000))
             : TestData.Polygon(1, kind, 140, -5000, 180, 5000);
 
+        if (kind == TerrainKind.Road)
+        {
+            RouteAlternative route = Assert.Single(await TestData.Planner(barrier).PlanAsync(
+                [TestData.P(50, 150), TestData.P(300, 150)], TestData.Options, default));
+            Assert.True(route.IsConceptual);
+            Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+            Assert.Equal(0, route.Metrics.ApprovedWaterCrossings);
+            return;
+        }
         PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => TestData.Planner(barrier).PlanAsync(
             [TestData.P(50, 150), TestData.P(300, 150)], TestData.Options, default));
 

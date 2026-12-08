@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace CableRoutePlanner.Domain;
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum EnclosureReason { Unknown, ClosedRoadBoundaryWithoutPermittedExits, LocalRoadAfterConventionalSearch }
+public enum EnclosureReason { Unknown, ClosedRoadBoundaryWithoutPermittedExits, LocalRoadAfterConventionalSearch, RoadAfterConventionalSearch }
 
 /// <summary>A model-only barrier witness; it makes no statement about construction or engineering approval.</summary>
 public sealed record EnclosedRoadWitness(long RoadId, string SourceId,
@@ -99,6 +99,18 @@ public static class ConceptualCrossingPolicy
     public static bool MatchesSavedGeometry(ConceptualRoadCrossing crossing, IReadOnlyList<GeoCoordinate> route)
     {
         IReadOnlyList<GeoCoordinate> boundary = crossing.Witness.Boundary;
+        if (crossing.Witness.Reason == EnclosureReason.RoadAfterConventionalSearch)
+        {
+            // This witness is the contacted source segment, not an enclosure or the complete source way.
+            return route.Count == 2 && boundary.Count == 2 && boundary[0] != boundary[1]
+                && crossing.Location != route[0] && crossing.Location != route[1]
+                && crossing.Location != boundary[0] && crossing.Location != boundary[1]
+                && OppositeSides(boundary[0], boundary[1], route[0], route[1])
+                && OppositeSides(route[0], route[1], boundary[0], boundary[1])
+                && GeoCoverage.OnSegment(route[0], route[1], crossing.Location)
+                && GeoCoverage.OnSegment(boundary[0], boundary[1], crossing.Location)
+                && IsTransverseContact(boundary[0], boundary[1], route[0], route[1], crossing.Location, overhead: true);
+        }
         bool local = crossing.Witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch;
         if (route.Count != 2 || boundary.Count < (local ? 2 : 4) || boundary.Count > MaximumBoundaryVertices
             || !GeoCoverage.OnSegment(route[0], route[1], crossing.Location))
@@ -159,8 +171,17 @@ public static class ConceptualCrossingPolicy
         return contacts == 1;
     }
 
+    private static bool OppositeSides(GeoCoordinate start, GeoCoordinate end, GeoCoordinate first, GeoCoordinate second)
+    {
+        double firstSide = (end.Longitude - start.Longitude) * (first.Latitude - start.Latitude)
+            - (end.Latitude - start.Latitude) * (first.Longitude - start.Longitude);
+        double secondSide = (end.Longitude - start.Longitude) * (second.Latitude - start.Latitude)
+            - (end.Latitude - start.Latitude) * (second.Longitude - start.Longitude);
+        return firstSide * secondSide < 0;
+    }
+
     private static bool IsTransverseContact(GeoCoordinate start, GeoCoordinate end,
-        GeoCoordinate routeStart, GeoCoordinate routeEnd, GeoCoordinate contact)
+        GeoCoordinate routeStart, GeoCoordinate routeEnd, GeoCoordinate contact, bool overhead = false)
     {
         // Reconstruct local software vectors from the saved coordinates; apply the same Domain rule as fresh planning.
         double longitudeScale = Math.Cos(contact.Latitude * Math.PI / 180);
@@ -172,6 +193,7 @@ public static class ConceptualCrossingPolicy
         double routeLength = Math.Sqrt(routeX * routeX + routeY * routeY);
         double cosine = Math.Abs(axisX * routeX + axisY * routeY) / (axisLength * routeLength);
         double angle = Math.Acos(Math.Min(1, cosine)) * 180 / Math.PI;
-        return TerrainTraversalPolicy.AllowsTransverseRoadContact(angle, sideToSide: true);
+        return overhead ? TerrainTraversalPolicy.AllowsOverheadRoadContact(angle, sideToSide: true)
+            : TerrainTraversalPolicy.AllowsTransverseRoadContact(angle, sideToSide: true);
     }
 }

@@ -23,7 +23,7 @@ internal sealed class RoadContactAnalyzer
         return IsTransverse(road, route, contact);
     }
 
-    internal static bool IsTransverse(Geometry road, LineString route, Point contact)
+    internal static bool IsTransverse(Geometry road, LineString route, Point contact, bool overhead = false)
     {
 
         List<Coordinate> roadVectors = IncidentVectors(road, contact);
@@ -51,8 +51,17 @@ internal sealed class RoadContactAnalyzer
             double length = Math.Sqrt(vector.X * vector.X + vector.Y * vector.Y);
             double cosine = Math.Abs(axis.X * vector.X + axis.Y * vector.Y) / (axisLength * length);
             double angle = Math.Acos(Math.Min(1, cosine)) * 180 / Math.PI;
-            return TerrainTraversalPolicy.AllowsTransverseRoadContact(angle, sideToSide);
+            return overhead ? TerrainTraversalPolicy.AllowsOverheadRoadContact(angle, sideToSide)
+                : TerrainTraversalPolicy.AllowsTransverseRoadContact(angle, sideToSide);
         });
+    }
+
+    internal static Coordinate[] ContactBoundary(Geometry road, Point contact)
+    {
+        List<Coordinate> vectors = IncidentVectors(road, contact);
+        Coordinate first = vectors[0];
+        Coordinate opposite = vectors.First(vector => first.X * vector.X + first.Y * vector.Y < 0);
+        return [new(contact.X + first.X, contact.Y + first.Y), new(contact.X + opposite.X, contact.Y + opposite.Y)];
     }
 
     private static List<Coordinate> IncidentVectors(Geometry geometry, Point contact)

@@ -19,23 +19,28 @@ public sealed record RouteAlternative(
     {
         int count = ConceptualCrossings?.Count ?? 0;
         RoadCrossingEvent[] events = RoadCrossingEvents?.Where(crossing => crossing.Kind == RoadCrossingKind.ConceptualOverhead).ToArray() ?? [];
+        bool generalFallback = ConceptualCrossings?.All(crossing => crossing?.Witness?.Reason == EnclosureReason.RoadAfterConventionalSearch) == true;
         if (count != events.Length || count != (Metrics.ProposedOverheadCrossings ?? 0)
-            || count > 1
-            || count > 0 && (Metrics.ApprovedWaterCrossings != 0 || Metrics.PotentialBridgeCrossings != 0
-                || Metrics.PotentialGasPipelineCrossings != 0 || UnderpassCandidateIds is { Count: > 0 }))
+            || events.Distinct().Count() != count
+            || count > 0 && (Metrics.ApprovedWaterCrossings != 0
+                || !generalFallback && (Metrics.PotentialBridgeCrossings != 0 || Metrics.PotentialGasPipelineCrossings != 0
+                    || UnderpassCandidateIds is { Count: > 0 })))
         {
-            throw new ArgumentException($"RouteAlternative.ConceptualCrossings.Count={count}, Events={events.Length}, Metrics.ProposedOverheadCrossings={Metrics.ProposedOverheadCrossings}: expected matching counts in 0..1.");
+            throw new ArgumentException($"RouteAlternative.ConceptualCrossings.Count={count}, Events={events.Length}, Metrics.ProposedOverheadCrossings={Metrics.ProposedOverheadCrossings}: expected matching distinct contacts and counts.");
         }
+        HashSet<RoadCrossingEvent> unmatched = [.. events];
         foreach (ConceptualRoadCrossing crossing in ConceptualCrossings ?? [])
         {
             if (crossing?.Witness is not { } witness
                 || !(witness.Reason == EnclosureReason.ClosedRoadBoundaryWithoutPermittedExits
                     && ConceptualCrossingPolicy.IsEligibleRoad(witness.Attributes)
                     || witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch
-                    && ConceptualCrossingPolicy.IsEligibleLocalRoad(witness.Attributes))
+                    && ConceptualCrossingPolicy.IsEligibleLocalRoad(witness.Attributes)
+                    || witness.Reason == EnclosureReason.RoadAfterConventionalSearch && witness.Attributes is not null)
+                || string.IsNullOrWhiteSpace(witness.SourceId)
                 || !string.Equals(witness.SourceId, witness.Attributes.SourceId, StringComparison.Ordinal)
                 || witness.Boundary is null
-                || events[0].RoadId != witness.RoadId || events[0].Location != crossing.Location)
+                || !unmatched.Remove(new(witness.RoadId, RoadCrossingKind.ConceptualOverhead, crossing.Location)))
             {
                 throw new ArgumentException($"RouteAlternative.ConceptualCrossings: route {Id} requires matching explicit road evidence, reason and contact.");
             }

@@ -95,16 +95,23 @@ public sealed class GridRoutePlanner(
                     return routes;
                 }
                 catch (PlanningException error) when (error.Reason is
-                    PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.NoRouteInSearchArea)
+                    PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.NoRouteInSearchArea
+                    or PlanningErrorReason.RouteLengthLimitExceeded)
                 {
-                    failure = error;
+                    if (failure?.Reason != PlanningErrorReason.RouteLengthLimitExceeded
+                        || error.Reason == PlanningErrorReason.RouteLengthLimitExceeded
+                            && (error.ActualRouteLengthMetres ?? double.PositiveInfinity)
+                                < (failure.ActualRouteLengthMetres ?? double.PositiveInfinity))
+                    {
+                        failure = error;
+                    }
                     incompleteSearch |= error.SearchWasIncomplete;
                 }
             }
         }
-        // NoRoute is not proof. The independent, deliberately narrow closed-boundary check can still decline.
+        // Ordinary routes have priority; proposals grant only their own road contacts after ordinary attempts.
         if (!incompleteSearch && lastArea is not null && failure?.Reason is PlanningErrorReason.NoRouteInSearchArea
-            or PlanningErrorReason.GridConnectionUnavailable)
+            or PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.RouteLengthLimitExceeded)
         {
             IReadOnlyList<RouteAlternative>? proposal = await Task.Run(
                 () => EnclosedRoadProposal.TryCreate(points, lastArea, options, cancellationToken), cancellationToken);
@@ -118,7 +125,9 @@ public sealed class GridRoutePlanner(
             throw new PlanningException(failure.Message, failure.Reason, failure.TerrainKind, failure)
             {
                 SearchWasIncomplete = true,
-                SearchFailures = failure.SearchFailures
+                SearchFailures = failure.SearchFailures,
+                ActualRouteLengthMetres = failure.ActualRouteLengthMetres,
+                MaximumRouteLengthMetres = failure.MaximumRouteLengthMetres
             };
         }
         throw failure!;

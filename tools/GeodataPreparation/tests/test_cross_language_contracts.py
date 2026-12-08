@@ -193,8 +193,13 @@ class CrossLanguageContracts(unittest.TestCase):
             str(scenario),
             str(output),
         )
+        without_coverage = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(without_coverage["status"], "conceptual_only")
         self.assertEqual(
-            json.loads(output.read_text(encoding="utf-8"))["status"], "no_route"
+            without_coverage["alternatives"][0]["conceptualCrossings"][0]["Witness"][
+                "Reason"
+            ],
+            "RoadAfterConventionalSearch",
         )
         manifest_path = package / "manifest.json"
         manifest = json.loads(manifest_path.read_text())
@@ -313,7 +318,47 @@ class CrossLanguageContracts(unittest.TestCase):
             "way/484756601",
         )
 
-    def test_synthetic_conditional_road_tags_never_become_proposals(self):
+    def test_bundled_minsk_service_road_offers_air_crossing_for_new_screenshot(self):
+        scenario = self.folder / "service-road-scenario.json"
+        points = [
+            {"Latitude": 53.946396, "Longitude": 27.499958},
+            {"Latitude": 53.946878, "Longitude": 27.500456},
+        ]
+        scenario.write_text(
+            json.dumps(
+                {
+                    "points": points,
+                    "routingOptions": {"CellSizeMetres": 10, "MaxNodes": 100000},
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = self.folder / "service-road-result.json"
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--crossing",
+            str(ROOT / "samples/real-geodata-fixtures/minsk"),
+            str(scenario),
+            str(output),
+        )
+        result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "conceptual_only")
+        self.assertEqual(result["ordinaryAlternativeCount"], 0)
+        self.assertEqual(result["conceptualAlternativeCount"], 1)
+        alternative = result["alternatives"][0]
+        self.assertEqual(alternative["metrics"]["ProposedOverheadCrossings"], 1)
+        self.assertEqual(alternative["metrics"]["ApprovedWaterCrossings"], 0)
+        self.assertEqual(alternative["geometry"], points)
+        witness = alternative["conceptualCrossings"][0]["Witness"]
+        self.assertEqual(witness["SourceId"], "way/479303157")
+        self.assertEqual(witness["Reason"], "RoadAfterConventionalSearch")
+        self.assertEqual(witness["Attributes"]["Surface"], 0)
+        self.assertIsNone(witness["Attributes"]["TotalLanes"])
+
+    def test_synthetic_conditional_road_tags_allow_overhead_without_enclosure_proof(
+        self,
+    ):
         for key in (
             "oneway:conditional",
             "lanes:both_ways:conditional",
@@ -352,8 +397,13 @@ class CrossLanguageContracts(unittest.TestCase):
                     str(output),
                 )
                 result = json.loads(output.read_text(encoding="utf-8"))
-                self.assertEqual(result["status"], "no_route")
-                self.assertEqual(result["alternatives"], [])
+                self.assertEqual(result["status"], "conceptual_only")
+                witness = result["alternatives"][0]["conceptualCrossings"][0]["Witness"]
+                self.assertEqual(witness["Reason"], "RoadAfterConventionalSearch")
+                self.assertEqual(
+                    json.loads(witness["Attributes"]["SourceTags"])[key],
+                    "yes @ (Mo-Fr)",
+                )
 
     def test_incomplete_surface_search_reports_a_resource_limit_in_real_entrypoint(
         self,

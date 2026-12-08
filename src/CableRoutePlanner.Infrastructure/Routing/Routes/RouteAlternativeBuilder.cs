@@ -42,7 +42,7 @@ internal sealed class RouteAlternativeBuilder(
         HashSet<long> gasCandidates = [];
         HashSet<long> underpassCandidates = [];
         List<RoadCrossingEvent> roadCrossingEvents = [];
-        Dictionary<(long RoadId, RoadCrossingKind Kind), double> lastContactStations = [];
+        Dictionary<(long RoadId, RoadCrossingKind Kind), (double Station, int Segment)> lastContactStations = [];
         double projectedOffset = 0;
         for (int i = 1; i < route.Count; i++)
         {
@@ -68,12 +68,12 @@ internal sealed class RouteAlternativeBuilder(
                 RoadCrossingEvent contact = new(crossing.RoadId, crossing.Kind, projection.Inverse(crossing.Location));
                 double station = projectedOffset + route[i - 1].Distance(crossing.Location);
                 (long, RoadCrossingKind) key = (crossing.RoadId, crossing.Kind);
-                if (!lastContactStations.TryGetValue(key, out double previous)
-                    || Math.Abs(station - previous) > RoadContactStationToleranceMetres)
+                if (!lastContactStations.TryGetValue(key, out (double Station, int Segment) previous)
+                    || previous.Segment == i || Math.Abs(station - previous.Station) > RoadContactStationToleranceMetres)
                 {
                     roadCrossingEvents.Add(contact);
                 }
-                lastContactStations[key] = station;
+                lastContactStations[key] = (station, i);
             }
             projectedOffset += route[i - 1].Distance(route[i]);
         }
@@ -104,7 +104,7 @@ internal sealed class RouteAlternativeBuilder(
         RouteAlternative alternative =
             new(
                 Guid.NewGuid(),
-                evaluator.ConceptualCrossing is null ? profile.Name : "Воздушный переход · проектный кандидат",
+                evaluator.ConceptualCrossings.Count == 0 ? profile.Name : "Воздушный переход · проектный кандидат",
                 Array.AsReadOnly(route.Select(projection.Inverse).ToArray()),
                 new(
                     length,
@@ -127,7 +127,7 @@ internal sealed class RouteAlternativeBuilder(
                 Array.AsReadOnly(underpassCandidates.OrderBy(id => id).ToArray()),
                 Array.AsReadOnly(roadCrossingEvents.ToArray()),
                 terrain.UnderpassCrossings.Passages(route, underpassCandidates, projection),
-                evaluator.ConceptualCrossing is { } proposal ? Array.AsReadOnly(new[] { proposal }) : []);
+                evaluator.ConceptualCrossings);
         alternative.ValidateConceptualCrossings();
         ct.ThrowIfCancellationRequested();
         result.Add(alternative);

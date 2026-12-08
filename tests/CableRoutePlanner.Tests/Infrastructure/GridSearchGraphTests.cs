@@ -213,7 +213,15 @@ public sealed class GridSearchGraphTests
             : TestData.Line(1, TerrainKind.Road, (160, -1000), (160, 1000));
         IRoutePlanner planner = TestData.Planner(barrier, TestData.Line(2, kind, (130, y), (190, y)));
         GeoCoordinate[] points = [TestData.P(50, 150), TestData.P(280, 150)];
-        if (y < 0)
+        if (y < 0 && kind == TerrainKind.GasPipelineCrossingCandidate)
+        {
+            RouteAlternative route = Assert.Single(await planner.PlanAsync(points, TestData.Options, default));
+            Assert.True(route.IsConceptual);
+            Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+            Assert.Empty(route.GasPipelineCandidateIds!);
+            Assert.All(route.Geometry, point => Assert.True(new MemoryData().Info.Contains(point)));
+        }
+        else if (y < 0)
         {
             PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points, TestData.Options, default));
             Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);

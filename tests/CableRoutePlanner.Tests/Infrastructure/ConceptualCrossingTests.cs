@@ -54,7 +54,7 @@ public sealed class ConceptualCrossingTests
     [InlineData("unknown-surface")]
     [InlineData("oneway")]
     [InlineData("conditional")]
-    public async Task LocalProposalPreservesIndependentRestrictions(string condition)
+    public async Task RoadRestrictionsUseGeneralFallbackWhileWaterRemainsBlocked(string condition)
     {
         MapFeature road = OpenTrack();
         List<MapFeature> features = [road];
@@ -70,8 +70,20 @@ public sealed class ConceptualCrossingTests
         if (condition == "conditional")
         { features[0] = road with { RoadAttributes = road.RoadAttributes! with { SourceTags = "{\"highway\":\"track\",\"surface\":\"gravel\",\"access:conditional\":\"no @ (wet)\"}" } }; }
         GeoCoordinate end = condition == "oblique" ? TestData.P(300, 220) : TestData.P(300, 140);
-        await Assert.ThrowsAsync<PlanningException>(() => Planner(features.ToArray()).PlanAsync(
-            [TestData.P(140, 140), end], TestData.Options, default));
+        if (condition == "water")
+        {
+            await Assert.ThrowsAsync<PlanningException>(() => Planner(features.ToArray()).PlanAsync(
+                [TestData.P(140, 140), end], TestData.Options, default));
+        }
+        else
+        {
+            RouteAlternative route = Assert.Single(await Planner(features.ToArray()).PlanAsync(
+                [TestData.P(140, 140), end], TestData.Options, default));
+            Assert.True(route.IsConceptual);
+            Assert.Equal(condition == "second-road" ? 2 : 1, route.Metrics.ProposedOverheadCrossings);
+            Assert.All(route.ConceptualCrossings!, crossing =>
+                Assert.Equal(EnclosureReason.RoadAfterConventionalSearch, crossing.Witness.Reason));
+        }
     }
 
     private static MapFeature OpenTrack() => TestData.Line(1, TerrainKind.Road, (220, 0), (220, 700)) with
@@ -199,7 +211,7 @@ public sealed class ConceptualCrossingTests
     [InlineData("unknown-highway")]
     [InlineData("surface-unknown")]
     [InlineData("surface-ambiguous")]
-    public async Task IncompleteOrIneligibleRoadEvidenceProducesNoProposal(string evidence)
+    public async Task IncompleteRoadEvidenceAllowsOverheadWithoutClaimingEnclosure(string evidence)
     {
         RoadAttributes original = Ring().RoadAttributes!;
         RoadAttributes attributes = evidence switch
@@ -221,10 +233,13 @@ public sealed class ConceptualCrossingTests
             "surface-ambiguous" => original with { Surface = RoadSurface.Other, SurfaceValue = "unpaved" },
             _ => throw new ArgumentOutOfRangeException(nameof(evidence))
         };
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => Planner(
-            Ring() with { RoadAttributes = attributes }).PlanAsync(
-                [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        Assert.False(ConceptualCrossingPolicy.IsEligibleRoad(attributes));
+        RouteAlternative route = Assert.Single(await Planner(Ring() with { RoadAttributes = attributes }).PlanAsync(
+            [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
+        ConceptualRoadCrossing crossing = Assert.Single(route.ConceptualCrossings!);
+        Assert.Equal(EnclosureReason.RoadAfterConventionalSearch, crossing.Witness.Reason);
+        Assert.Equal(attributes, crossing.Witness.Attributes);
+        Assert.Equal(2, crossing.Witness.Boundary.Count);
     }
 
     [Theory]
@@ -232,7 +247,6 @@ public sealed class ConceptualCrossingTests
     [InlineData(TerrainKind.River)]
     [InlineData(TerrainKind.Marsh)]
     [InlineData(TerrainKind.Building)]
-    [InlineData(TerrainKind.Road)]
     public async Task IndependentProhibitionAlongFinalLineProducesNoProposal(TerrainKind kind)
     {
         MapFeature obstacle = kind == TerrainKind.Road
@@ -249,7 +263,7 @@ public sealed class ConceptualCrossingTests
     [InlineData("unchecked-underpass")]
     [InlineData("unchecked-gas")]
     [InlineData("missing-coverage")]
-    public async Task IncompleteSearchCannotProveAnUnreviewedExitOrCoverage(string condition)
+    public async Task UnreviewedEnclosureStillAllowsAContactInsideLoadedCoverage(string condition)
     {
         MapFeature ring = Ring();
         List<MapFeature> features = [ring];
@@ -293,9 +307,13 @@ public sealed class ConceptualCrossingTests
             };
         }
         GridRoutePlanner planner = new(repository, new GridGenerator(), new ExhaustedPathfinder(), NullLogger<GridRoutePlanner>.Instance);
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(
             [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        ConceptualRoadCrossing crossing = Assert.Single(route.ConceptualCrossings!);
+        Assert.Equal(EnclosureReason.RoadAfterConventionalSearch, crossing.Witness.Reason);
+        Assert.Equal(2, crossing.Witness.Boundary.Count);
+        Assert.Equal(0, route.Metrics.PotentialBridgeCrossings);
+        Assert.Equal(0, route.Metrics.ApprovedWaterCrossings);
     }
 
     [Fact]
@@ -349,7 +367,7 @@ public sealed class ConceptualCrossingTests
     [InlineData("oblique")]
     [InlineData("duplicate-coordinate")]
     [InlineData("source-complexity")]
-    public async Task UnprovedOrNonTransverseBoundariesCannotUseTheFallback(string condition)
+    public async Task GeneralFallbackUsesLocalContactWithoutClaimingInvalidBoundaryProof(string condition)
     {
         MapFeature ring = Ring();
         GeoCoordinate[] points = [TestData.P(140, 140), TestData.P(300, 140)];
@@ -374,9 +392,19 @@ public sealed class ConceptualCrossingTests
             ring = TestData.Line(1, TerrainKind.Road, boundary) with { RoadAttributes = ring.RoadAttributes };
         }
         GridRoutePlanner planner = new(Repository(ring), new GridGenerator(), new ExhaustedPathfinder(), NullLogger<GridRoutePlanner>.Instance);
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points, TestData.Options, default));
-        Assert.Equal(condition == "touch" ? PlanningErrorReason.GridConnectionUnavailable
-            : PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        if (condition is "touch" or "self-intersection")
+        {
+            PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points, TestData.Options, default));
+            Assert.Equal(condition == "touch" ? PlanningErrorReason.GridConnectionUnavailable
+                : PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        }
+        else
+        {
+            RouteAlternative route = Assert.Single(await planner.PlanAsync(points, TestData.Options, default));
+            ConceptualRoadCrossing crossing = Assert.Single(route.ConceptualCrossings!);
+            Assert.Equal(EnclosureReason.RoadAfterConventionalSearch, crossing.Witness.Reason);
+            Assert.Equal(2, crossing.Witness.Boundary.Count);
+        }
     }
 
     [Fact]
@@ -415,14 +443,14 @@ public sealed class ConceptualCrossingTests
     }
 
     [Fact]
-    public async Task ReloadRejectsSyntheticObliqueContactThatFreshPlanningRejects()
+    public async Task ObliqueFallbackCannotBeReloadedAsAStrictEnclosureProof()
     {
         GeoCoordinate start = TestData.P(140, 140);
         GeoCoordinate end = TestData.P(300, 220);
         GeoCoordinate contact = TestData.P(220, 180);
-        PlanningException freshError = await Assert.ThrowsAsync<PlanningException>(() => Planner(Ring()).PlanAsync(
+        RouteAlternative fresh = Assert.Single(await Planner(Ring()).PlanAsync(
             [start, end], TestData.Options, default));
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, freshError.Reason);
+        Assert.Equal(EnclosureReason.RoadAfterConventionalSearch, Assert.Single(fresh.ConceptualCrossings!).Witness.Reason);
 
         RouteAlternative proposal = Assert.Single(await Planner(Ring()).PlanAsync(
             [start, TestData.P(300, 140)], TestData.Options, default));

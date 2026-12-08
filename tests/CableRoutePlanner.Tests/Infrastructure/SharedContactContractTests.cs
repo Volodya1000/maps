@@ -40,13 +40,12 @@ public sealed class SharedContactContractTests
             (double X, double Y)[] route = Points(example.GetProperty("route"));
             GeoCoordinate[] points = [TestData.P(route[0].X, route[0].Y), TestData.P(route[^1].X, route[^1].Y)];
             RoutingOptions options = TestData.Options with { AllowExperimentalPedestrianUnderpasses = true };
+            RouteAlternative result = Assert.Single(await planner.PlanAsync(points, options, default));
             if (!example.GetProperty("runtimeTraversable").GetBoolean())
             {
-                PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points, options, default));
-                Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+                UnderpassRoutingTests.AssertOverheadWithoutUnderpass(result);
                 continue;
             }
-            RouteAlternative result = Assert.Single(await planner.PlanAsync(points, options, default));
             string[] kinds = result.RoadCrossingEvents!.Select(crossing => crossing.Kind switch
             {
                 RoadCrossingKind.OverheadGasPipeline => "overhead_gas",

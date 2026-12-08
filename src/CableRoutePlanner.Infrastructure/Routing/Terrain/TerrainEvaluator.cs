@@ -18,17 +18,18 @@ internal sealed class TerrainEvaluator
     private readonly bool _preferGas;
     private readonly bool _allowUnderpasses;
     public PreparedTerrainData Terrain { get; }
-    private readonly EnclosedRoadProposal? _conceptualProposal;
-    public ConceptualRoadCrossing? ConceptualCrossing => _conceptualProposal?.Crossing;
+    private readonly IReadOnlyList<EnclosedRoadProposal> _conceptualProposals;
+    public IReadOnlyList<ConceptualRoadCrossing> ConceptualCrossings { get; }
 
     public TerrainEvaluator(PreparedTerrainData terrain, TerrainRules? rules = null, bool preferGas = false, bool allowUnderpasses = false,
-        EnclosedRoadProposal? conceptualProposal = null)
+        IReadOnlyList<EnclosedRoadProposal>? conceptualProposals = null)
     {
         Terrain = terrain;
         _rules = rules ?? new TerrainRules();
         _preferGas = preferGas;
         _allowUnderpasses = allowUnderpasses;
-        _conceptualProposal = conceptualProposal;
+        _conceptualProposals = conceptualProposals ?? [];
+        ConceptualCrossings = _conceptualProposals.Select(proposal => proposal.Crossing).ToArray();
     }
 
     public TerrainEvaluator(IReadOnlyList<MapFeature> features, LocalProjection projection,
@@ -98,7 +99,9 @@ internal sealed class TerrainEvaluator
                         .Select(candidate => candidate.Id)
                         .ToArray();
                     IReadOnlyList<long> gasCandidateIds = Terrain.GasCrossings.UsedBy(line, geometry, intersection, crossing);
-                    IReadOnlyList<long> underpassCandidateIds = _allowUnderpasses
+                    bool conceptual = _conceptualProposals.Any(proposal => proposal.Allows(obstacle, routeContext ?? line, crossing));
+                    // A proposal selected after ordinary graph search must not enter an unverified underground network.
+                    IReadOnlyList<long> underpassCandidateIds = _allowUnderpasses && !conceptual
                         ? Terrain.UnderpassCrossings.UsedBy(line, geometry, intersection, crossing, obstacle.Id, traversingUnderpassPortal)
                         : [];
                     bool underpass = underpassCandidateIds.Count > 0;
@@ -106,7 +109,6 @@ internal sealed class TerrainEvaluator
                         bridgeCandidates.Length > 0, gasCandidateIds.Count > 0);
                     bool directSurface = RoadContactAnalyzer.AllowsDirectSurfaceCrossing(
                         obstacle.RoadAttributes, geometry, routeContext ?? line, crossing);
-                    bool conceptual = _conceptualProposal?.Allows(obstacle, routeContext ?? line, crossing) == true;
                     if (!permittedByExistingRoadCrossing
                         && !directSurface
                         && !conceptual

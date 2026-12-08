@@ -1,5 +1,7 @@
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
+using System.Collections.ObjectModel;
+using System.Globalization;
 using NetTopologySuite.Geometries;
 
 namespace CableRoutePlanner.Infrastructure.Routing;
@@ -14,22 +16,28 @@ internal sealed class EnclosedRoadProposal
     private readonly Point _contact;
     public ConceptualRoadCrossing Crossing { get; }
 
-    private EnclosedRoadProposal(TerrainObstacle road, Point contact, PreparedTerrainData terrain, EnclosureReason reason)
+    private EnclosedRoadProposal(TerrainObstacle road, Point contact, PreparedTerrainData terrain, EnclosureReason reason,
+        Coordinate[]? boundary = null)
     {
         _road = road;
         _contact = contact;
-        Crossing = new(new(road.Id, road.RoadAttributes!.SourceId,
-            Array.AsReadOnly(road.Geometry.Coordinates.Select(terrain.Projection.Inverse).ToArray()),
-            reason, road.RoadAttributes), terrain.Projection.Inverse(contact.Coordinate));
+        RoadAttributes attributes = road.RoadAttributes ?? new(
+            string.Create(CultureInfo.InvariantCulture, $"feature/{road.Id}"), RoadSurface.Unknown, null, RoadDirection.Unknown,
+            null, null, null, null, [], "{}");
+        Crossing = new(new(road.Id, attributes.SourceId,
+            Array.AsReadOnly((boundary ?? road.Geometry.Coordinates).Select(terrain.Projection.Inverse).ToArray()),
+            reason, attributes), terrain.Projection.Inverse(contact.Coordinate));
     }
 
     public bool Allows(TerrainObstacle road, LineString route, Point contact) =>
         road.Id == _road.Id && ReferenceEquals(road.Geometry, _road.Geometry)
-        && (Crossing.Witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch
+        && (Crossing.Witness.Reason == EnclosureReason.RoadAfterConventionalSearch
+            || (Crossing.Witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch
             ? ConceptualCrossingPolicy.IsEligibleLocalRoad(road.RoadAttributes)
-            : ConceptualCrossingPolicy.IsEligibleRoad(road.RoadAttributes))
+            : ConceptualCrossingPolicy.IsEligibleRoad(road.RoadAttributes)))
         && contact.Distance(_contact) <= ContactToleranceMetres
-        && RoadContactAnalyzer.IsTransverse(road.Geometry, route, contact);
+        && RoadContactAnalyzer.IsTransverse(road.Geometry, route, contact,
+            overhead: Crossing.Witness.Reason == EnclosureReason.RoadAfterConventionalSearch);
 
     public static IReadOnlyList<RouteAlternative>? TryCreate(IReadOnlyList<GeoCoordinate> points,
         PreparedRoutingArea area, RoutingOptions options, CancellationToken ct)
@@ -122,7 +130,7 @@ internal sealed class EnclosedRoadProposal
             {
                 continue;
             }
-            TerrainEvaluator evaluator = new(terrain, conceptualProposal: proposal);
+            TerrainEvaluator evaluator = new(terrain, conceptualProposals: [proposal]);
             if (evaluator.Evaluate(route[0], route[1]) is null)
             {
                 continue;
@@ -135,6 +143,63 @@ internal sealed class EnclosedRoadProposal
                 return builder.Complete();
             }
         }
-        return null;
+        return TryCreateFallback(points, terrain, line, loaded, options, ct);
+    }
+
+    private static ReadOnlyCollection<RouteAlternative>? TryCreateFallback(IReadOnlyList<GeoCoordinate> points,
+        PreparedTerrainData terrain, LineString line, Envelope loaded, RoutingOptions options, CancellationToken ct)
+    {
+        List<EnclosedRoadProposal> proposals = [];
+        foreach (TerrainObstacle road in terrain.Index.Query(line.EnvelopeInternal).OrderBy(road => road.Id))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (road.Kind != TerrainKind.Road || !road.Geometry.Intersects(line))
+            {
+                continue;
+            }
+            Geometry intersection = road.Geometry.Intersection(line);
+            if (intersection.Dimension != Dimension.Point)
+            {
+                return null;
+            }
+            foreach (Point contact in TerrainRules.PointComponents(intersection))
+            {
+                if (RoadContactAnalyzer.AllowsDirectSurfaceCrossing(road.RoadAttributes, road.Geometry, line, contact)
+                    || terrain.BridgeCrossingCandidates.Any(candidate => candidate.Geometry.Intersects(road.Geometry)
+                        && candidate.Corridor.Covers(contact))
+                    || terrain.GasCrossings.UsedBy(line, road.Geometry, intersection, contact).Count > 0
+                    || options.AllowExperimentalPedestrianUnderpasses
+                        && terrain.UnderpassCrossings.UsedBy(line, road.Geometry, intersection, contact, road.Id,
+                            includeNetworkCandidates: false).Count > 0)
+                {
+                    continue;
+                }
+                if (!RoadContactAnalyzer.IsTransverse(road.Geometry, line, contact, overhead: true))
+                {
+                    return null;
+                }
+                EnclosedRoadProposal proposal = new(road, contact, terrain, EnclosureReason.RoadAfterConventionalSearch,
+                    RoadContactAnalyzer.ContactBoundary(road.Geometry, contact));
+                if (!ConceptualCrossingPolicy.MatchesSavedGeometry(proposal.Crossing, points))
+                {
+                    return null;
+                }
+                proposals.Add(proposal);
+            }
+        }
+        if (proposals.Count == 0 || terrain.Index.Query(line.EnvelopeInternal).Any(obstacle =>
+            obstacle.Kind == TerrainKind.ApprovedCrossing
+            && obstacle.Geometry.Intersects(line)))
+        {
+            return null;
+        }
+        TerrainEvaluator evaluator = new(terrain, allowUnderpasses: options.AllowExperimentalPedestrianUnderpasses,
+            conceptualProposals: proposals);
+        if (evaluator.Evaluate(line.StartPoint.Coordinate, line.EndPoint.Coordinate) is null)
+        {
+            return null;
+        }
+        RouteAlternativeBuilder builder = new(evaluator, new(evaluator, terrain, loaded), terrain, options);
+        return builder.Add(line.Coordinates, CostProfile.Defaults[0], ct) is null ? builder.Complete() : null;
     }
 }

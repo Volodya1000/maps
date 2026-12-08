@@ -25,6 +25,10 @@ public static class TerrainTraversalPolicy
         && double.IsFinite(angleDegrees)
         && angleDegrees is >= DirectRoadCrossingMinimumAngleDegrees and <= 90;
 
+    /// <summary>A model overhead crossing has no ground-surface or vehicle-lane restrictions.</summary>
+    public static bool AllowsOverheadRoadContact(double angleDegrees, bool sideToSide) =>
+        sideToSide && double.IsFinite(angleDegrees) && angleDegrees is > 0 and <= 90;
+
     /// <summary>Candidate evidence permits geometric routing, not engineering approval.</summary>
     public static bool AllowsRoadCrossing(bool hasBridgeCandidate, bool hasGasCandidate) =>
         hasBridgeCandidate || hasGasCandidate;
