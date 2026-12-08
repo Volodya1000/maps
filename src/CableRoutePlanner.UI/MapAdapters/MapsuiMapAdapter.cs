@@ -43,6 +43,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
 
     private const double MapReloadResolutionRatio = 1.25;
     private readonly MapControl _control;
+    private readonly GeoBounds _bounds;
 
     private readonly MemoryLayer _base;
 
@@ -154,6 +155,9 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
+        _bounds = bounds;
+        _annotations.CurrentPackage = geodata is null ? null : () => geodata.Info;
+        _annotations.CurrentRotation = () => _control.Map.Navigator.Viewport.Rotation;
         _base = new MemoryLayer("Офлайн OSM")
         {
             Style = null
@@ -284,6 +288,12 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
                 {
                     _control.Map.Navigator.ZoomToBox(_extent);
                 }
+                // Layout can already have fitted this exact camera before activation.
+                // Navigator then emits no change; still publish the first valid reading.
+                if (CurrentViewportState is null)
+                {
+                    OnViewportChanged(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Navigator.Viewport)));
+                }
             }
         }, DispatcherPriority.Loaded);
     }
@@ -315,7 +325,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         {
             (IFeature[] Terrain, IFeature[] Annotations) prepared = await Task.Run(() =>
                 (PrepareFeatures(snapshot, cancellationToken, metresPerPixel, includeAnnotations: false),
-                    PrepareAnnotations(snapshot, cancellationToken)), cancellationToken);
+                    PrepareAnnotations(snapshot, cancellationToken, new DataPackageInfo("direct", _bounds, "", false, ""))), cancellationToken);
             void Publish()
             {
                 if (_disposed || cancellationToken.IsCancellationRequested)
@@ -442,7 +452,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     }
 
     internal static IFeature[] PrepareAnnotations(
-        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken)
+        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken, DataPackageInfo? package = null)
     {
         MapFeature[] unique = features.DistinctBy(feature => feature.Id).OrderBy(feature => feature.Id).ToArray();
         List<IFeature> annotations = [.. PrepareUnderpassMarkers(unique, cancellationToken)];
@@ -490,6 +500,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
                 new Offset(0, 0), double.MaxValue));
             annotations.Add(label);
         }
+        annotations.AddRange(ForestMapLabels.Prepare(unique, package, cancellationToken));
         for (int index = 0; index < annotations.Count; index++)
         {
             annotations[index][MapAnnotationLayer.OrderField] = index;
@@ -973,12 +984,26 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
 
     private void OnViewportChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (_disposed)
+        {
+            return;
+        }
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnViewportChanged(sender, e));
+            return;
+        }
         Viewport viewport = _control.Map.Navigator.Viewport;
         if (!_initialized || viewport.Width <= 0 || viewport.Height <= 0)
         {
             return;
         }
 
+        // Mapsui's custom draw operation reads the live viewport on the render
+        // thread. Mark the whole map dirty in the same UI turn as its overlays.
+        // waiting for Mapsui's timer can repaint only a top overlay rectangle
+        // at the new angle while the rest of the saved frame keeps the old one.
+        _control.InvalidateVisual();
         MPoint screenCenter = viewport.WorldToScreen(viewport.CenterX, viewport.CenterY);
         MPoint screenNorth = viewport.WorldToScreen(
             viewport.CenterX,

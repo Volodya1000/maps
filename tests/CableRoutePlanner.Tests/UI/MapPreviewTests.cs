@@ -145,6 +145,78 @@ public sealed class MapPreviewTests
     }
 
     [AvaloniaFact]
+    public async Task LateRegionalOverviewCannotReplaceTheNewerViewportPage()
+    {
+        using SKBitmap image = new(8, 8);
+        image.Erase(SKColors.ForestGreen);
+        using SKData country = image.Encode(SKEncodedImageFormat.Png, 100);
+        image.Erase(SKColors.SteelBlue);
+        using SKData regional = image.Encode(SKEncodedImageFormat.Png, 100);
+        byte[] blue = regional.ToArray();
+        TaskCompletionSource oldRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource newRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<IReadOnlyList<MapPreviewImage>> oldPage = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<IReadOnlyList<MapPreviewImage>> newPage = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<IReadOnlyList<MapFeature>> details = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        PreviewRepository repository = new(country.ToArray(), detail: details.Task, preview: bounds =>
+        {
+            if (bounds.West < 27.5)
+            {
+                oldRequested.TrySetResult();
+                return oldPage.Task;
+            }
+            newRequested.TrySetResult();
+            return newPage.Task;
+        });
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
+        TileLayer layer = Assert.Single(control.Map.Layers.OfType<TileLayer>());
+        TaskCompletionSource changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        layer.DataChanged += OnChange;
+        try
+        {
+            (double oldX, double y) = SphericalMercator.FromLonLat(27.2, 53.5);
+            control.Map.Navigator.SetViewport(new Viewport(oldX, y, 7, 0, 128, 128), 0);
+            await oldRequested.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            (double newX, _) = SphericalMercator.FromLonLat(27.8, 53.5);
+            Viewport current = new(newX, y, 7, 0, 128, 128);
+            control.Map.Navigator.SetViewport(current, 0);
+            await newRequested.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            newPage.SetResult([new(new(27.65, 53, 28, 54), blue)]);
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            using MemoryStream firstFrame = new MapRenderer().RenderToBitmapStream(current, control.Map.Layers);
+            using SKBitmap first = SKBitmap.Decode(firstFrame.ToArray());
+            Assert.Equal(SKColors.SteelBlue, first.GetPixel(64, 64));
+            changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            oldPage.SetResult([new(new(27, 53, 27.35, 54), blue)]);
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            using MemoryStream lastFrame = new MapRenderer().RenderToBitmapStream(current, control.Map.Layers);
+            using SKBitmap last = SKBitmap.Decode(lastFrame.ToArray());
+            Assert.Equal(SKColors.SteelBlue, last.GetPixel(64, 64));
+            Assert.Equal(2, layer.GetFeatures(current.ToExtent()!, current.Resolution).Count());
+            ((Mapsui.Fetcher.IAsyncDataFetcher)layer).ClearCache();
+            using MemoryStream clearedFrame = new MapRenderer().RenderToBitmapStream(current, control.Map.Layers);
+            using SKBitmap cleared = SKBitmap.Decode(clearedFrame.ToArray());
+            Assert.Equal(SKColors.ForestGreen, cleared.GetPixel(64, 64));
+            Assert.Single(layer.GetFeatures(current.ToExtent()!, current.Resolution));
+        }
+        finally
+        {
+            layer.DataChanged -= OnChange;
+            oldPage.TrySetResult([]);
+            newPage.TrySetResult([]);
+            details.SetResult([]);
+        }
+        void OnChange(object? sender, Mapsui.Fetcher.DataChangedEventArgs args)
+        {
+            if (args.Error is null && args.Info is not BruTile.TileInfo)
+            {
+                changed.TrySetResult();
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task RegionalOverviewReachesScreenWhileDetailIsStillLoading()
     {
         using SKBitmap tileImage = new(8, 8);
@@ -314,7 +386,8 @@ public sealed class MapPreviewTests
     }
 
     private sealed class PreviewRepository(byte[] image, byte[]? region = null, Task<IReadOnlyList<MapFeature>>? detail = null,
-        IReadOnlyList<MapPreviewImage>? pages = null)
+        IReadOnlyList<MapPreviewImage>? pages = null,
+        Func<GeoBounds, Task<IReadOnlyList<MapPreviewImage>>>? preview = null)
         : IGeodataRepository, IMapPreviewRepository
     {
         public DataPackageInfo Info { get; } = new("test", new(27, 53, 28, 54), "test", false, "test");
@@ -322,7 +395,7 @@ public sealed class MapPreviewTests
         public Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
             detail?.WaitAsync(cancellationToken) ?? Task.FromResult<IReadOnlyList<MapFeature>>([]);
         public Task<IReadOnlyList<MapPreviewImage>> QueryPreviewsAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<MapPreviewImage>>(pages ?? (region is null ? [] : [new MapPreviewImage(
+            preview?.Invoke(bounds) ?? Task.FromResult<IReadOnlyList<MapPreviewImage>>(pages ?? (region is null ? [] : [new MapPreviewImage(
                 bounds.West < 27.65 ? new(27, 53, 27.65, 54) : new(27.65, 53, 28, 54), region)]));
     }
 }

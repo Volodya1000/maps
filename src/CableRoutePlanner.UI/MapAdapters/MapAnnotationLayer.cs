@@ -1,5 +1,7 @@
+using CableRoutePlanner.Application;
 using Mapsui;
 using Mapsui.Layers;
+using Mapsui.Extensions;
 using Mapsui.Rendering.Skia;
 using Mapsui.Styles;
 using SkiaSharp;
@@ -12,8 +14,8 @@ namespace CableRoutePlanner.UI.MapAdapters;
 // without refetching data or mutating the provider's cached features.
 internal sealed class MapAnnotationLayer : Layer
 {
-    private const double BackgroundPaddingPixels = 3;
-    private const double LabelSpacingPixels = 2;
+    // Mapsui draws three pixels of background. Keep two more pixels between labels.
+    internal const double LabelPaddingPixels = 5;
     internal const string OrderField = "map_annotation_order";
     internal const string LabelKeyField = "map_label_key";
     internal const string SymbolKeyField = "map_symbol_key";
@@ -21,13 +23,19 @@ internal sealed class MapAnnotationLayer : Layer
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
     private IFeature[]? _features;
 
+    internal Func<DataPackageInfo>? CurrentPackage { get; set; }
+    internal Func<double>? CurrentRotation { get; set; }
+
     public MapAnnotationLayer() : base("Подписи и знаки карты")
     {
         Style = null;
     }
 
-    public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution) =>
-        Layout(StableLabels(_features ?? base.GetFeatures(box, resolution)), resolution);
+    public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution)
+    {
+        double rotation = CurrentRotation?.Invoke() ?? 0;
+        return Layout(StableLabels(_features ?? base.GetFeatures(box, resolution), resolution, rotation), resolution, rotation);
+    }
 
     internal void SetFeatures(IFeature[] features)
     {
@@ -36,12 +44,17 @@ internal sealed class MapAnnotationLayer : Layer
         DataHasChanged();
     }
 
-    private IEnumerable<IFeature> StableLabels(IEnumerable<IFeature> features)
+    private IEnumerable<IFeature> StableLabels(IEnumerable<IFeature> features, double resolution, double rotation)
     {
         HashSet<string> keys = new(StringComparer.Ordinal);
         HashSet<string> symbolKeys = new(StringComparer.Ordinal);
         foreach (IFeature feature in features.OrderBy(feature => feature[OrderField] is int order ? order : int.MaxValue))
         {
+            if (feature[ForestMapLabels.PlacementField] is ForestMapLabels.Placement placement
+                && CurrentPackage is { } current && !ReferenceEquals(current(), placement.Package))
+            {
+                continue;
+            }
             if (feature.Extent is not { } extent)
             {
                 continue;
@@ -64,9 +77,9 @@ internal sealed class MapAnnotationLayer : Layer
                 }
                 // An expanding/rotating fetch may return another entrance first.
                 // Retain the network's original world anchor for this map session.
-                MPoint anchor = feature[CacheAnchorField] is true
-                    ? _anchors.GetOrAdd(key, extent.Centroid)
-                    : extent.Centroid;
+                MPoint anchor = feature[ForestMapLabels.PlacementField] is ForestMapLabels.Placement forest
+                    ? forest.SelectAnchor(resolution, rotation)
+                    : feature[CacheAnchorField] is true ? _anchors.GetOrAdd(key, extent.Centroid) : extent.Centroid;
                 PointFeature point = new(anchor) { Styles = new IStyle[] { label } };
                 foreach (string field in feature.Fields)
                 {
@@ -77,9 +90,11 @@ internal sealed class MapAnnotationLayer : Layer
         }
     }
 
-    internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution)
+    internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution, double rotation = 0)
     {
-        List<(MPoint Center, double Radius)> occupied = [];
+        List<(MPoint Center, double Radius, double HalfWidth, double HalfHeight, bool Forest)> occupied = [];
+        Dictionary<(string? Text, string? Family, double Size, bool Bold, bool Italic), SKRect> measurements = [];
+        Viewport viewport = new(0, 0, resolution, rotation, 0, 0);
         foreach (IFeature feature in features)
         {
             if (feature.Extent is not { } extent)
@@ -96,13 +111,30 @@ internal sealed class MapAnnotationLayer : Layer
                     styles.Add(style);
                     continue;
                 }
-                double radius = RadiusPixels(label, feature);
-                if (occupied.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
-                    + Math.Pow(anchor.Y - other.Center.Y, 2)) < (radius + other.Radius) * resolution))
+                ForestMapLabels.Placement? placement = feature[ForestMapLabels.PlacementField] as ForestMapLabels.Placement;
+                if (placement is not null && !placement.Fits(anchor, resolution, rotation))
                 {
                     continue;
                 }
-                occupied.Add((anchor, radius));
+                (double halfWidth, double halfHeight) = placement is null ? SizePixels(label, feature, measurements)
+                    : (placement.HalfWidthPixels, placement.HalfHeightPixels);
+                double radius = Math.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight);
+                if (occupied.Any(other =>
+                {
+                    if (placement is null && !other.Forest)
+                    {
+                        return Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2) + Math.Pow(anchor.Y - other.Center.Y, 2))
+                            < (radius + other.Radius) * resolution;
+                    }
+                    // Forest captions use their real horizontal screen rectangle.
+                    // A nearby bridge above/below it need not hide a fitting caption.
+                    MPoint delta = viewport.WorldToScreen(anchor.X - other.Center.X, anchor.Y - other.Center.Y);
+                    return Math.Abs(delta.X) < halfWidth + other.HalfWidth && Math.Abs(delta.Y) < halfHeight + other.HalfHeight;
+                }))
+                {
+                    continue;
+                }
+                occupied.Add((anchor, radius, halfWidth, halfHeight, placement is not null));
                 styles.Add(style);
             }
             // Keep cached labels available for the next frame and zoom level.
@@ -115,19 +147,21 @@ internal sealed class MapAnnotationLayer : Layer
         }
     }
 
-    private static double RadiusPixels(LabelStyle label, IFeature feature)
+    private static (double HalfWidth, double HalfHeight) SizePixels(LabelStyle label, IFeature feature,
+        Dictionary<(string? Text, string? Family, double Size, bool Bold, bool Italic), SKRect> measurements)
     {
-        using SKTypeface typeface = LabelStyleRenderer.CreateTypeFace(label.Font);
-        using SKPaint paint = new() { Typeface = typeface, TextSize = (float)label.Font.Size };
-        SKRect bounds = new();
-        paint.MeasureText(label.GetLabelText(feature), ref bounds);
+        (string? Text, string? Family, double Size, bool Bold, bool Italic) key =
+            (label.GetLabelText(feature), label.Font.FontFamily, label.Font.Size, label.Font.Bold, label.Font.Italic);
+        if (!measurements.TryGetValue(key, out SKRect bounds))
+        {
+            using SKTypeface typeface = LabelStyleRenderer.CreateTypeFace(label.Font);
+            using SKPaint paint = new() { Typeface = typeface, TextSize = (float)label.Font.Size };
+            paint.MeasureText(key.Text, ref bounds);
+            measurements.Add(key, bounds);
+        }
         double offsetX = label.Offset.IsRelative ? bounds.Width * label.Offset.X : label.Offset.X;
         double offsetY = label.Offset.IsRelative ? bounds.Height * label.Offset.Y : label.Offset.Y;
-        double padding = BackgroundPaddingPixels + LabelSpacingPixels + (label.Halo?.Width ?? 0);
-        double halfWidth = bounds.Width / 2 + Math.Abs(offsetX) + padding;
-        double halfHeight = bounds.Height / 2 + Math.Abs(offsetY) + padding;
-        // Circumscribed circles prevent overlap at every angle without changing
-        // priority as the map rotates; close labels may be hidden conservatively.
-        return Math.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight);
+        double padding = LabelPaddingPixels + (label.Halo?.Width ?? 0);
+        return (bounds.Width / 2 + Math.Abs(offsetX) + padding, bounds.Height / 2 + Math.Abs(offsetY) + padding);
     }
 }

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from address_index import AddressImport, create_index, finalize_index, index_version
 from feature_classification import APPROVED_CROSSING_KIND, GAS_CROSSING_KIND, classify
+from forest_attributes import add_forest_attributes, create_forest_attributes
 from pipeline_crossings import pipeline_road_candidates
 from shapely import make_valid, wkb
 from shapely.geometry import LineString, Polygon, box, shape
@@ -77,6 +78,11 @@ def main():
         ap.error("Source checksum mismatch")
     raw = gzip.decompress(source_bytes) if args.osm.suffix == ".gz" else source_bytes
     root = ET.fromstring(raw)
+    source_tags = {
+        f"{element.tag}/{element.attrib['id']}": tags(element)
+        for element in root
+        if element.tag in ("way", "relation")
+    }
     nodes = {
         e.attrib["id"]: (float(e.attrib["lon"]), float(e.attrib["lat"]))
         for e in root.findall("node")
@@ -193,6 +199,7 @@ def main():
     con.executescript("""CREATE TABLE features(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, wkb BLOB NOT NULL,
         name TEXT NOT NULL, approval_id TEXT, source_id TEXT NOT NULL);
         CREATE VIRTUAL TABLE feature_index USING rtree(id,minx,maxx,miny,maxy);""")
+    create_forest_attributes(con)
     counts = Counter()
     for kind, g, name, approval, source_id in features:
         if not g.intersects(extent):
@@ -207,6 +214,7 @@ def main():
             (kind, wkb.dumps(g), name, approval, source_id),
         )
         west, south, east, north = g.bounds
+        add_forest_attributes(con, cur.lastrowid, kind, source_tags.get(source_id, {}))
         con.execute(
             "INSERT INTO feature_index VALUES(?,?,?,?,?)",
             (cur.lastrowid, west, east, south, north),
@@ -234,6 +242,7 @@ def main():
     con.close()
     manifest = dict(
         schema_version=1,
+        forest_attributes_version=1,
         region_id="minsk-drozdy-novinki",
         coordinate_system="EPSG:4326",
         bounds=args.bounds,

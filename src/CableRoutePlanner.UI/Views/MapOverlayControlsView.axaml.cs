@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.ReactiveUI;
 using CableRoutePlanner.ViewModels;
+using CableRoutePlanner.UI.MapAdapters;
 
 namespace CableRoutePlanner.UI.Views;
 
@@ -25,6 +26,8 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
     public event Action? CenterLocationRequested;
 
     public void SetNorthIndicatorRotation(double angle) => _northArrowRotation.Angle = angle;
+
+    public void SetInformation(MapInformationPresenter information) => MapInformation.DataContext = information;
 
     private void ZoomInClicked(object? sender, RoutedEventArgs e) => ZoomInRequested?.Invoke();
 

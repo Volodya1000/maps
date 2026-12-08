@@ -7,7 +7,7 @@
     xmlns:vm="using:CableRoutePlanner.ViewModels"
     x:DataType="vm:SavedRoutesViewModel"
     x:TypeArguments="vm:SavedRoutesViewModel">
-    <Grid Margin="16" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+    <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
         <StackPanel Spacing="8">
             <TextBlock Classes="section-heading" Text="Сохранённые маршруты" />
             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
@@ -22,7 +22,18 @@
                 </WrapPanel>
             </StackPanel>
         </Border>
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Border Grid.Row="2" Classes="unsaved-warning" IsVisible="{Binding HasPendingRename}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Переименовать маршрут" Classes="section-heading" />
+                <TextBox x:Name="RenameRouteName" Text="{Binding RenameName, Mode=TwoWay}"
+                         Watermark="Название (необязательно)" AutomationProperties.Name="Название маршрута" />
+                <WrapPanel>
+                    <Button Content="Сохранить название" Command="{Binding ConfirmRename}" />
+                    <Button Content="Отмена" Command="{Binding CancelRename}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding Routes}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:SavedRouteRow">
@@ -31,6 +42,7 @@
                             <TextBlock Text="{Binding Details}" TextWrapping="Wrap" />
                             <WrapPanel>
                                 <Button Content="Открыть" Command="{Binding $parent[local:SavedRoutesView].ViewModel.Open}" CommandParameter="{Binding Id}" />
+                                <Button Content="Переименовать" Command="{Binding $parent[local:SavedRoutesView].ViewModel.RequestRename}" CommandParameter="{Binding Id}" />
                                 <Button Content="Удалить" Command="{Binding $parent[local:SavedRoutesView].ViewModel.RequestDelete}" CommandParameter="{Binding Id}" />
                             </WrapPanel>
                         </StackPanel>

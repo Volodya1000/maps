@@ -39,6 +39,7 @@ public interface IMapAdapter : IDisposable
 
     Task SetFeaturesAsync(IReadOnlyList<MapFeature> features);
 
+
     void SetPoints(IReadOnlyList<WaypointRow> points);
 
     void SetRouteVertices(IReadOnlyList<RouteVertexRow> vertices, bool showAll = false);

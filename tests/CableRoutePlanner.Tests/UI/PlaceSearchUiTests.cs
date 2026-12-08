@@ -22,6 +22,59 @@ namespace CableRoutePlanner.Tests;
 public sealed class PlaceSearchUiTests
 {
     [AvaloniaTheory]
+    [InlineData(320, 640)]
+    [InlineData(412, 860)]
+    [InlineData(800, 420)]
+    [InlineData(1280, 850)]
+    public async Task SearchPanelKeepsMapControlsClickableWhenClosedAndOpen(int width, int height)
+    {
+        using PlaceSearchViewModel search = new(new SearchFixture());
+        MemoryData data = new();
+        PlanningSession session = new(TestData.Planner(), TestData.AllowAllValidator);
+        using MapViewModel vm = new(new NavigationHost(), session, new MapAreaLoader(data),
+            new RouteCalculationService(session, new MemorySettings(), () => data.Info.Bounds), new MemoryClipboard(),
+            placeSearch: search);
+        MapView view = new((control, bounds) => new MapsuiMapAdapter(control, bounds)) { ViewModel = vm };
+        using Mapsui.UI.Avalonia.MapControl map = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+        Window window = new() { Content = view, Width = width, Height = height };
+        window.Show();
+        try
+        {
+            HeadlessTouch.Present();
+            vm.AddMode = true;
+            MapOverlayControlsView overlay = view.FindControl<MapOverlayControlsView>("MapOverlay")!;
+            using HeadlessTouch touch = new(window);
+            foreach (bool open in new[] { false, true })
+            {
+                if (open)
+                {
+                    await search.Open.Execute().ToTask();
+                    search.Query = "Город";
+                    await search.Completion;
+                    Assert.NotEmpty(search.Results);
+                }
+                foreach (string name in new[] { "ZoomInButton", "ZoomOutButton" })
+                {
+                    Button zoom = overlay.FindControl<Button>(name)!;
+                    Avalonia.Point target = await touch.TargetAsync(zoom);
+                    double before = map.Map.Navigator.Viewport.Resolution;
+                    window.MouseDown(target, Avalonia.Input.MouseButton.Left);
+                    window.MouseUp(target, Avalonia.Input.MouseButton.Left);
+                    await HeadlessTouch.UntilAsync(() => name == "ZoomInButton"
+                        ? map.Map.Navigator.Viewport.Resolution < before
+                        : map.Map.Navigator.Viewport.Resolution > before,
+                        "The map zoom control did not change the scale.");
+                    Assert.Empty(vm.Points);
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
     [InlineData(412, 860)]
     [InlineData(1024, 768)]
     public async Task SearchSelectionHighlightsMappedGeometryFramesItAndPreservesRoutePoints(int width, int height)
