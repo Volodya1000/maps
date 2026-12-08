@@ -2,7 +2,7 @@
 
 import unittest
 
-from tools.benchmark_first_install import stages
+from tools.benchmark_first_install import stages, summarize
 
 
 class FirstInstallBenchmarkTests(unittest.TestCase):
@@ -33,3 +33,23 @@ class FirstInstallBenchmarkTests(unittest.TestCase):
             stages("", baseline=False)
         with self.assertRaises(ValueError):
             stages(log.replace(" source=build-verified", ""), baseline=False)
+
+    def test_summary_keeps_missing_dem_distinct_from_measured_zero(self):
+        report = summarize(
+            [
+                {"version": "before", "totalMs": 20, "demMs": None},
+                {"version": "before", "totalMs": 30},
+                {"version": "after", "totalMs": 10, "demMs": 0, "dataTotalMs": 10},
+                {"version": "after", "totalMs": 12, "demMs": 4, "dataTotalMs": 16},
+            ]
+        )
+        self.assertNotIn("demMs", report["before"])
+        self.assertEqual(
+            {"median": 25, "minimum": 20, "maximum": 30}, report["before"]["totalMs"]
+        )
+        self.assertEqual(
+            {"median": 2, "minimum": 0, "maximum": 4}, report["after"]["demMs"]
+        )
+        self.assertEqual(
+            {"median": 13, "minimum": 10, "maximum": 16}, report["after"]["dataTotalMs"]
+        )

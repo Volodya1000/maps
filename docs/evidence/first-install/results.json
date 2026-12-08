@@ -33,7 +33,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/before-0-a8a7hy9l",
-        "/workspace/maps/artifacts/first-install-benchmark/before-0-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/before-0.json"
       ],
       "stages": {
         "sha256": 2536.0,
@@ -70,7 +70,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/after-0-k_q7c9hx",
-        "/workspace/maps/artifacts/first-install-benchmark/after-0-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/after-0.json"
       ],
       "stages": {
         "stream-sha256": 1555.816,
@@ -107,7 +107,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/before-1-948q7gub",
-        "/workspace/maps/artifacts/first-install-benchmark/before-1-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/before-1.json"
       ],
       "stages": {
         "sha256": 2371.0,
@@ -144,7 +144,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/after-1-28xebsli",
-        "/workspace/maps/artifacts/first-install-benchmark/after-1-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/after-1.json"
       ],
       "stages": {
         "stream-sha256": 1566.315,
@@ -181,7 +181,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/before-2-n9ivumha",
-        "/workspace/maps/artifacts/first-install-benchmark/before-2-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/before-2.json"
       ],
       "stages": {
         "sha256": 3021.0,
@@ -218,7 +218,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/after-2-xxmfpn2z",
-        "/workspace/maps/artifacts/first-install-benchmark/after-2-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/after-2.json"
       ],
       "stages": {
         "stream-sha256": 1682.174,
@@ -255,7 +255,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/before-3-kddybw_z",
-        "/workspace/maps/artifacts/first-install-benchmark/before-3-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/before-3.json"
       ],
       "stages": {
         "sha256": 2312.0,
@@ -292,7 +292,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/after-3-kfmnnumh",
-        "/workspace/maps/artifacts/first-install-benchmark/after-3-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/after-3.json"
       ],
       "stages": {
         "stream-sha256": 1585.396,
@@ -329,7 +329,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/before-4-qoweeurb",
-        "/workspace/maps/artifacts/first-install-benchmark/before-4-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/before-4.json"
       ],
       "stages": {
         "sha256": 2279.0,
@@ -366,7 +366,7 @@
         "--benchmark-startup",
         "/workspace/maps/artifacts/android-belarus-pinned",
         "/workspace/maps/artifacts/first-install-benchmark/after-4-19ptegp8",
-        "/workspace/maps/artifacts/first-install-benchmark/after-4-repeat.json"
+        "/workspace/maps/artifacts/first-install-benchmark/after-4.json"
       ],
       "stages": {
         "stream-sha256": 1564.523,
@@ -443,5 +443,6 @@
     "full_map_source": "belarus-261030-f94aa250266aee19 pinned Release with per-file SHA-256 and published prepared.key verification",
     "android": "not measured",
     "dem": "not measured; pinned source denied by network policy"
-  }
+  },
+  "command_record_note": "The initial script reused its argv list for the repeat process. Only the recorded output filename has been restored to its actual first-run filename; measurement inputs, timings and DLL digests are unchanged."
 }

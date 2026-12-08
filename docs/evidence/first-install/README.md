@@ -131,6 +131,12 @@ Copernicus (403). Скачивание прежнего полного APK из 
 прогона. Дополнительный новый процесс проверяет повторный запуск каждой
 установки. `ci:performance-benchmark` запускает тот же эксперимент в существующем
 CI на общем подтверждённом полном входе, вместе с прежней gzip-матрицей.
+Если в assets присутствует tiled или single-file DEM, новый измерительный CLI
+устанавливает его перед геоданными теми же компонентами, что Android, и отдельно
+записывает `demMs` и `dataTotalMs`. Отсутствующий DEM остаётся null/неизмеренным,
+не нулём. Сохранённая выше локальная серия не содержит DEM. Текущая CI-серия
+может использовать другой подготовленный snapshot из актуального main; внутри
+серии обе DLL обязаны получать одни и те же байты.
 
 ## Проверка физического Android
 
@@ -185,7 +191,7 @@ AppendData), `extract-write-sha256` (распаковка, запись, SHA и 
 Ошибки нехватки места в unit-тесте инъецируются в write/flush как IOException с
 кодом storage exhausted; реальное заполнение накопителя телефона не проверялось.
 
-`tools/check.py lint` — PASS (142 tooling tests, Ruff, mypy, actionlint,
+`tools/check.py lint` — PASS (143 tooling tests, Ruff, mypy, actionlint,
 архитектура); `desktop` — PASS; `data` — PASS (291 тест подготовки, воспроизводимый
 Minsk rebuild); pre-push Android hook — PASS (Release APK, assets/версия и отсутствие
 INTERNET). Полный pre-commit all-files запуск прошёл source/desktop/data; отсутствовавший

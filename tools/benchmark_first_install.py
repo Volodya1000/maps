@@ -48,6 +48,35 @@ def stages(log: str, *, baseline: bool) -> dict:
     return result
 
 
+def summarize(runs: list[dict]) -> dict:
+    return {
+        name: {
+            metric: dict(
+                median=statistics.median(values),
+                minimum=min(values),
+                maximum=max(values),
+            )
+            for metric in (
+                "preparationMs",
+                "repositoryMs",
+                "totalMs",
+                "peakWorkingSetBytes",
+                "demMs",
+                "dataTotalMs",
+            )
+            for values in [
+                [
+                    run[metric]
+                    for run in runs
+                    if run["version"] == name and run.get(metric) is not None
+                ]
+            ]
+            if values
+        }
+        for name in ("before", "after")
+    }
+
+
 def benchmark(
     assets: Path, before: Path, after: Path, output: Path, repeats: int
 ) -> dict:
@@ -106,7 +135,7 @@ def benchmark(
                 result.update(
                     version=name,
                     iteration=index,
-                    command=command,
+                    command=command.copy(),
                     stages=stages(completed.stdout, baseline=name == "before"),
                 )
                 report["runs"].append(result)
@@ -138,25 +167,7 @@ def benchmark(
                 (output / "results.json").write_text(
                     json.dumps(report, indent=2) + "\n", encoding="utf-8"
                 )
-    report["summary"] = {
-        name: {
-            metric: dict(
-                median=statistics.median(values),
-                minimum=min(values),
-                maximum=max(values),
-            )
-            for metric in (
-                "preparationMs",
-                "repositoryMs",
-                "totalMs",
-                "peakWorkingSetBytes",
-            )
-            for values in [
-                [run[metric] for run in report["runs"] if run["version"] == name]
-            ]
-        }
-        for name in ("before", "after")
-    }
+    report["summary"] = summarize(report["runs"])
     (output / "results.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
