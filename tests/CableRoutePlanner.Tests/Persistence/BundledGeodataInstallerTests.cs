@@ -10,7 +10,7 @@ using Xunit;
 
 namespace CableRoutePlanner.Tests;
 
-public sealed class BundledGeodataInstallerTests
+public sealed partial class BundledGeodataInstallerTests
 {
     private static readonly IProgress<string> Progress = new InlineProgress(_ => { });
 

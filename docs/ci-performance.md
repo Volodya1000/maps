@@ -124,6 +124,13 @@ foreach ($level in 1, 3, 6, 9) {
 
 Opt-in `ci:performance-benchmark` запускает gzip-матрицу на одной и той же полной карте текущего PR, публикуя JSON с Python/zlib/платформой и точной идентичностью входа. Это исследовательский расход runner-minutes, не часть стандартной оптимизации. После интеграции актуального main установка и два открытия полной карты на API 35 обязательны для каждого full-map run: свежий эмулятор с 8G data partition, единственная установка точного APK, затем restart. Отдельная метка `ci:apk-startup-benchmark` больше не требуется. В report.json сохраняются APK SHA-256/размер, install_seconds, activity_start_seconds и map_ready_seconds; обязательные проверки живого процесса, resumed Activity, process-scoped readiness/logcat и crash buffer сохранены. Map-ready — момент наблюдения существующего feature-ready marker при polling, включая adb overhead; это не timestamp отрисованного кадра. Второй запуск — restart с уже распакованной картой, не второй холодный эмулятор. Унаследованные из main 180 итераций ожидания — observation budget, не точный wall-clock deadline; job и отдельные adb-вызовы ограничены timeout.
 
+Opt-in `ci:first-install-benchmark` запускает в том же исследовательском job
+пять чистых установок baseline после #86 и текущей версии на одной полной карте,
+с отдельным DEM-замером при его наличии. Этот флаг не повторяет gzip-матрицу и
+включает нужную подготовку страны даже при `ci:skip-full-maps`. Обязательные
+quality/platform/APK/emulator gates сохраняются. `ci:performance-benchmark`
+выполняет и startup-сравнение, и прежнюю gzip-матрицу.
+
 Opt-in `ci:profile-country` выполняет независимую полную конвертацию с `cProfile` и `/usr/bin/time -v`. Сохраняет hotspots, CPU, peak RSS и профиль; после seal сравнивает gzip SQLite и manifest с обычной конвертацией. Инструментирование находится вне recipe: не меняет ключ карты, входы конвертера или публикуемый prepared package. Профилированное время нельзя сравнивать с обычным временем как ускорение.
 
 ### Полная конвертация: профиль и целостность

@@ -94,6 +94,8 @@ jobs:
       - run: dotnet clean src/CableRoutePlanner.Android -c Release
       - name: Split country map into bounded Android assets
         run: python3 tools/split_android_map.py artifacts/belarus artifacts/android-belarus
+      - name: Verify exact bundled SQLite and embed its trusted identity
+        run: python3 tools/verify_bundled_geodata.py artifacts/android-belarus --output data/bundled-geodata-integrity.json
       - name: Build full Belarus APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -102,6 +104,7 @@ jobs:
           mkdir -p artifacts/apk
           cp src/CableRoutePlanner.Android/bin/Release/net8.0-android/publish/by.cablerouteplanner.app-Signed.apk "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk"
           python3 tools/check_apk_elevation.py "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" --country
+          python3 tools/check_apk_map.py "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" --manifest artifacts/belarus/manifest.json --output artifacts/apk/map-integrity.json
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" > artifacts/apk/permissions.txt
           if rg 'android.permission.INTERNET' artifacts/apk/permissions.txt; then exit 1; fi
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" > artifacts/apk/signature.txt

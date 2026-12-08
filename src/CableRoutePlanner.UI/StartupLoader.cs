@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.ViewModels;
 
@@ -18,8 +19,13 @@ internal sealed class StartupLoader(
         }
 
         progress.Report("Проверка геоданных…");
+        Stopwatch stopwatch = Stopwatch.StartNew();
         await Task.Run(repositoryFactory, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return shellFactory();
+        Console.WriteLine($"CRP_STARTUP stage=repository elapsedMs={stopwatch.ElapsedMilliseconds}");
+        stopwatch.Restart();
+        ShellViewModel shell = shellFactory();
+        Console.WriteLine($"CRP_STARTUP stage=shell elapsedMs={stopwatch.ElapsedMilliseconds}");
+        return shell;
     }
 }
