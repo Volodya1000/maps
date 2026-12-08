@@ -8,37 +8,50 @@
     xmlns:vm="using:CableRoutePlanner.ViewModels"
     x:DataType="vm:PlaceSearchViewModel"
     x:TypeArguments="vm:PlaceSearchViewModel">
-    <Border Classes="place-search-panel">
-        <StackPanel Spacing="6">
+    <Grid>
+        <Grid IsVisible="{Binding !IsOpen}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
             <Button
                 x:Name="OpenPlaceSearch"
+                Classes="place-search-launcher"
                 Command="{Binding Open}"
-                Content="Поиск места"
-                IsVisible="{Binding !IsOpen}" />
-            <Grid IsVisible="{Binding HasSelection}" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                <StackPanel>
-                    <TextBlock Text="{Binding SelectedResult.Name}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Classes="view-hint" Text="{Binding SelectedResult.Context}" TextTrimming="CharacterEllipsis" />
+                AutomationProperties.Name="Открыть поиск места">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Path Classes="place-search-icon" Data="M 8,1 A 7,7 0 1 1 8,15 A 7,7 0 1 1 8,1 M 13,13 L 19,19" />
+                    <TextBlock Text="Поиск" VerticalAlignment="Center" />
                 </StackPanel>
-                <Button Grid.Column="1" Command="{Binding ClearSelection}" Content="×" AutomationProperties.Name="Снять выделение места" />
-            </Grid>
-            <Grid IsVisible="{Binding IsOpen}" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="6">
+            </Button>
+            <Border Grid.Column="1" Classes="place-search-selection" IsVisible="{Binding HasSelection}">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedResult.Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="view-hint" Text="{Binding SelectedResult.Context}"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+            <Button Grid.Column="2" Classes="place-search-action" IsVisible="{Binding HasSelection}"
+                    Command="{Binding ClearSelection}" Content="×" AutomationProperties.Name="Снять выделение места" />
+        </Grid>
+        <Border Classes="place-search-panel" IsVisible="{Binding IsOpen}">
+            <Grid RowDefinitions="Auto,Auto,2,*" RowSpacing="6">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                     <TextBox
                         x:Name="PlaceQuery"
+                        Classes="place-search-query"
                         MaxLength="{x:Static app:PlaceSearchLimits.QueryLength}"
                         AutomationProperties.Name="Населённый пункт, улица или дом"
                         Text="{Binding Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        Watermark="Город, деревня, улица, дом" />
+                        Watermark="Город, улица, дом" />
                     <Button
+                        x:Name="ClosePlaceSearch"
                         Grid.Column="1"
+                        Classes="place-search-action"
                         Command="{Binding Close}"
-                        AutomationProperties.Name="Закрыть поиск"
+                        AutomationProperties.Name="Свернуть поиск"
                         Content="×" />
                 </Grid>
                 <TextBlock Grid.Row="1" Classes="view-hint" Text="{Binding Status}" />
                 <ProgressBar Grid.Row="2" IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
-                <ScrollViewer Grid.Row="3" MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer Grid.Row="3" MaxHeight="180" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Results}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:PlaceSearchRow">
@@ -47,10 +60,13 @@
                                     Command="{Binding $parent[local:PlaceSearchView].ViewModel.Choose}"
                                     CommandParameter="{Binding}">
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
-                                        <TextBlock Classes="view-hint" Text="{Binding Context}" />
-                                        <TextBlock Classes="view-hint" Text="{Binding KindText}" />
-                                        <TextBlock Classes="view-hint" Text="{Binding DistanceText}" />
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="view-hint" Text="{Binding Context}"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Classes="view-hint" Text="{Binding KindText}" />
+                                            <TextBlock Classes="view-hint" Text="{Binding DistanceText}" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>
@@ -58,6 +74,6 @@
                     </ItemsControl>
                 </ScrollViewer>
             </Grid>
-        </StackPanel>
-    </Border>
+        </Border>
+    </Grid>
 </rx:ReactiveUserControl>

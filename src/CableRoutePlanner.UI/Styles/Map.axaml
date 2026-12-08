@@ -250,13 +250,43 @@
         <Setter Property="StrokeThickness" Value="2" />
     </Style>
     <Style Selector="Border.place-search-panel">
-        <Setter Property="Background" Value="{DynamicResource AppOverlayBrush}" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+        <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="Button.place-search-launcher">
+        <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+        <Setter Property="MinHeight" Value="44" />
+    </Style>
+    <Style Selector="Path.place-search-icon">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Stroke" Value="{DynamicResource AppAccentBrush}" />
+        <Setter Property="StrokeThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.place-search-action">
+        <Setter Property="Width" Value="44" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+        <Setter Property="FontSize" Value="22" />
+    </Style>
+    <Style Selector="Border.place-search-selection">
+        <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="8,2" />
+    </Style>
+    <Style Selector="TextBox.place-search-query">
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.place-search-result">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="Background" Value="{DynamicResource AppCanvasBrush}" />
     </Style>
 </Styles>

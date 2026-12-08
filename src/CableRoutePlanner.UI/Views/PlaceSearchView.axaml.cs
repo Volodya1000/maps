@@ -16,8 +16,17 @@ public partial class PlaceSearchView : ReactiveUserControl<PlaceSearchViewModel>
         this.WhenActivated(lifetime =>
         {
             ViewModel?.WhenAnyValue(vm => vm.IsOpen)
-                .Where(open => open)
-                .Subscribe(_ => PlaceQuery.Focus()).DisposeWith(lifetime);
+                .Subscribe(open =>
+                {
+                    if (open)
+                    {
+                        PlaceQuery.Focus();
+                    }
+                    else if (PlaceQuery.IsKeyboardFocusWithin)
+                    {
+                        OpenPlaceSearch.Focus();
+                    }
+                }).DisposeWith(lifetime);
             Disposable.Create(() => ViewModel?.Close.Execute().Subscribe()).DisposeWith(lifetime);
         });
     }

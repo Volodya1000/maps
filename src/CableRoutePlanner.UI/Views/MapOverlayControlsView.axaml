@@ -35,11 +35,12 @@
             </StackPanel>
         </Border>
         <local:PlaceSearchView
+            x:Name="PlaceSearch"
             Grid.Row="1"
             Margin="14,8,14,0"
-            MaxWidth="560"
+            MaxWidth="420"
             HorizontalAlignment="Stretch"
-            ViewModel="{Binding Search}" />
+            DataContext="{Binding Search}" />
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
             <Border
                 Classes="map-toolbar"

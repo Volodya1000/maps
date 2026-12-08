@@ -3,6 +3,7 @@ using System.Reactive.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.UI.MapAdapters;
@@ -21,6 +22,120 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class PlaceSearchUiTests
 {
+    [AvaloniaTheory]
+    [InlineData(320, 640)]
+    [InlineData(412, 860)]
+    [InlineData(800, 420)]
+    [InlineData(1280, 850)]
+    public async Task TypingIntoSearchFindsAndChoosesAPlaceWithoutChangingRoute(int width, int height)
+    {
+        using PlaceSearchViewModel search = new(new SearchFixture());
+        MemoryData data = new();
+        PlanningSession session = new(TestData.Planner(), TestData.AllowAllValidator);
+        using MapViewModel vm = new(new NavigationHost(), session, new MapAreaLoader(data),
+            new RouteCalculationService(session, new MemorySettings(), () => data.Info.Bounds), new MemoryClipboard(),
+            placeSearch: search);
+        MapView view = new((control, bounds) => new MapsuiMapAdapter(control, bounds)) { ViewModel = vm };
+        using Mapsui.UI.Avalonia.MapControl map = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+        Window window = new() { Content = view, Width = width, Height = height };
+        window.Show();
+        try
+        {
+            HeadlessTouch.Present();
+            await vm.AddPoint.Execute(TestData.P(10, 10)).ToTask();
+            PlaceSearchView panel = view.GetVisualDescendants().OfType<PlaceSearchView>().Single();
+            Assert.Same(search, panel.DataContext);
+            using HeadlessTouch touch = new(window);
+            Button open = panel.FindControl<Button>("OpenPlaceSearch")!;
+            Avalonia.Point target = await touch.TargetAsync(open);
+            window.MouseDown(target, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(target, Avalonia.Input.MouseButton.Left);
+            HeadlessTouch.Present();
+            Assert.True(search.IsOpen);
+            TextBox query = panel.FindControl<TextBox>("PlaceQuery")!;
+            Assert.Same(query, window.FocusManager!.GetFocusedElement());
+            window.KeyTextInput("минск");
+            HeadlessTouch.Present();
+            Assert.False(DataValidationErrors.GetHasErrors(query));
+            Assert.Equal("минск", search.Query);
+            await search.Completion;
+            HeadlessTouch.Present();
+            Assert.NotEmpty(search.Results);
+            Assert.InRange(panel.Bounds.Height, 1, map.Bounds.Height * 0.45);
+            target = await touch.TargetAsync(panel.FindControl<Button>("ClosePlaceSearch")!);
+            window.MouseDown(target, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(target, Avalonia.Input.MouseButton.Left);
+            HeadlessTouch.Present();
+            Assert.False(search.IsOpen);
+            Assert.False(query.IsKeyboardFocusWithin);
+            Assert.Equal("минск", search.Query);
+            Assert.InRange(panel.Bounds.Height, 1, 52);
+            target = await touch.TargetAsync(open);
+            window.MouseDown(target, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(target, Avalonia.Input.MouseButton.Left);
+            await search.Completion;
+            HeadlessTouch.Present();
+            Assert.Equal("минск", query.Text);
+            Button result = panel.GetVisualDescendants().OfType<Button>()
+                .First(button => button.CommandParameter is PlaceSearchRow);
+            target = await touch.TargetAsync(result);
+            window.MouseDown(target, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(target, Avalonia.Input.MouseButton.Left);
+            HeadlessTouch.Present();
+            Assert.NotNull(search.SelectedResult);
+            Assert.False(search.IsOpen);
+            Assert.Single(vm.Points);
+            Assert.InRange(panel.Bounds.Height, 1, 64);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SearchResultsRemainScrollableWhenTheKeyboardReducesTheMapHeight()
+    {
+        using PlaceSearchViewModel search = new(new ManyPlaces());
+        MemoryData data = new();
+        PlanningSession session = new(TestData.Planner(), TestData.AllowAllValidator);
+        using MapViewModel vm = new(new NavigationHost(), session, new MapAreaLoader(data),
+            new RouteCalculationService(session, new MemorySettings(), () => data.Info.Bounds), new MemoryClipboard(),
+            placeSearch: search);
+        MapView view = new((control, bounds) => new MapsuiMapAdapter(control, bounds)) { ViewModel = vm };
+        using Mapsui.UI.Avalonia.MapControl map = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+        Window window = new() { Content = view, Width = 412, Height = 860 };
+        window.Show();
+        try
+        {
+            HeadlessTouch.Present();
+            await search.Open.Execute().ToTask();
+            PlaceSearchView panel = view.GetVisualDescendants().OfType<PlaceSearchView>().Single();
+            window.KeyTextInput("минск");
+            await search.Completion;
+            window.Height = 400;
+            HeadlessTouch.Present();
+            Assert.InRange(panel.Bounds.Height, 1, map.Bounds.Height * 0.45);
+            ScrollViewer results = panel.GetVisualDescendants().OfType<ScrollViewer>()
+                .Single(scroll => scroll.Content is ItemsControl);
+            Assert.True(results.Extent.Height > results.Viewport.Height);
+            Button last = panel.GetVisualDescendants().OfType<Button>()
+                .Last(button => button.CommandParameter is PlaceSearchRow);
+            using HeadlessTouch touch = new(window);
+            Avalonia.Point target = await touch.TargetAsync(last);
+            window.MouseDown(target, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(target, Avalonia.Input.MouseButton.Left);
+            HeadlessTouch.Present();
+            Assert.Equal("node/20", search.SelectedResult!.SourceId);
+            Assert.False(search.IsOpen);
+            Assert.Empty(vm.Points);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(320, 640)]
     [InlineData(412, 860)]
@@ -487,5 +602,13 @@ public sealed class PlaceSearchUiTests
                 [firstResult ?? PlaceSearchViewModelTests.Result("way/1", "Город") with
                 { Wkb = invalid ? [1, 2] : PlaceSearchViewModelTests.Result("way/1", "Город").Wkb },
                 PlaceSearchViewModelTests.Result("way/2", "Деревня")]));
+    }
+
+    private sealed class ManyPlaces : IPlaceSearch
+    {
+        public Task<PlaceSearchResponse> SearchAsync(string query, CancellationToken cancellationToken) =>
+            Task.FromResult(new PlaceSearchResponse(PlaceSearchAvailability.Available,
+                Enumerable.Range(1, 20).Select(index => PlaceSearchViewModelTests.Result($"node/{index}",
+                    $"Минск — населённый пункт с длинным названием {index}")).ToArray()));
     }
 }

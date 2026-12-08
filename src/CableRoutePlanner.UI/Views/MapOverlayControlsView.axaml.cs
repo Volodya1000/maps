@@ -15,6 +15,7 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
     {
         InitializeComponent();
         NorthArrow.RenderTransform = _northArrowRotation;
+        SizeChanged += (_, _) => PlaceSearch.MaxHeight = Bounds.Height * 0.4;
     }
 
     public event Action? ZoomInRequested;
