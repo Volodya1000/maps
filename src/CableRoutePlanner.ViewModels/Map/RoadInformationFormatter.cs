@@ -15,18 +15,18 @@ public static class RoadInformationFormatter
         string title = string.IsNullOrWhiteSpace(feature.Name) ? "Дорога" : feature.Name;
         if (feature.RoadAttributes is not { } road)
         {
-            return title + Environment.NewLine + "Покрытие и полосы: нет данных";
+            return title == "Дорога" ? "" : title;
         }
-        string surface = road.Surface switch
+        string? surface = road.Surface switch
         {
             RoadSurface.Dirt => "грунт",
             RoadSurface.Sand => "песок",
             RoadSurface.Asphalt => "асфальт",
-            RoadSurface.Unknown => "нет данных",
+            RoadSurface.Unknown => null,
             RoadSurface.Conflict => "противоречивые данные",
             RoadSurface.Other => road.SurfaceValue switch
             {
-                null => "нет данных",
+                null => null,
                 "gravel" => "гравий",
                 "fine_gravel" => "мелкий гравий",
                 "unpaved" => "без твёрдого покрытия",
@@ -37,14 +37,19 @@ public static class RoadInformationFormatter
             },
             _ => throw new ArgumentOutOfRangeException(nameof(feature))
         };
-        List<string> lines = [title, "Покрытие: " + surface,
-            "Всего полос: " + Count(road.TotalLanes)];
+        List<string> lines = [title];
+        if (!string.IsNullOrWhiteSpace(surface))
+        {
+            lines.Add("Покрытие: " + surface);
+        }
+        if (road.TotalLanes is { } totalLanes)
+        {
+            lines.Add("Всего полос: " + totalLanes.ToString(CultureInfo.CurrentCulture));
+        }
         if (road.Conflicts.Count > 0)
         {
             lines.Add("Есть противоречия в атрибутах");
         }
-        return string.Join(Environment.NewLine, lines);
+        return lines.Count == 1 && title == "Дорога" ? "" : string.Join(Environment.NewLine, lines);
     }
-
-    private static string Count(int? count) => count?.ToString(CultureInfo.CurrentCulture) ?? "нет данных";
 }

@@ -15,6 +15,55 @@ namespace CableRoutePlanner.Tests;
 public sealed class RoadInformationTests
 {
     [Theory]
+    [InlineData("", false, "")]
+    [InlineData(" ", false, "")]
+    [InlineData("Дорога", false, "")]
+    [InlineData("улица Лесная", false, "улица Лесная")]
+    [InlineData("", true, "")]
+    [InlineData("Дорога", true, "")]
+    [InlineData("улица Лесная", true, "улица Лесная")]
+    public void CardWithoutKnownAttributesShowsOnlyMeaningfulName(string name, bool hasAttributes, string expected)
+    {
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (100, 0), (100, 200)) with
+        {
+            Name = name,
+            RoadAttributes = hasAttributes
+                ? new("way/12", RoadSurface.Unknown, null, RoadDirection.Unknown, null, null, null, null, [], "{}")
+                : null
+        };
+
+        Assert.Equal(expected, RoadInformationFormatter.Format(road));
+    }
+
+    [Theory]
+    [InlineData(RoadSurface.Dirt, "earth", null, "Покрытие: грунт")]
+    [InlineData(RoadSurface.Unknown, null, 2, "Всего полос: 2")]
+    [InlineData(RoadSurface.Other, null, null, "")]
+    [InlineData(RoadSurface.Other, " ", null, "")]
+    public void CardOmitsMissingSurfaceAndLaneCount(RoadSurface surface, string? value, int? total, string expected)
+    {
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (100, 0), (100, 200)) with
+        {
+            Name = "",
+            RoadAttributes = new("way/12", surface, value, RoadDirection.Unknown, total, null, null, null, [], "{}")
+        };
+
+        Assert.Equal(expected.Length == 0 ? "" : string.Join(Environment.NewLine, "Дорога", expected), RoadInformationFormatter.Format(road));
+    }
+
+    [Fact]
+    public void CardKeepsConflictInformationWithoutKnownSurfaceOrLaneCount()
+    {
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (100, 0), (100, 200)) with
+        {
+            Name = "",
+            RoadAttributes = new("way/12", RoadSurface.Unknown, null, RoadDirection.Unknown, null, null, null, null, ["lanes"], "{}")
+        };
+
+        Assert.Equal(string.Join(Environment.NewLine, "Дорога", "Есть противоречия в атрибутах"), RoadInformationFormatter.Format(road));
+    }
+
+    [Theory]
     [InlineData(RoadSurface.Dirt, "earth", "грунт")]
     [InlineData(RoadSurface.Sand, "sand", "песок")]
     [InlineData(RoadSurface.Other, "gravel", "гравий")]
@@ -32,16 +81,22 @@ public sealed class RoadInformationTests
     [AvaloniaTheory]
     [InlineData(RoadSurface.Dirt, "грунт")]
     [InlineData(RoadSurface.Sand, "песок")]
-    public async Task TappingRoadPublishesItsCardWithoutAddingAWaypoint(RoadSurface surface, string label)
+    [InlineData(RoadSurface.Unknown, "")]
+    public async Task TappingRoadUpdatesItsCardWithoutAddingAWaypoint(RoadSurface surface, string label)
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (100, 20), (100, 250)) with
         {
-            RoadAttributes = new("way/12", surface, surface.ToString(), RoadDirection.Both, 3, 1, 1, 1, [], "{}")
+            Name = surface == RoadSurface.Unknown ? "" : "fixture",
+            RoadAttributes = new("way/12", surface, surface.ToString(), RoadDirection.Both,
+                surface == RoadSurface.Unknown ? null : 3, 1, 1, 1, [], "{}")
         };
+        string expected = surface == RoadSurface.Unknown ? ""
+            : string.Join(Environment.NewLine, "fixture", "Покрытие: " + label, "Всего полос: 3");
         using MapViewModel vm = TestData.CreateMapViewModel(new NavigationHost(),
             new PlanningSession(TestData.Planner(road), TestData.AllowAllValidator),
             new MapAreaLoader(new MemoryData(road)), new MemorySettings(), new MemoryClipboard());
         vm.AddMode = false;
+        vm.RoadInformation = "Предыдущая дорога";
         using var control = new Mapsui.UI.Avalonia.MapControl();
         Window window = new() { Content = control, Width = 900, Height = 600 };
         window.Show();
@@ -59,9 +114,10 @@ public sealed class RoadInformationTests
         using HeadlessTouch touch = new(window);
         touch.Send(RawPointerEventType.TouchBegin, new(pixel.X, pixel.Y));
         touch.Send(RawPointerEventType.TouchEnd, new(pixel.X, pixel.Y));
-        await HeadlessTouch.UntilAsync(() => vm.RoadInformation.Contains(label, StringComparison.Ordinal), "Road card was not shown.");
+        await HeadlessTouch.UntilAsync(() => string.Equals(vm.RoadInformation, expected, StringComparison.Ordinal), "Road card was not updated.");
         Assert.Empty(vm.Points);
-        Assert.Equal(string.Join(Environment.NewLine, "fixture", "Покрытие: " + label, "Всего полос: 3"), vm.RoadInformation);
+        Assert.Equal(expected, vm.RoadInformation);
+        Assert.Equal(surface != RoadSurface.Unknown, vm.HasRoadInformation);
         window.Close();
     }
 }
