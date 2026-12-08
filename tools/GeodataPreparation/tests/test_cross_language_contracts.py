@@ -16,6 +16,7 @@ from typing import get_args
 from shapely.geometry import box, mapping
 
 from tools.GeodataPreparation.terrain_kinds import TerrainKind
+from tools.GeodataPreparation.tests.test_forest_attributes import write_forests
 from tools.split_android_map import split_package
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -138,6 +139,100 @@ class CrossLanguageContracts(unittest.TestCase):
         output = self.folder / "inspection.json"
         run("dotnet", str(VERIFY), "--inspect-features", str(package), str(output))
         return json.loads(output.read_text(encoding="utf-8"))
+
+    def test_forest_types_reach_reader_with_source_identity_and_legacy_unknowns(self):
+        write_forests(self.osm)
+        digest = hashlib.sha256(self.osm.read_bytes()).hexdigest()
+        for importer in ("prepare.py", "prepare_country.py"):
+            output = self.folder / importer
+            args = (
+                ["--osm", str(self.osm), "--bounds", "0", "0", "0.01", "0.01"]
+                if importer == "prepare.py"
+                else ["--pbf", str(self.osm)]
+            )
+            run(
+                sys.executable,
+                str(ROOT / "tools/GeodataPreparation" / importer),
+                *args,
+                "--expected-sha256",
+                digest,
+                "--output",
+                str(output),
+            )
+            forests = [
+                f for f in self.inspect(output)["features"] if f["kind"] == "Forest"
+            ]
+            known = [
+                f.get("forestAttributes")
+                for f in forests
+                if f.get("forestAttributes") is not None
+            ]
+            self.assertEqual(
+                {
+                    ("way/1", "Broadleaved"),
+                    ("way/2", "Needleleaved"),
+                    ("way/3", "Mixed"),
+                    ("relation/10", "Mixed"),
+                },
+                {(f["sourceId"], f["leafType"]) for f in known},
+            )
+            self.assertEqual(2, sum(f.get("forestAttributes") is None for f in forests))
+            manifest_path = output / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            database = output / "geodata.sqlite"
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute("PRAGMA ignore_check_constraints=ON")
+                connection.execute(
+                    "UPDATE forest_attributes SET leaf_type=99 WHERE feature_id=(SELECT id FROM features WHERE source_id='way/1')"
+                )
+            manifest["database_sha256"] = hashlib.sha256(
+                database.read_bytes()
+            ).hexdigest()
+            manifest_path.write_text(json.dumps(manifest))
+            unknown = next(
+                f["forestAttributes"]
+                for f in self.inspect(output)["features"]
+                if f.get("forestAttributes", {})
+                and f["forestAttributes"]["sourceId"] == "way/1"
+            )
+            self.assertEqual("Unknown", unknown["leafType"])
+            del manifest["forest_attributes_version"]
+            for version in (1, 2, 3):
+                manifest["schema_version"] = version
+                if version >= 3 and importer == "prepare.py":
+                    continue
+                manifest_path.write_text(json.dumps(manifest))
+                self.assertTrue(
+                    all(
+                        f.get("forestAttributes") is None
+                        for f in self.inspect(output)["features"]
+                    )
+                )
+
+    def test_declared_forest_capability_rejects_missing_table_and_unsupported_version(
+        self,
+    ):
+        manifest_path = self.package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        database = self.package / "geodata.sqlite"
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("DROP TABLE forest_attributes")
+        manifest["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+        for version in (1, 2):
+            manifest["forest_attributes_version"] = version
+            manifest_path.write_text(json.dumps(manifest))
+            result = subprocess.run(
+                [
+                    "dotnet",
+                    str(VERIFY),
+                    "--inspect-features",
+                    str(self.package),
+                    str(self.folder / "invalid.json"),
+                ],
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertNotEqual(0, result.returncode)
 
     def test_python_v3_reader_preserves_kinds_road_links_and_source_topology(self):
         loaded = self.inspect(self.package)
