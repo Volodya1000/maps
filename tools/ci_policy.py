@@ -9,6 +9,7 @@ def full_maps(event_name, labels):
         "ci:skip-full-maps" not in labels
         or "ci:full-maps" in labels
         or "ci:routing-benchmark" in labels
+        or "ci:first-install-benchmark" in labels
     )
 
 
