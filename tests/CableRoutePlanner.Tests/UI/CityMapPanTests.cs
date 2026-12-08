@@ -136,7 +136,7 @@ public sealed class CityMapPanTests
         PointFeature street = new(camera.ScreenToWorld(390, 240));
         street[MapAnnotationLayer.LabelKeyField] = "street/screen-collision";
         street.Styles.Add(MapsuiStyleFactory.MapLabel("Улица", Color.Black, new Brush(Color.White), new Offset(0, 0), 4));
-        using MapAnnotationLayer layer = new(() => rotation);
+        using MapAnnotationLayer layer = new() { CurrentRotation = () => rotation };
         layer.SetFeatures([metro, street]);
         IFeature[] laidOut = layer.GetFeatures(new MRect(anchor.X - 500, anchor.Y - 500, anchor.X + 500, anchor.Y + 500), 2).ToArray();
         Assert.Equal(station.Name, Assert.Single(laidOut.SelectMany(feature => feature.Styles.OfType<LabelStyle>()

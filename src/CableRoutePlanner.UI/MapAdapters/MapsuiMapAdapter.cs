@@ -43,6 +43,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private const double MapReloadResolutionRatio = 1.25;
     private readonly MapControl _control;
+    private readonly GeoBounds _bounds;
 
     private readonly MemoryLayer _base;
 
@@ -154,7 +155,12 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
-        _annotations = new(() => control.Map.Navigator.Viewport.Rotation);
+        _bounds = bounds;
+        _annotations = new()
+        {
+            CurrentPackage = geodata is null ? null : () => geodata.Info,
+            CurrentRotation = () => _control.Map.Navigator.Viewport.Rotation
+        };
         _base = new MemoryLayer("Офлайн OSM")
         {
             Style = null
@@ -317,7 +323,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         {
             (IFeature[] Terrain, IFeature[] Annotations) prepared = await Task.Run(() =>
                 (PrepareFeatures(snapshot, cancellationToken, metresPerPixel, includeAnnotations: false),
-                    PrepareAnnotations(snapshot, cancellationToken, annotationResolution: metresPerPixel)), cancellationToken);
+                    PrepareAnnotations(snapshot, cancellationToken, new DataPackageInfo("direct", _bounds, "", false, ""),
+                        annotationResolution: metresPerPixel)), cancellationToken);
             void Publish()
             {
                 if (_disposed || cancellationToken.IsCancellationRequested)
@@ -444,7 +451,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     }
 
     internal static IFeature[] PrepareAnnotations(
-        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken,
+        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken, DataPackageInfo? package = null,
         IReadOnlyList<MetroStation>? stations = null, MRect? annotationExtent = null, double? annotationResolution = null)
     {
         MapFeature[] unique = features.DistinctBy(feature => feature.Id).OrderBy(feature => feature.Id).ToArray();
@@ -495,6 +502,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             annotations.Add(label);
         }
         annotations.AddRange(CityMapAnnotations.Streets(unique, cancellationToken, annotationExtent, annotationResolution));
+        annotations.AddRange(ForestMapLabels.Prepare(unique, package, cancellationToken));
         for (int index = 0; index < annotations.Count; index++)
         {
             annotations[index][MapAnnotationLayer.OrderField] = index;

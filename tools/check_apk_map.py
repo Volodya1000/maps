@@ -5,8 +5,15 @@ import gzip
 import hashlib
 import json
 import re
+import sqlite3
+import tempfile
 import zipfile
 from pathlib import Path
+
+if __package__:
+    from .verify_bundled_geodata import check_database
+else:
+    from verify_bundled_geodata import check_database
 
 PREFIX = "assets/Data/"
 
@@ -20,51 +27,60 @@ def verify(apk: Path, manifest: Path) -> dict:
             f"Manifest database_sha256={expected!r} must be a lowercase SHA-256"
         )
     digest, database_bytes = hashlib.sha256(), 0
-    with zipfile.ZipFile(apk) as archive:
-        entries = archive.infolist()
-        if sum(info.filename == PREFIX + "manifest.json" for info in entries) != 1:
-            raise ValueError("APK must contain exactly one map manifest")
-        actual_manifest = archive.read(PREFIX + "manifest.json")
-        if actual_manifest != expected_manifest:
-            raise ValueError(
-                f"APK manifest SHA-256 {hashlib.sha256(actual_manifest).hexdigest()} "
-                f"differs from verified source {hashlib.sha256(expected_manifest).hexdigest()}"
-            )
-        # Match MainActivity's direct AssetManager.List("Data") candidates,
-        # including nonnumeric names and directory names ending in .gz. Ignoring
-        # either would validate different bytes from those Android consumes.
-        candidates = set()
-        for info in entries:
-            if not info.filename.startswith(PREFIX):
-                continue
-            child = info.filename[len(PREFIX) :].split("/", 1)[0]
-            if (
-                child.startswith("geodata.")
-                and child.endswith(".gz")
-                and child != "geodata.sqlite.gz"
-            ):
-                candidates.add(PREFIX + child)
-        names = sorted(candidates)
-        if not names:
-            raise ValueError("APK map chunks=[] must contain at least geodata.0000.gz")
-        chunks = []
-        for name in names:
-            matching = [info for info in entries if info.filename == name]
-            if len(matching) != 1 or matching[0].is_dir():
+    with tempfile.TemporaryDirectory(prefix="apk-map-integrity-") as scratch:
+        database = Path(scratch) / "geodata.sqlite"
+        with database.open("wb") as output, zipfile.ZipFile(apk) as archive:
+            entries = archive.infolist()
+            if sum(info.filename == PREFIX + "manifest.json" for info in entries) != 1:
+                raise ValueError("APK must contain exactly one map manifest")
+            actual_manifest = archive.read(PREFIX + "manifest.json")
+            if actual_manifest != expected_manifest:
                 raise ValueError(
-                    f"APK map chunk {name!r} has {len(matching)} file entries; exactly one is required"
+                    f"APK manifest SHA-256 {hashlib.sha256(actual_manifest).hexdigest()} "
+                    f"differs from verified source {hashlib.sha256(expected_manifest).hexdigest()}"
                 )
-            chunks.append(matching[0])
-        for index, name in enumerate(names):
-            canonical = PREFIX + f"geodata.{index:04d}.gz"
-            if name != canonical:
+            # Match MainActivity's direct AssetManager.List("Data") candidates,
+            # including nonnumeric names and directory names ending in .gz. Ignoring
+            # either would validate different bytes from those Android consumes.
+            candidates = set()
+            for info in entries:
+                if not info.filename.startswith(PREFIX):
+                    continue
+                child = info.filename[len(PREFIX) :].split("/", 1)[0]
+                if (
+                    child.startswith("geodata.")
+                    and child.endswith(".gz")
+                    and child != "geodata.sqlite.gz"
+                ):
+                    candidates.add(PREFIX + child)
+            names = sorted(candidates)
+            if not names:
                 raise ValueError(
-                    f"APK map chunk {index}={name!r} must be {canonical!r}"
+                    "APK map chunks=[] must contain at least geodata.0000.gz"
                 )
-            with archive.open(name) as packed, gzip.GzipFile(fileobj=packed) as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b""):
-                    database_bytes += len(block)
-                    digest.update(block)
+            chunks = []
+            for name in names:
+                matching = [info for info in entries if info.filename == name]
+                if len(matching) != 1 or matching[0].is_dir():
+                    raise ValueError(
+                        f"APK map chunk {name!r} has {len(matching)} file entries; exactly one is required"
+                    )
+                chunks.append(matching[0])
+            for index, name in enumerate(names):
+                canonical = PREFIX + f"geodata.{index:04d}.gz"
+                if name != canonical:
+                    raise ValueError(
+                        f"APK map chunk {index}={name!r} must be {canonical!r}"
+                    )
+                with (
+                    archive.open(name) as packed,
+                    gzip.GzipFile(fileobj=packed) as stream,
+                ):
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        database_bytes += len(block)
+                        digest.update(block)
+                        output.write(block)
+        integrity = check_database(database, expected)
     actual = digest.hexdigest()
     if actual != expected:
         raise ValueError(
@@ -78,6 +94,7 @@ def verify(apk: Path, manifest: Path) -> dict:
         manifest_sha256=hashlib.sha256(expected_manifest).hexdigest(),
         database_sha256=actual,
         database_bytes=database_bytes,
+        sqlite_integrity=integrity,
         chunks=len(names),
         gzip_bytes=sum(info.file_size for info in chunks),
         apk_map_bytes=sum(info.compress_size for info in chunks),
@@ -92,7 +109,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         report = verify(args.apk, args.manifest)
-    except (OSError, ValueError, EOFError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, EOFError, sqlite3.Error, zipfile.BadZipFile) as error:
         parser.exit(1, f"APK map verification failed: {error}\n")
     encoded = json.dumps(report, indent=2) + "\n"
     if args.output:

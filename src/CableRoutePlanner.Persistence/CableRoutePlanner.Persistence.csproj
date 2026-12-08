@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <EmbeddedResource Include="../../data/belarus-metro.json" LogicalName="CableRoutePlanner.Persistence.BelarusMetro.json" />
+    <EmbeddedResource Include="../../data/bundled-geodata-integrity.json" LogicalName="CableRoutePlanner.Persistence.BundledGeodataIntegrity.json" />
     <EmbeddedResource Include="../../data/belarus-coverage.json" LogicalName="CableRoutePlanner.Persistence.BelarusCoverage.json" />
     <ProjectReference Include="../CableRoutePlanner.Application/CableRoutePlanner.Application.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />

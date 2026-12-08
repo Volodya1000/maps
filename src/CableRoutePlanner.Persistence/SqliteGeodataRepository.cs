@@ -20,6 +20,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
     private readonly string _connectionString;
 
     private readonly int _schemaVersion;
+    private readonly bool _hasForestAttributes;
     private readonly Lazy<HashSet<string>> _tables;
     private readonly Lazy<UnderpassData> _underpasses;
     private readonly Lazy<MapPreviewImage?> _overview;
@@ -37,6 +38,14 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         using JsonDocument json = JsonDocument.Parse(File.ReadAllText(manifestPath));
         JsonElement root = json.RootElement;
         _schemaVersion = root.GetProperty("schema_version").GetInt32();
+        if (root.TryGetProperty("forest_attributes_version", out JsonElement forestVersion))
+        {
+            if (!forestVersion.TryGetInt32(out int version) || version != 1)
+            {
+                throw new PlanningException("Версия forest_attributes_version офлайн-пакета не поддерживается.");
+            }
+            _hasForestAttributes = true;
+        }
         if (_schemaVersion is not (1 or 2 or 3) || root.GetProperty("coordinate_system").GetString() != "EPSG:4326")
         {
             throw new PlanningException("Версия или система координат офлайн-пакета не поддерживается.");
@@ -48,18 +57,18 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             throw new PlanningException("Отсутствует база геоданных.");
         }
 
-        using (FileStream stream = new(db, FileMode.Open, FileAccess.Read, FileShare.Read,
-            ChecksumBufferBytes, FileOptions.SequentialScan))
+        string? expectedHash = root.GetProperty("database_sha256").GetString();
+        if (expectedHash is null || !GeodataValidationReceipt.Matches(directory, expectedHash))
         {
+            using FileStream stream = new(db, FileMode.Open, FileAccess.Read, FileShare.Read,
+                ChecksumBufferBytes, FileOptions.SequentialScan);
 #if NET6_0
             using SHA256 algorithm = SHA256.Create();
             string actual = BitConverter.ToString(algorithm.ComputeHash(stream)).Replace("-", string.Empty, StringComparison.Ordinal);
 #else
             string actual = Convert.ToHexString(SHA256.HashData(stream));
 #endif
-            if (!actual.Equals(
-                root.GetProperty("database_sha256").GetString(),
-                StringComparison.OrdinalIgnoreCase))
+            if (!actual.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
             {
                 throw new PlanningException("Контрольная сумма базы не совпадает. Пакет повреждён.");
             }
@@ -82,6 +91,10 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             Pooling = false
         }.ToString();
         _tables = new(ReadTableNames);
+        if (_hasForestAttributes && !_tables.Value.Contains("forest_attributes"))
+        {
+            throw new PlanningException("В пакете отсутствует заявленная таблица forest_attributes.");
+        }
         _underpasses = new(ReadUnderpasses);
         _overview = new(ReadOverview);
     }
@@ -185,11 +198,14 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         string approval = lod.HasValue ? "NULL" : "f.approval_id";
         bool bridges = !lod.HasValue && !settlementsOnly && _tables.Value.Contains("bridge_approaches");
         string bridgeJoin = bridges ? "LEFT JOIN bridge_approaches b ON b.candidate_id=f.id" : string.Empty;
+        bool forests = _hasForestAttributes && !lod.HasValue && !settlementsOnly;
+        string forestJoin = forests ? "LEFT JOIN forest_attributes fa ON fa.feature_id=f.id" : string.Empty;
         // CROSS JOIN starts with the viewport R-tree bounds even on a freshly prepared country
         // with statistics for the low-cardinality display_lod index.
         command.CommandText = $"""
-            SELECT f.id,f.kind,f.wkb,f.name,{approval},{(bridges ? "b.wkb" : "NULL")}
-            FROM {index} i CROSS JOIN {table} f ON f.id={id} {bridgeJoin}
+            SELECT f.id,f.kind,f.wkb,f.name,{approval},{(bridges ? "b.wkb" : "NULL")},
+                {(forests ? "fa.leaf_type,f.source_id" : "NULL,NULL")}
+            FROM {index} i CROSS JOIN {table} f ON f.id={id} {bridgeJoin} {forestJoin}
             WHERE i.minx <= $east AND i.maxx >= $west AND i.miny <= $north AND i.maxy >= $south
             {(lod.HasValue ? "AND f.lod=$lod" : string.Empty)}
             {(settlementsOnly ? "AND f.kind='Settlement' AND trim(f.name)<>''" : string.Empty)}
@@ -219,11 +235,21 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 underpasses?.Roads.GetValueOrDefault(featureId)?.AsReadOnly(), underpasses?.Topology.GetValueOrDefault(featureId))
             {
-                WaterCrossingWkb = reader.IsDBNull(5) ? null : (byte[])reader[5]
+                WaterCrossingWkb = reader.IsDBNull(5) ? null : (byte[])reader[5],
+                ForestAttributes = kind == TerrainKind.Forest && !reader.IsDBNull(6)
+                    ? new(ReadForestLeafType(reader.GetInt32(6)), reader.GetString(7)) : null
             };
             result.Add(routing && underpasses is not null ? AttachUnderpassRoof(feature, underpasses.Roofs) : feature);
         }
 
         return result;
     }, cancellationToken);
+
+    private static ForestLeafType ReadForestLeafType(int value) => value switch
+    {
+        1 => ForestLeafType.Broadleaved,
+        2 => ForestLeafType.Needleleaved,
+        3 => ForestLeafType.Mixed,
+        _ => ForestLeafType.Unknown
+    };
 }

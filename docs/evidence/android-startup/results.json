@@ -1,0 +1,151 @@
+{
+  "baseCommit": "c0d7add5dbb2f4340d75a6dd0ed6eb715ce148aa",
+  "method": "Fresh process per run, same real country database, alternating order, warm OS filesystem cache; excludes DEM, UI, rendering and dotnet process startup.",
+  "machine": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "processor": "",
+  "databaseSha256": "2e304811624b88bcbd664f7a78d3ee915bb37c5260396b5d7d72ce2dd9f154e6",
+  "persistenceAssemblies": {
+    "before": "f856167617a5b15194fd304295ecc460429ffc27ee02791530e38127c2382642",
+    "after": "3eae34db30f2ea4838aa54247bd3fac678a442e0892de81b11865231becc570c"
+  },
+  "sourceFiles": {
+    "src/CableRoutePlanner.Persistence/BundledGeodataInstaller.cs": "f60c9e98c42062a1a2a2ef86344ff623f2c57e41acb1b70e5e744de60e695116",
+    "src/CableRoutePlanner.Persistence/GeodataValidationReceipt.cs": "7b910c59786e7dc3843b6bbd193418b6aa17b3a65570fbaf39b615573ade39c5",
+    "src/CableRoutePlanner.Persistence/SqliteGeodataRepository.cs": "3d007ce5165bfbdb48e11f1234d7732ac43a0f7cd499e35e6c470767a3e3aa41",
+    "tools/CableRoutePlanner.Verify/StartupBenchmark.cs": "085b9396023d8521d7e209789b0ea6234a0e979df510aeca08c48bd164e62144"
+  },
+  "migration": {
+    "framework": ".NET 8.0.33",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "architecture": "X64",
+    "region": "belarus",
+    "databaseBytes": 2577502208,
+    "preparationMs": 10461.4894,
+    "repositoryMs": 25.5894,
+    "totalMs": 10487.078800000001,
+    "variant": "after",
+    "run": "migration"
+  },
+  "cases": [
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 6080.4898,
+      "repositoryMs": 2088.0841,
+      "totalMs": 8168.5739,
+      "variant": "before",
+      "run": "before-1"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 61.0672,
+      "repositoryMs": 28.501,
+      "totalMs": 89.5682,
+      "variant": "after",
+      "run": "after-1"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 61.4372,
+      "repositoryMs": 33.5389,
+      "totalMs": 94.9761,
+      "variant": "after",
+      "run": "after-2"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 5918.6178,
+      "repositoryMs": 2123.5262,
+      "totalMs": 8042.144,
+      "variant": "before",
+      "run": "before-2"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 6232.5528,
+      "repositoryMs": 2066.6523,
+      "totalMs": 8299.205100000001,
+      "variant": "before",
+      "run": "before-3"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 61.3419,
+      "repositoryMs": 28.1799,
+      "totalMs": 89.5218,
+      "variant": "after",
+      "run": "after-3"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 55.7994,
+      "repositoryMs": 28.9045,
+      "totalMs": 84.7039,
+      "variant": "after",
+      "run": "after-4"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 7154.9846,
+      "repositoryMs": 2398.0112,
+      "totalMs": 9552.9958,
+      "variant": "before",
+      "run": "before-4"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 7275.8779,
+      "repositoryMs": 2276.7699,
+      "totalMs": 9552.6478,
+      "variant": "before",
+      "run": "before-5"
+    },
+    {
+      "framework": ".NET 8.0.33",
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "X64",
+      "region": "belarus",
+      "databaseBytes": 2577502208,
+      "preparationMs": 87.401,
+      "repositoryMs": 36.3255,
+      "totalMs": 123.72649999999999,
+      "variant": "after",
+      "run": "after-5"
+    }
+  ]
+}

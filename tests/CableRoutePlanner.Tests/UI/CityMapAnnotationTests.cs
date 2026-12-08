@@ -100,7 +100,7 @@ public sealed class CityMapAnnotationTests
         MetroStation first = new(1, "Первая", TestData.P(0, 0));
         MetroStation second = new(2, "Вторая", TestData.P(100, 0));
         using MapAnnotationLayer layer = new();
-        layer.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([], default, [first, second]));
+        layer.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([], default, stations: [first, second]));
         IFeature[] features = layer.GetFeatures(new MRect(0, 0, 1, 1), resolution).ToArray();
         Assert.Equal(expectedSigns, features.Count(feature => feature.Styles.OfType<SymbolStyle>().Any()
             && HasInk(feature, feature.Styles.OfType<SymbolStyle>(), resolution)));
@@ -112,7 +112,7 @@ public sealed class CityMapAnnotationTests
         MetroStation station = new(1, "Площадь Победы", TestData.P(0, 0));
         MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 0), (100, 0)) with { Name = "проспект Независимости" };
         using MapAnnotationLayer layer = new();
-        layer.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([road], default, [station]));
+        layer.SetFeatures(MapsuiMapAdapter.PrepareAnnotations([road], default, stations: [station]));
         string?[] texts = layer.GetFeatures(new MRect(0, 0, 1, 1), 2)
             .SelectMany(feature => feature.Styles.OfType<LabelStyle>().Select(label => label.GetLabelText(feature))).ToArray();
         Assert.Equal(new[] { station.Name }, texts);

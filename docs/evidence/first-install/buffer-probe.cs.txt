@@ -1,0 +1,28 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+int size = int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);
+byte[] buffer = new byte[size];
+using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+Stopwatch watch = Stopwatch.StartNew();
+long count = 0;
+using (FileStream output = File.Create(args[2]))
+{
+    foreach (string path in Directory.GetFiles(args[0], "geodata.*.gz").Order(StringComparer.Ordinal))
+    {
+        using FileStream asset = File.OpenRead(path);
+        using GZipStream input = new(asset, CompressionMode.Decompress);
+        int read;
+        while ((read = await input.ReadAsync(buffer)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, read));
+            hash.AppendData(buffer, 0, read);
+            count += read;
+        }
+    }
+    await output.FlushAsync();
+    output.Flush(true);
+}
+Console.WriteLine(JsonSerializer.Serialize(new {bufferBytes = size, elapsedMs = watch.Elapsed.TotalMilliseconds, bytes = count, sha256 = Convert.ToHexString(hash.GetHashAndReset())}));
+File.Delete(args[2]);

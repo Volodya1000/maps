@@ -23,6 +23,7 @@ internal sealed class MapAnnotationFeatureProvider(IGeodataRepository geodata) :
 
     public async Task<IEnumerable<IFeature>> GetFeaturesAsync(FetchInfo fetchInfo)
     {
+        DataPackageInfo package = geodata.Info;
         MRect extent = fetchInfo.Extent;
         (double west, double south) = SphericalMercator.ToLonLat(extent.MinX, extent.MinY);
         (double east, double north) = SphericalMercator.ToLonLat(extent.MaxX, extent.MaxY);
@@ -38,6 +39,8 @@ internal sealed class MapAnnotationFeatureProvider(IGeodataRepository geodata) :
         IReadOnlyList<MetroStation> stations = fetchInfo.Resolution <= CityMapAnnotations.MetroSymbolMaxResolution
             ? await geodata.QueryMetroStationsAsync(bounds, CancellationToken.None).ConfigureAwait(false)
             : [];
-        return MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None, stations, extent, fetchInfo.Resolution);
+        return ReferenceEquals(geodata.Info, package)
+            ? MapsuiMapAdapter.PrepareAnnotations(features, CancellationToken.None, package, stations, extent, fetchInfo.Resolution)
+            : [];
     }
 }
