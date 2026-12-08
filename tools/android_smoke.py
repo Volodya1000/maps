@@ -24,6 +24,19 @@ def file_digest(path):
         return checksum.hexdigest()
 
 
+def startup_timings(logs: str) -> list[dict]:
+    pattern = r"CRP_(STARTUP|GEODATA_VALIDATION) stage=([\w-]+)(?: source=(\S+))? elapsedMs=([\d.]+)"
+    return [
+        dict(
+            category=match[1].lower(),
+            stage=match[2],
+            source=match[3],
+            elapsed_ms=float(match[4]),
+        )
+        for match in re.finditer(pattern, logs)
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path)
@@ -176,9 +189,13 @@ def main():
             crashes = adb("logcat", "-b", "crash", "-d")
             if args.package in crashes:
                 raise RuntimeError("Application crash buffer is not empty: " + crashes)
+            # This later screenshot is separate evidence from the feature marker.
+            # Its capture interval is not the timestamp of the first rendered frame.
+            screenshot_started = time.perf_counter() - launch_started
             (args.output / f"launch-{index + 1}.png").write_bytes(
                 adb("exec-out", "screencap", "-p", binary=True)
             )
+            screenshot_finished = time.perf_counter() - launch_started
             report["launches"].append(
                 dict(
                     attempt=index + 1,
@@ -187,6 +204,10 @@ def main():
                     map_ready=map_ready,
                     activity_start_seconds=activity_start_seconds,
                     map_ready_seconds=map_ready_seconds,
+                    startup_timings=startup_timings(logs),
+                    screenshot=f"launch-{index + 1}.png",
+                    screenshot_capture_start_seconds=screenshot_started,
+                    screenshot_capture_end_seconds=screenshot_finished,
                 )
             )
         report["success"] = True

@@ -193,6 +193,9 @@ AppendData), `extract-write-sha256` (распаковка, запись, SHA и 
 `CRP_STARTUP` показывает DEM, установку, общую подготовку данных, создание
 репозитория, shell и первую выдачу features. `CRP_OFFLINE_MAP_READY` означает
 готовые features тайла; это не аппаратный timestamp первого нарисованного кадра.
+В smoke report `startup_timings` содержит разобранные этапы из process-scoped
+logcat. `screenshot_capture_start_seconds` / `screenshot_capture_end_seconds`
+задают отдельный интервал захвата PNG после marker; это не первый кадр карты.
 Для времени от нажатия иконки до видимой полностью работающей карты дополнительно
 сохранить screen recording/Perfetto и проверить панорамирование, масштабирование,
 офлайн-маршрут с высотами. Физический телефон нельзя заменить Linux-цифрами.
@@ -224,7 +227,7 @@ AppendData), `extract-write-sha256` (распаковка, запись, SHA и 
 Ошибки нехватки места в unit-тесте инъецируются в write/flush как IOException с
 кодом storage exhausted; реальное заполнение накопителя телефона не проверялось.
 
-`tools/check.py lint` — PASS (143 tooling tests, Ruff, mypy, actionlint,
+`tools/check.py lint` — PASS (145 tooling tests, Ruff, mypy, actionlint,
 архитектура); `desktop` — PASS; `data` — PASS (291 тест подготовки, воспроизводимый
 Minsk rebuild); pre-push Android hook — PASS (Release APK, assets/версия и отсутствие
 INTERNET). Полный pre-commit all-files запуск прошёл source/desktop/data; отсутствовавший
