@@ -74,7 +74,7 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          EXPECTED_CERTIFICATE_SHA256: 315615c4ee7a6e21939b705eb038e2e529258b5a160fd536c4fceadf41a855ca
+          EXPECTED_CERTIFICATE_SHA256: 5ad7ad4af2f2f96a04f2c3710fd9ae88499738d9327ee73466083d6e1b3c2118
         run: |
           if [ -z "$KEYSTORE" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
             echo 'Set ANDROID_TEST_KEYSTORE and ANDROID_KEYSTORE_PASSWORD for release signing.' >&2
