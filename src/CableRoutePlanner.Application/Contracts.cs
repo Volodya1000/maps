@@ -20,6 +20,9 @@ public sealed record MapFeature(long Id, TerrainKind Kind, byte[] Wkb, string Na
 /// <summary>Source OSM node identities; entrances are terminal underground nodes shared with mapped surface pedestrian ways.</summary>
 public sealed record UnderpassTopology(long NetworkId, IReadOnlyList<long> NodeIds, IReadOnlyList<long> EntranceNodeIds);
 
+/// <summary>A mapped operating subway station, independent of routing terrain.</summary>
+public sealed record MetroStation(long OsmId, string Name, GeoCoordinate Coordinate);
+
 public sealed record DataPackageInfo(
     string RegionId,
     GeoBounds Bounds,
@@ -35,6 +38,10 @@ public sealed record DataPackageInfo(
 public interface IGeodataRepository
 {
     DataPackageInfo Info { get; }
+
+    Task<IReadOnlyList<MetroStation>> QueryMetroStationsAsync(
+        GeoBounds bounds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<MetroStation>>([]);
 
     Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken);
 

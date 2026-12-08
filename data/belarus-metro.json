@@ -1,0 +1,409 @@
+{
+  "source": {
+    "version": "belarus-261030",
+    "sha256": "4463a38a3b68819c46fd9f89fc286a8f98afec480aff48d5240222254e45ec01",
+    "urls": [
+      "https://github.com/Volodya1000/maps/releases/download/belarus-261030-f94aa250266aee19/belarus-261030.osm.pbf",
+      "https://download.geofabrik.de/europe/belarus-261030.osm.pbf"
+    ]
+  },
+  "attribution": "© OpenStreetMap contributors · ODbL 1.0",
+  "stations": [
+    {
+      "osm_id": 209186405,
+      "name": "Каменная Горка",
+      "longitude": 27.4368467,
+      "latitude": 53.9068666,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186407,
+      "name": "Кунцевщина",
+      "longitude": 27.4539802,
+      "latitude": 53.9062312,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186410,
+      "name": "Спортивная",
+      "longitude": 27.4795368,
+      "latitude": 53.9084273,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186411,
+      "name": "Пушкинская",
+      "longitude": 27.4977357,
+      "latitude": 53.909671,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186415,
+      "name": "Немига",
+      "longitude": 27.5540258,
+      "latitude": 53.9058375,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186417,
+      "name": "Первомайская",
+      "longitude": 27.5709184,
+      "latitude": 53.8938442,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186421,
+      "name": "Пролетарская",
+      "longitude": 27.5864709,
+      "latitude": 53.8902509,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186423,
+      "name": "Тракторный завод",
+      "longitude": 27.6145005,
+      "latitude": 53.8899194,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186424,
+      "name": "Автозаводская",
+      "longitude": 27.6479536,
+      "latitude": 53.8692203,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 209186425,
+      "name": "Могилёвская",
+      "longitude": 27.6742453,
+      "latitude": 53.861991,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 248520179,
+      "name": "Партизанская",
+      "longitude": 27.6288809,
+      "latitude": 53.8762966,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 266680843,
+      "name": "Молодёжная",
+      "longitude": 27.5229027,
+      "latitude": 53.9066349,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 277039518,
+      "name": "Купаловская",
+      "longitude": 27.5618112,
+      "latitude": 53.9009334,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 278394361,
+      "name": "Фрунзенская",
+      "longitude": 27.5393148,
+      "latitude": 53.9053364,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 2899020808,
+      "name": "Вокзальная",
+      "longitude": 27.5466801,
+      "latitude": 53.8898402,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 5340830232,
+      "name": "Неморшанский Сад",
+      "longitude": 27.5367949,
+      "latitude": 53.8501732,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 5340834021,
+      "name": "Слуцкий Гостинец",
+      "longitude": 27.5336813,
+      "latitude": 53.8422717,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 11105607961,
+      "name": "Аэродромная",
+      "longitude": 27.547073,
+      "latitude": 53.8677526,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 11105993066,
+      "name": "Ковальская Слобода",
+      "longitude": 27.5496374,
+      "latitude": 53.8770344,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 11105993077,
+      "name": "Площадь Франтишка Богушевича",
+      "longitude": 27.5379149,
+      "latitude": 53.8963922,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 11105993084,
+      "name": "Юбилейная площадь",
+      "longitude": 27.5403848,
+      "latitude": 53.9047267,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814162,
+      "name": "Институт Культуры",
+      "longitude": 27.540732,
+      "latitude": 53.8858665,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814164,
+      "name": "Малиновка",
+      "longitude": 27.4748613,
+      "latitude": 53.8499141,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814166,
+      "name": "Петровщина",
+      "longitude": 27.4861839,
+      "latitude": 53.8647388,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814168,
+      "name": "Михалово",
+      "longitude": 27.4971391,
+      "latitude": 53.8768793,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814171,
+      "name": "Грушевка",
+      "longitude": 27.5148888,
+      "latitude": 53.8867145,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814172,
+      "name": "Площадь Ленина",
+      "longitude": 27.5478131,
+      "latitude": 53.8927643,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814173,
+      "name": "Октябрьская",
+      "longitude": 27.5621727,
+      "latitude": 53.9020905,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814176,
+      "name": "Площадь Победы",
+      "longitude": 27.5762446,
+      "latitude": 53.9094694,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814177,
+      "name": "Площадь Якуба Коласа",
+      "longitude": 27.5840538,
+      "latitude": 53.9158336,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814178,
+      "name": "Академия наук",
+      "longitude": 27.5993438,
+      "latitude": 53.9217548,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814181,
+      "name": "Парк Челюскинцев",
+      "longitude": 27.6137161,
+      "latitude": 53.9242151,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814182,
+      "name": "Московская",
+      "longitude": 27.6281371,
+      "latitude": 53.9280537,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814184,
+      "name": "Восток",
+      "longitude": 27.6513471,
+      "latitude": 53.9344505,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814186,
+      "name": "Борисовский тракт",
+      "longitude": 27.6666432,
+      "latitude": 53.9387279,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    },
+    {
+      "osm_id": 12532814188,
+      "name": "Уручье",
+      "longitude": 27.6879112,
+      "latitude": 53.9453816,
+      "tags": {
+        "railway": "station",
+        "station": "subway",
+        "subway": "yes"
+      }
+    }
+  ]
+}

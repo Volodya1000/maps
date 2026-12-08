@@ -1,7 +1,7 @@
 using CableRoutePlanner.Application;
 using Mapsui;
-using Mapsui.Layers;
 using Mapsui.Extensions;
+using Mapsui.Layers;
 using Mapsui.Rendering.Skia;
 using Mapsui.Styles;
 using SkiaSharp;
@@ -19,6 +19,7 @@ internal sealed class MapAnnotationLayer : Layer
     internal const string OrderField = "map_annotation_order";
     internal const string LabelKeyField = "map_label_key";
     internal const string SymbolKeyField = "map_symbol_key";
+    internal const string SymbolRadiusPixelsField = "map_symbol_radius_pixels";
     internal const string CacheAnchorField = "map_label_cache_anchor";
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
     private IFeature[]? _features;
@@ -63,6 +64,10 @@ internal sealed class MapAnnotationLayer : Layer
             {
                 Styles = feature.Styles.Where(style => style is not LabelStyle).ToArray()
             };
+            foreach (string field in feature.Fields)
+            {
+                symbols[field] = feature[field];
+            }
             // Overlapping fetch completions can leave repeated objects in the Mapsui cache.
             if (symbols.Styles.Count > 0 && (feature[SymbolKeyField] is not string symbolKey || symbolKeys.Add(symbolKey)))
             {
@@ -92,6 +97,7 @@ internal sealed class MapAnnotationLayer : Layer
 
     internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution, double rotation = 0)
     {
+        List<(MPoint Center, double Radius)> occupiedSymbols = [];
         List<(MPoint Center, double Radius, double HalfWidth, double HalfHeight, bool Forest)> occupied = [];
         Dictionary<(string? Text, string? Family, double Size, bool Bold, bool Italic), SKRect> measurements = [];
         Viewport viewport = new(0, 0, resolution, rotation, 0, 0);
@@ -105,6 +111,16 @@ internal sealed class MapAnnotationLayer : Layer
             List<IStyle> styles = [];
             foreach (IStyle style in feature.Styles)
             {
+                if (style is SymbolStyle symbol && feature[SymbolRadiusPixelsField] is double symbolRadius
+                    && symbol.Enabled && resolution >= symbol.MinVisible && resolution <= symbol.MaxVisible)
+                {
+                    if (occupiedSymbols.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
+                        + Math.Pow(anchor.Y - other.Center.Y, 2)) < (symbolRadius + other.Radius) * resolution))
+                    {
+                        continue;
+                    }
+                    occupiedSymbols.Add((anchor, symbolRadius));
+                }
                 if (style is not LabelStyle label || !label.Enabled || !label.CollisionDetection
                     || resolution < label.MinVisible || resolution > label.MaxVisible)
                 {
@@ -116,25 +132,27 @@ internal sealed class MapAnnotationLayer : Layer
                 {
                     continue;
                 }
-                (double halfWidth, double halfHeight) = placement is null ? SizePixels(label, feature, measurements)
-                    : (placement.HalfWidthPixels, placement.HalfHeightPixels);
+                MPoint screenAnchor = viewport.WorldToScreen(anchor.X, anchor.Y);
+                (MPoint center, double halfWidth, double halfHeight) = placement is null
+                    ? LabelFootprint(label, feature, screenAnchor, measurements)
+                    : (screenAnchor, placement.HalfWidthPixels, placement.HalfHeightPixels);
                 double radius = Math.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight);
                 if (occupied.Any(other =>
                 {
                     if (placement is null && !other.Forest)
                     {
-                        return Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2) + Math.Pow(anchor.Y - other.Center.Y, 2))
-                            < (radius + other.Radius) * resolution;
+                        return Math.Sqrt(Math.Pow(center.X - other.Center.X, 2) + Math.Pow(center.Y - other.Center.Y, 2))
+                            < radius + other.Radius;
                     }
                     // Forest captions use their real horizontal screen rectangle.
                     // A nearby bridge above/below it need not hide a fitting caption.
-                    MPoint delta = viewport.WorldToScreen(anchor.X - other.Center.X, anchor.Y - other.Center.Y);
-                    return Math.Abs(delta.X) < halfWidth + other.HalfWidth && Math.Abs(delta.Y) < halfHeight + other.HalfHeight;
+                    return Math.Abs(center.X - other.Center.X) < halfWidth + other.HalfWidth
+                        && Math.Abs(center.Y - other.Center.Y) < halfHeight + other.HalfHeight;
                 }))
                 {
                     continue;
                 }
-                occupied.Add((anchor, radius, halfWidth, halfHeight, placement is not null));
+                occupied.Add((center, radius, halfWidth, halfHeight, placement is not null));
                 styles.Add(style);
             }
             // Keep cached labels available for the next frame and zoom level.
@@ -147,7 +165,7 @@ internal sealed class MapAnnotationLayer : Layer
         }
     }
 
-    private static (double HalfWidth, double HalfHeight) SizePixels(LabelStyle label, IFeature feature,
+    private static (MPoint Center, double HalfWidth, double HalfHeight) LabelFootprint(LabelStyle label, IFeature feature, MPoint screenAnchor,
         Dictionary<(string? Text, string? Family, double Size, bool Bold, bool Italic), SKRect> measurements)
     {
         (string? Text, string? Family, double Size, bool Bold, bool Italic) key =
@@ -162,6 +180,22 @@ internal sealed class MapAnnotationLayer : Layer
         double offsetX = label.Offset.IsRelative ? bounds.Width * label.Offset.X : label.Offset.X;
         double offsetY = label.Offset.IsRelative ? bounds.Height * label.Offset.Y : label.Offset.Y;
         double padding = LabelPaddingPixels + (label.Halo?.Width ?? 0);
-        return (bounds.Width / 2 + Math.Abs(offsetX) + padding, bounds.Height / 2 + Math.Abs(offsetY) + padding);
+        double alignmentX = label.HorizontalAlignment switch
+        {
+            LabelStyle.HorizontalAlignmentEnum.Left => bounds.Width / 2,
+            LabelStyle.HorizontalAlignmentEnum.Right => -bounds.Width / 2,
+            _ => 0
+        };
+        double alignmentY = label.VerticalAlignment switch
+        {
+            LabelStyle.VerticalAlignmentEnum.Top => bounds.Height / 2,
+            LabelStyle.VerticalAlignmentEnum.Bottom => -bounds.Height / 2,
+            _ => 0
+        };
+        MPoint center = new(screenAnchor.X + offsetX + alignmentX, screenAnchor.Y + offsetY + alignmentY);
+        double halfWidth = bounds.Width / 2 + padding;
+        double halfHeight = bounds.Height / 2 + padding;
+        // Test the actual screen position, including side-aligned station names.
+        return (center, halfWidth, halfHeight);
     }
 }

@@ -173,7 +173,8 @@ public sealed class UiTests
         Mapsui.IFeature[] features = (await provider.GetFeaturesAsync(new Mapsui.Layers.FetchInfo(
             new Mapsui.MSection(new Mapsui.MRect(west, south, east, north), 1), "EPSG:3857"))).ToArray();
 
-        Mapsui.IFeature marker = Assert.Single(features);
+        Mapsui.IFeature marker = Assert.Single(features,
+            feature => feature.Styles.OfType<Mapsui.Styles.SymbolStyle>().Any());
         Mapsui.Styles.SymbolStyle symbol = Assert.Single(marker.Styles.OfType<Mapsui.Styles.SymbolStyle>());
         Assert.False(symbol.RotateWithMap);
         Assert.Equal(rotation, control.Map.Navigator.Viewport.Rotation, 6);

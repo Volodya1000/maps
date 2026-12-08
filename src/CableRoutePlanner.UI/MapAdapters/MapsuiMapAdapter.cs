@@ -49,7 +49,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private readonly OfflineRasterLayer? _tiledBase;
 
-    private readonly MapAnnotationLayer _annotations = new();
+    private readonly MapAnnotationLayer _annotations;
 
     private readonly MemoryLayer _routes = new("Маршруты")
     {
@@ -156,8 +156,11 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     {
         _control = control;
         _bounds = bounds;
-        _annotations.CurrentPackage = geodata is null ? null : () => geodata.Info;
-        _annotations.CurrentRotation = () => _control.Map.Navigator.Viewport.Rotation;
+        _annotations = new()
+        {
+            CurrentPackage = geodata is null ? null : () => geodata.Info,
+            CurrentRotation = () => _control.Map.Navigator.Viewport.Rotation
+        };
         _base = new MemoryLayer("Офлайн OSM")
         {
             Style = null
@@ -320,7 +323,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         {
             (IFeature[] Terrain, IFeature[] Annotations) prepared = await Task.Run(() =>
                 (PrepareFeatures(snapshot, cancellationToken, metresPerPixel, includeAnnotations: false),
-                    PrepareAnnotations(snapshot, cancellationToken, new DataPackageInfo("direct", _bounds, "", false, ""))), cancellationToken);
+                    PrepareAnnotations(snapshot, cancellationToken, new DataPackageInfo("direct", _bounds, "", false, ""),
+                        annotationResolution: metresPerPixel)), cancellationToken);
             void Publish()
             {
                 if (_disposed || cancellationToken.IsCancellationRequested)
@@ -442,15 +446,17 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         IFeature[] preparedTerrain = terrain.OrderBy(item => MapsuiStyleFactory.DrawingOrder(item.Kind))
             .Select(item => item.Feature).ToArray();
         return includeAnnotations && metresPerPixel <= MapsuiStyleFactory.CrossingSymbolMaxResolution
-            ? preparedTerrain.Concat(PrepareAnnotations(features, cancellationToken)).ToArray()
+            ? preparedTerrain.Concat(PrepareAnnotations(features, cancellationToken, annotationResolution: metresPerPixel > 0 ? metresPerPixel : null)).ToArray()
             : preparedTerrain;
     }
 
     internal static IFeature[] PrepareAnnotations(
-        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken, DataPackageInfo? package = null)
+        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken, DataPackageInfo? package = null,
+        IReadOnlyList<MetroStation>? stations = null, MRect? annotationExtent = null, double? annotationResolution = null)
     {
         MapFeature[] unique = features.DistinctBy(feature => feature.Id).OrderBy(feature => feature.Id).ToArray();
-        List<IFeature> annotations = [.. PrepareUnderpassMarkers(unique, cancellationToken)];
+        List<IFeature> annotations = [.. CityMapAnnotations.Stations(stations ?? []),
+            .. PrepareUnderpassMarkers(unique, cancellationToken)];
         WKBReader reader = new();
         MercatorTransformer transform = new();
         foreach (MapFeature bridge in unique.Where(feature => feature.Kind == TerrainKind.BridgeCandidate))
@@ -495,6 +501,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 new Offset(0, 0), double.MaxValue));
             annotations.Add(label);
         }
+        annotations.AddRange(CityMapAnnotations.Streets(unique, cancellationToken, annotationExtent, annotationResolution));
         annotations.AddRange(ForestMapLabels.Prepare(unique, package, cancellationToken));
         for (int index = 0; index < annotations.Count; index++)
         {
