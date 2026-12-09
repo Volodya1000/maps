@@ -20,13 +20,15 @@
                     <TextBlock Text="Поиск" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <Border Grid.Column="1" Classes="place-search-selection" IsVisible="{Binding HasSelection}">
+            <Button x:Name="EditPlaceSearch" Grid.Column="1" Classes="place-search-selection"
+                    IsVisible="{Binding HasSelection}" Command="{Binding Open}"
+                    AutomationProperties.Name="Изменить поисковый запрос">
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding SelectedResult.Name}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Classes="view-hint" Text="{Binding SelectedResult.Context}"
                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-            </Border>
+            </Button>
             <Button Grid.Column="2" Classes="place-search-action" IsVisible="{Binding HasSelection}"
                     Command="{Binding ClearSelection}" Content="×" AutomationProperties.Name="Снять выделение места" />
         </Grid>

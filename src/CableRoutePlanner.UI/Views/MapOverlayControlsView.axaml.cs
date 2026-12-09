@@ -30,6 +30,12 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
 
     public void SetInformation(MapInformationPresenter information) => MapInformation.DataContext = information;
 
+    public void SetZoomButtonsVisible(bool visible)
+    {
+        ZoomInButton.IsVisible = visible;
+        ZoomOutButton.IsVisible = visible;
+    }
+
     private void ZoomInClicked(object? sender, RoutedEventArgs e) => ZoomInRequested?.Invoke();
 
     private void ZoomOutClicked(object? sender, RoutedEventArgs e) => ZoomOutRequested?.Invoke();

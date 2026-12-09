@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Input.Raw;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.UI.MapAdapters;
@@ -50,19 +49,19 @@ public sealed class ForestLabelZoomInteractionTests
             Assert.Null(view.FindControl<CheckBox>("ForestInspectionToggle"));
             Button zoomOut = view.FindControl<MapOverlayControlsView>("MapOverlay")!.FindControl<Button>("ZoomOutButton")!;
             using HeadlessTouch touch = new(window);
-            Point target = await touch.TargetAsync(zoomOut);
             if (touchInput)
             {
-                touch.Send(RawPointerEventType.TouchBegin, target);
-                touch.Send(RawPointerEventType.TouchEnd, target);
+                Assert.False(zoomOut.IsEffectivelyVisible);
+                touch.Pinch(map, 0.5);
             }
             else
             {
+                Point target = await touch.TargetAsync(zoomOut);
                 window.MouseDown(target, MouseButton.Left);
                 window.MouseUp(target, MouseButton.Left);
             }
             await HeadlessTouch.UntilAsync(() => map.Map.Navigator.Viewport.Resolution > 0.59,
-                "The actual zoom-out button did not change the map scale.");
+                "The zoom-out gesture or button did not change the map scale.");
             Assert.InRange(map.Map.Navigator.Viewport.Resolution, 0.59, 0.61);
             Assert.True(VisibleLabel());
             Assert.Empty(vm.Points);

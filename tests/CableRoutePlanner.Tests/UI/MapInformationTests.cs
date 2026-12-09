@@ -153,14 +153,27 @@ public sealed class MapInformationTests
         foreach (string name in new[] { "ZoomInButton", "ZoomOutButton", "NorthButton", "LocationButton" })
         {
             Button button = overlay.FindControl<Button>(name)!;
+            if (!button.IsEffectivelyVisible)
+            {
+                continue;
+            }
             Point buttonTop = button.TranslatePoint(default, window)!.Value;
             Assert.True(buttonTop.Y >= origin.Y + panel.Bounds.Height);
         }
 
         double before = map.Map.Navigator.Viewport.Resolution;
         Button zoom = overlay.FindControl<Button>("ZoomInButton")!;
-        Point zoomPoint = zoom.TranslatePoint(new Point(zoom.Bounds.Width / 2, zoom.Bounds.Height / 2), window)!.Value;
-        Click(window, zoomPoint);
+        Assert.Equal(width >= 760, zoom.IsEffectivelyVisible);
+        if (width < 760)
+        {
+            using HeadlessTouch touch = new(window);
+            touch.Pinch(map, 2);
+        }
+        else
+        {
+            Point zoomPoint = zoom.TranslatePoint(new Point(zoom.Bounds.Width / 2, zoom.Bounds.Height / 2), window)!.Value;
+            Click(window, zoomPoint);
+        }
         Assert.True(map.Map.Navigator.Viewport.Resolution < before);
         Assert.NotEqual("—/—", information.Zoom);
         // The passive information area must preserve point-adding and camera gestures underneath.

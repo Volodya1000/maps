@@ -273,10 +273,12 @@
         <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
         <Setter Property="FontSize" Value="22" />
     </Style>
-    <Style Selector="Border.place-search-selection">
+    <Style Selector="Button.place-search-selection">
         <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="8,2" />
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
     <Style Selector="TextBox.place-search-query">
         <Setter Property="MinHeight" Value="44" />

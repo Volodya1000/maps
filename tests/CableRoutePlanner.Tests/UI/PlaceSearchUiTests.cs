@@ -27,6 +27,85 @@ public sealed class PlaceSearchUiTests
     [InlineData(412, 860)]
     [InlineData(800, 420)]
     [InlineData(1280, 850)]
+    public async Task TappingSelectedPlaceEditsQueryAndKeepsInformationHiddenUntilSelectionIsCleared(int width, int height)
+    {
+        using PlaceSearchViewModel search = new(new NamedPlaces());
+        MemoryData data = new();
+        PlanningSession session = new(TestData.Planner(), TestData.AllowAllValidator);
+        using MapViewModel vm = new(new NavigationHost(), session, new MapAreaLoader(data),
+            new RouteCalculationService(session, new MemorySettings(), () => data.Info.Bounds), new MemoryClipboard(),
+            placeSearch: search);
+        MapView view = new((control, bounds) => new MapsuiMapAdapter(control, bounds)) { ViewModel = vm };
+        using Mapsui.UI.Avalonia.MapControl map = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+        Window window = new() { Content = view, Width = width, Height = height };
+        window.Show();
+        try
+        {
+            HeadlessTouch.Present();
+            await vm.AddPoint.Execute(TestData.P(10, 10)).ToTask();
+            MapOverlayControlsView overlay = view.FindControl<MapOverlayControlsView>("MapOverlay")!;
+            Border information = overlay.FindControl<Border>("MapInformation")!;
+            PlaceSearchView panel = overlay.FindControl<PlaceSearchView>("PlaceSearch")!;
+            TextBox query = panel.FindControl<TextBox>("PlaceQuery")!;
+            using HeadlessTouch touch = new(window);
+            Assert.True(information.IsEffectivelyVisible);
+            Avalonia.Point target = await touch.TargetAsync(panel.FindControl<Button>("OpenPlaceSearch")!);
+            touch.Send(Avalonia.Input.Raw.RawPointerEventType.TouchBegin, target);
+            touch.Send(Avalonia.Input.Raw.RawPointerEventType.TouchEnd, target);
+            Assert.False(information.IsEffectivelyVisible);
+            window.KeyTextInput("Минск");
+            await search.Completion;
+            HeadlessTouch.Present();
+            Button result = panel.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.CommandParameter is PlaceSearchRow);
+            target = await touch.TargetAsync(result);
+            touch.Send(Avalonia.Input.Raw.RawPointerEventType.TouchBegin, target);
+            touch.Send(Avalonia.Input.Raw.RawPointerEventType.TouchEnd, target);
+            Assert.Equal("Минск", search.SelectedResult!.Name);
+            Assert.False(search.IsOpen);
+            Assert.False(information.IsEffectivelyVisible);
+
+            target = await touch.TargetAsync(panel.FindControl<Button>("EditPlaceSearch")!);
+            touch.Send(Avalonia.Input.Raw.RawPointerEventType.TouchBegin, target);
+            touch.Send(Avalonia.Input.Raw.RawPointerEventType.TouchEnd, target);
+            Assert.True(search.IsOpen);
+            Assert.Same(query, window.FocusManager!.GetFocusedElement());
+            Assert.Equal("Минск", query.SelectedText);
+            window.KeyTextInput("Гомель");
+            Assert.Equal("Гомель", search.Query);
+            await search.Completion;
+            HeadlessTouch.Present();
+            result = panel.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.CommandParameter is PlaceSearchRow);
+            target = await touch.TargetAsync(result);
+            touch.Send(Avalonia.Input.Raw.RawPointerEventType.TouchBegin, target);
+            touch.Send(Avalonia.Input.Raw.RawPointerEventType.TouchEnd, target);
+            Assert.Equal("Гомель", search.SelectedResult!.Name);
+            Assert.False(search.IsOpen);
+            Assert.False(information.IsEffectivelyVisible);
+            Assert.Single(vm.Points);
+
+            await search.ClearSelection.Execute().ToTask();
+            HeadlessTouch.Present();
+            Assert.True(information.IsEffectivelyVisible);
+            await search.Open.Execute().ToTask();
+            HeadlessTouch.Present();
+            Assert.False(information.IsEffectivelyVisible);
+            await search.Close.Execute().ToTask();
+            HeadlessTouch.Present();
+            Assert.True(information.IsEffectivelyVisible);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(320, 640)]
+    [InlineData(412, 860)]
+    [InlineData(800, 420)]
+    [InlineData(1280, 850)]
     public async Task TypingIntoSearchFindsAndChoosesAPlaceWithoutChangingRoute(int width, int height)
     {
         using PlaceSearchViewModel search = new(new SearchFixture());
@@ -141,7 +220,7 @@ public sealed class PlaceSearchUiTests
     [InlineData(412, 860)]
     [InlineData(800, 420)]
     [InlineData(1280, 850)]
-    public async Task SearchPanelKeepsMapControlsClickableWhenClosedAndOpen(int width, int height)
+    public async Task SearchPanelKeepsZoomAvailableThroughPhoneGesturesOrDesktopButtons(int width, int height)
     {
         using PlaceSearchViewModel search = new(new SearchFixture());
         MemoryData data = new();
@@ -168,9 +247,21 @@ public sealed class PlaceSearchUiTests
                     await search.Completion;
                     Assert.NotEmpty(search.Results);
                 }
+                if (width < 760)
+                {
+                    Assert.False(overlay.FindControl<Button>("ZoomInButton")!.IsEffectivelyVisible);
+                    Assert.False(overlay.FindControl<Button>("ZoomOutButton")!.IsEffectivelyVisible);
+                    double before = map.Map.Navigator.Viewport.Resolution;
+                    touch.Pinch(map, 2);
+                    await HeadlessTouch.UntilAsync(() => map.Map.Navigator.Viewport.Resolution < before,
+                        "The phone pinch gesture did not change the scale.");
+                    Assert.Empty(vm.Points);
+                    continue;
+                }
                 foreach (string name in new[] { "ZoomInButton", "ZoomOutButton" })
                 {
                     Button zoom = overlay.FindControl<Button>(name)!;
+                    Assert.True(zoom.IsEffectivelyVisible);
                     Avalonia.Point target = await touch.TargetAsync(zoom);
                     double before = map.Map.Navigator.Viewport.Resolution;
                     window.MouseDown(target, Avalonia.Input.MouseButton.Left);
@@ -602,6 +693,14 @@ public sealed class PlaceSearchUiTests
                 [firstResult ?? PlaceSearchViewModelTests.Result("way/1", "Город") with
                 { Wkb = invalid ? [1, 2] : PlaceSearchViewModelTests.Result("way/1", "Город").Wkb },
                 PlaceSearchViewModelTests.Result("way/2", "Деревня")]));
+    }
+
+    private sealed class NamedPlaces : IPlaceSearch
+    {
+        public Task<PlaceSearchResponse> SearchAsync(string query, CancellationToken cancellationToken) =>
+            Task.FromResult(new PlaceSearchResponse(PlaceSearchAvailability.Available,
+                [PlaceSearchViewModelTests.Result(query == "Минск" ? "node/1" : "node/2", "Беларусь") with
+                { Kind = PlaceKind.Settlement, Name = query }]));
     }
 
     private sealed class ManyPlaces : IPlaceSearch

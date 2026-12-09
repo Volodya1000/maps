@@ -21,6 +21,7 @@ public partial class PlaceSearchView : ReactiveUserControl<PlaceSearchViewModel>
                     if (open)
                     {
                         PlaceQuery.Focus();
+                        PlaceQuery.SelectAll();
                     }
                     else if (PlaceQuery.IsKeyboardFocusWithin)
                     {

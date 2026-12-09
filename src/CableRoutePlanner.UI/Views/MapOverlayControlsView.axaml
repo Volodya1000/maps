@@ -2,6 +2,7 @@
     x:Class="CableRoutePlanner.UI.Views.MapOverlayControlsView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:Avalonia.Data.Converters"
     xmlns:local="using:CableRoutePlanner.UI.Views"
     xmlns:rx="using:Avalonia.ReactiveUI"
     xmlns:vm="using:CableRoutePlanner.ViewModels"
@@ -9,31 +10,39 @@
     x:DataType="vm:MapViewModel"
     x:TypeArguments="vm:MapViewModel">
     <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <Border
-            x:Name="MapInformation"
-            x:DataType="map:MapInformationPresenter"
-            Classes="map-information"
-            HorizontalAlignment="Center"
-            IsHitTestVisible="False">
-            <StackPanel Spacing="2">
-                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                    <TextBlock Classes="map-information-text" Text="{Binding Coordinates}" />
-                    <TextBlock Classes="map-information-text" Text="{Binding Elevation}"
-                               AutomationProperties.HelpText="{Binding ElevationDescription}" />
+        <Grid>
+            <Grid.IsVisible>
+                <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                    <Binding Path="!Search.IsOpen" />
+                    <Binding Path="!Search.HasSelection" />
+                </MultiBinding>
+            </Grid.IsVisible>
+            <Border
+                x:Name="MapInformation"
+                x:DataType="map:MapInformationPresenter"
+                Classes="map-information"
+                HorizontalAlignment="Center"
+                IsHitTestVisible="False">
+                <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                        <TextBlock Classes="map-information-text" Text="{Binding Coordinates}" />
+                        <TextBlock Classes="map-information-text" Text="{Binding Elevation}"
+                                   AutomationProperties.HelpText="{Binding ElevationDescription}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                        <TextBlock Classes="map-information-text" Text="{Binding Scale}"
+                                   AutomationProperties.HelpText="Приблизительный масштаб в центре, условные 96 dpi; физический экран не калиброван" />
+                        <TextBlock Classes="map-information-text" Text="{Binding Zoom}"
+                                   AutomationProperties.HelpText="Уровень увеличения / максимум навигатора Mapsui, нумерация от нуля" />
+                        <Grid RowDefinitions="Auto,5" MinWidth="80">
+                            <TextBlock Classes="map-information-text" Text="{Binding Distance}" HorizontalAlignment="Center" />
+                            <Border Grid.Row="1" Classes="map-distance-bar" Width="{Binding BarWidth}"
+                                    AutomationProperties.HelpText="Горизонтальное расстояние на местности в центре карты" />
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
-                    <TextBlock Classes="map-information-text" Text="{Binding Scale}"
-                               AutomationProperties.HelpText="Приблизительный масштаб в центре, условные 96 dpi; физический экран не калиброван" />
-                    <TextBlock Classes="map-information-text" Text="{Binding Zoom}"
-                               AutomationProperties.HelpText="Уровень увеличения / максимум навигатора Mapsui, нумерация от нуля" />
-                    <Grid RowDefinitions="Auto,5" MinWidth="80">
-                        <TextBlock Classes="map-information-text" Text="{Binding Distance}" HorizontalAlignment="Center" />
-                        <Border Grid.Row="1" Classes="map-distance-bar" Width="{Binding BarWidth}"
-                                AutomationProperties.HelpText="Горизонтальное расстояние на местности в центре карты" />
-                    </Grid>
-                </StackPanel>
-            </StackPanel>
-        </Border>
+            </Border>
+        </Grid>
         <local:PlaceSearchView
             x:Name="PlaceSearch"
             Grid.Row="1"
