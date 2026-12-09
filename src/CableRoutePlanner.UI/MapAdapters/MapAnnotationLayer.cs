@@ -20,9 +20,11 @@ internal sealed class MapAnnotationLayer : Layer
     internal const string LabelKeyField = "map_label_key";
     internal const string SymbolKeyField = "map_symbol_key";
     internal const string CacheAnchorField = "map_label_cache_anchor";
+    private const string CollisionRadiusField = "map_annotation_collision_radius";
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
     private IFeature[]? _features;
     private IFeature[] _conceptualFeatures = [];
+    private MPoint[] _conceptualAnchors = [];
     private static readonly Lazy<int> ConceptualSymbolId = new(() =>
     {
         using Stream resource = typeof(MapAnnotationLayer).Assembly.GetManifestResourceStream(
@@ -40,14 +42,13 @@ internal sealed class MapAnnotationLayer : Layer
     }
 
     public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution) =>
-        Layout(StableLabels(_conceptualFeatures.Concat(_features ?? base.GetFeatures(box, resolution))), resolution);
+        Layout(StableLabels(_conceptualFeatures.Concat(_features ?? base.GetFeatures(box, resolution))), resolution, _conceptualAnchors);
 
     internal void SetConceptualRoute(RouteAlternative? route)
     {
-        _conceptualFeatures = (route?.ConceptualCrossings ?? []).Select(crossing =>
+        _conceptualFeatures = (route?.ConceptualCrossings ?? []).SelectMany(crossing =>
         {
             GeometryFeature marker = new(new NetTopologySuite.Geometries.Point(MapsuiMapAdapter.Project(crossing.Location)));
-            marker[LabelKeyField] = "conceptual-crossing";
             marker[OrderField] = -1;
             NetTopologySuite.Geometries.Coordinate start = MapsuiMapAdapter.Project(route!.Geometry[0]);
             NetTopologySuite.Geometries.Coordinate end = MapsuiMapAdapter.Project(route.Geometry[^1]);
@@ -58,10 +59,14 @@ internal sealed class MapAnnotationLayer : Layer
                 RotateWithMap = true,
                 SymbolRotation = -Math.Atan2(end.Y - start.Y, end.X - start.X) * 180 / Math.PI
             });
-            marker.Styles.Add(MapsuiStyleFactory.MapLabel("Воздушный переход (две мачты по 9 м)",
-                new Color(101, 64, 127), new Brush(Color.White), new Offset(0, 28), double.MaxValue));
-            return (IFeature)marker;
+            PointFeature card = new(marker.Extent!.Centroid);
+            card[OrderField] = -1;
+            card[CollisionRadiusField] = ConceptualCrossingCardSymbol.CollisionRadiusPixels;
+            card.Styles.Add(ConceptualCrossingCardSymbol.CreateStyle());
+            return new IFeature[] { marker, card };
         }).ToArray();
+        _conceptualAnchors = _conceptualFeatures.Where(feature => feature[CollisionRadiusField] is double)
+            .Select(feature => feature.Extent!.Centroid).ToArray();
         DataHasChanged();
     }
 
@@ -86,6 +91,10 @@ internal sealed class MapAnnotationLayer : Layer
             {
                 Styles = feature.Styles.Where(style => style is not LabelStyle).ToArray()
             };
+            if (feature[CollisionRadiusField] is double collisionRadius)
+            {
+                symbols[CollisionRadiusField] = collisionRadius;
+            }
             // Overlapping fetch completions can leave repeated objects in the Mapsui cache.
             if (symbols.Styles.Count > 0 && (feature[SymbolKeyField] is not string symbolKey || symbolKeys.Add(symbolKey)))
             {
@@ -113,7 +122,8 @@ internal sealed class MapAnnotationLayer : Layer
         }
     }
 
-    internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution)
+    internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution,
+        IReadOnlyList<MPoint>? crossingAnchors = null)
     {
         List<(MPoint Center, double Radius)> occupied = [];
         foreach (IFeature feature in features)
@@ -126,19 +136,33 @@ internal sealed class MapAnnotationLayer : Layer
             List<IStyle> styles = [];
             foreach (IStyle style in feature.Styles)
             {
-                if (style is not LabelStyle label || !label.Enabled || !label.CollisionDetection
-                    || resolution < label.MinVisible || resolution > label.MaxVisible)
+                double? collisionRadius = style switch
+                {
+                    LabelStyle label when label.Enabled && label.CollisionDetection
+                        && resolution >= label.MinVisible && resolution <= label.MaxVisible => RadiusPixels(label, feature),
+                    SymbolStyle symbol when symbol.Enabled && feature[CollisionRadiusField] is double radius
+                        && resolution >= symbol.MinVisible && resolution <= symbol.MaxVisible => radius,
+                    _ => null
+                };
+                if (collisionRadius is not { } radiusPixels)
                 {
                     styles.Add(style);
                     continue;
                 }
-                double radius = RadiusPixels(label, feature);
-                if (occupied.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
-                    + Math.Pow(anchor.Y - other.Center.Y, 2)) < (radius + other.Radius) * resolution))
+                // Protect every crossing's masts, including ones whose card
+                // was suppressed. The circular bound stays safe at any map angle.
+                if (style is SymbolStyle && crossingAnchors?.Any(other => !other.Equals(anchor)
+                    && Math.Sqrt(Math.Pow(anchor.X - other.X, 2) + Math.Pow(anchor.Y - other.Y, 2))
+                        < ConceptualCrossingCardSymbol.MastClearanceRadiusPixels * resolution) == true)
                 {
                     continue;
                 }
-                occupied.Add((anchor, radius));
+                if (occupied.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
+                    + Math.Pow(anchor.Y - other.Center.Y, 2)) < (radiusPixels + other.Radius) * resolution))
+                {
+                    continue;
+                }
+                occupied.Add((anchor, radiusPixels));
                 styles.Add(style);
             }
             // Keep cached labels available for the next frame and zoom level.

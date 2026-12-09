@@ -11,6 +11,8 @@ using CableRoutePlanner.ViewModels;
 using Mapsui.Layers;
 using Mapsui.Extensions;
 using Mapsui.Styles;
+using Mapsui;
+using SkiaSharp;
 using Xunit;
 
 namespace CableRoutePlanner.Tests;
@@ -58,19 +60,136 @@ public sealed class ConceptualCrossingUiTests
             Layer annotations = Assert.Single(map.Map.Layers.OfType<Layer>());
             Mapsui.IFeature[] markers = annotations.GetFeatures(map.Map.Navigator.Viewport.ToExtent(), 1).ToArray();
             Assert.Contains(markers, feature => feature.Styles.OfType<SymbolStyle>().Any(style => style.SymbolType == SymbolType.Image));
-            Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(markers
-                .SelectMany(feature => feature.Styles.OfType<LabelStyle>().Select(label => label.GetLabelText(feature))),
-                text => text?.StartsWith("Воздушный переход", StringComparison.Ordinal) == true));
+            Assert.Single(Cards(markers));
+            Assert.DoesNotContain(markers, feature => feature.Styles.OfType<LabelStyle>()
+                .Any(label => label.GetLabelText(feature)?.StartsWith("Воздушный переход", StringComparison.Ordinal) == true));
             vm.SelectedRoute = null;
             HeadlessTouch.Present();
             Assert.False(legend.IsVisible);
-            Assert.DoesNotContain(annotations.GetFeatures(map.Map.Navigator.Viewport.ToExtent(), 1), feature =>
-                feature.Styles.OfType<LabelStyle>().Any(label => label.GetLabelText(feature) == "Воздушный переход (две мачты по 9 м)"));
+            Assert.Empty(Cards(annotations.GetFeatures(map.Map.Navigator.Viewport.ToExtent(), 1)));
         }
         finally
         {
             window.Close();
         }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(45)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    [InlineData(317)]
+    public async Task CrossingCardStaysHorizontalBelowMastsDuringZoomRotationAndPan(double rotation)
+    {
+        RouteAlternative route = Assert.Single(await ConceptualCrossingTests.Planner(ConceptualCrossingTests.Ring())
+            .PlanAsync([TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
+        using MapAnnotationLayer annotations = new();
+        annotations.SetFeatures([]);
+        annotations.SetConceptualRoute(route);
+        NetTopologySuite.Geometries.Coordinate coordinate = MapsuiMapAdapter.Project(route.ConceptualCrossings![0].Location);
+        MPoint anchor = new(coordinate.X, coordinate.Y);
+        IFeature[] features = annotations.GetFeatures(new MRect(0, 0, 1, 1), 1).ToArray();
+        IFeature card = Assert.Single(Cards(features));
+        IFeature mast = Assert.Single(features, feature => feature.Styles.OfType<SymbolStyle>()
+            .Any(symbol => symbol.RotateWithMap));
+        using MemoryLayer cardLayer = new() { Features = [card], Style = null };
+        using MemoryLayer mastLayer = new() { Features = [mast], Style = null };
+        Viewport centered = new(anchor.X, anchor.Y, 1, 0, 500, 360);
+        using SKBitmap reference = MapAnnotationRenderingTests.Render(centered, cardLayer);
+        using SKData snapshot = reference.Encode(SKEncodedImageFormat.Png, 100);
+        MapAnnotationRenderingTests.SaveEvidence($"overhead-card-reference-{rotation}.png", snapshot.ToArray());
+        SKRectI referenceBounds = InkBounds(reference);
+        Assert.InRange(referenceBounds.Width, 220, 260);
+        Assert.InRange(referenceBounds.Height, 54, 64);
+        // Both text rows and the small road/mast silhouette must actually render.
+        Assert.True(CountPixels(reference, new SKRectI(193, 223, 299, 237), IsPurple) > 20);
+        Assert.True(CountPixels(reference, new SKRectI(193, 244, 320, 263), IsGray) > 20);
+        Assert.True(CountPixels(reference, new SKRectI(137, 220, 183, 268), IsPurple) > 40);
+        Assert.True(CountPixels(reference, new SKRectI(137, 220, 183, 268), IsGray) > 30);
+
+        foreach (double resolution in new[] { 0.25, 1, 5, 20 })
+        {
+            IFeature currentCard = Assert.Single(Cards(annotations.GetFeatures(new MRect(0, 0, 1, 1), resolution)));
+            Assert.Equal(anchor, currentCard.Extent!.Centroid);
+            Viewport viewport = centered with { Resolution = resolution, Rotation = rotation };
+            using SKBitmap turned = MapAnnotationRenderingTests.Render(viewport, cardLayer);
+            Assert.Equal(reference.Pixels, turned.Pixels);
+            using SKBitmap masts = MapAnnotationRenderingTests.Render(viewport, mastLayer);
+            Assert.True(InkBounds(masts).Bottom + 4 <= referenceBounds.Top);
+            SKColor[] mastPixels = masts.Pixels;
+            Assert.DoesNotContain(turned.Pixels.Where((pixel, index) => pixel.Alpha > 10 && mastPixels[index].Alpha > 10), _ => true);
+
+            Viewport panned = viewport with { CenterX = anchor.X + 30 * resolution, CenterY = anchor.Y - 20 * resolution };
+            using SKBitmap moved = MapAnnotationRenderingTests.Render(panned, cardLayer);
+            MPoint screen = panned.WorldToScreen(anchor.X, anchor.Y);
+            SKRectI movedBounds = InkBounds(moved);
+            Assert.InRange(movedBounds.Left - (screen.X - 250 + referenceBounds.Left), -1, 1);
+            Assert.InRange(movedBounds.Top - (screen.Y - 180 + referenceBounds.Top), -1, 1);
+            // Fractional screen anchors may add one antialiased edge pixel.
+            Assert.InRange(movedBounds.Width - referenceBounds.Width, -1, 1);
+            Assert.InRange(movedBounds.Height - referenceBounds.Height, -1, 1);
+        }
+        using MemoryStream png = new Mapsui.Rendering.Skia.MapRenderer().RenderToBitmapStream(
+            centered with { Rotation = rotation }, [mastLayer, cardLayer], MapsuiStyleFactory.MapBackground);
+        MapAnnotationRenderingTests.SaveEvidence($"overhead-card-{rotation}.png", png.ToArray());
+    }
+
+    [AvaloniaFact]
+    public async Task MultipleCrossingCardsRecoverAfterZoomAndClearWithSelectedRoute()
+    {
+        RouteAlternative route = Assert.Single(await ConceptualCrossingTests.Planner(ConceptualCrossingTests.Ring())
+            .PlanAsync([TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
+        ConceptualRoadCrossing first = Assert.Single(route.ConceptualCrossings!);
+        ConceptualRoadCrossing second = first with { Location = TestData.P(700, 140) };
+        route = route with { ConceptualCrossings = [first, second] };
+        using MapAnnotationLayer layer = new();
+        layer.SetFeatures([]);
+        layer.SetConceptualRoute(route);
+        MRect box = new(0, 0, 1, 1);
+        IFeature[] separate = Cards(layer.GetFeatures(box, 1)).ToArray();
+        Assert.Equal(2, separate.Length);
+        Assert.All(route.ConceptualCrossings, crossing =>
+        {
+            NetTopologySuite.Geometries.Coordinate coordinate = MapsuiMapAdapter.Project(crossing.Location);
+            Assert.Contains(separate, card => card.Extent!.Centroid.Equals(new MPoint(coordinate.X, coordinate.Y)));
+        });
+        // Neither card may cover the other crossing's masts when zoomed out.
+        Assert.Empty(Cards(layer.GetFeatures(box, 20)));
+        Assert.Equal(2, layer.GetFeatures(box, 20).Count(feature => feature.Styles.OfType<SymbolStyle>().Any(symbol => symbol.RotateWithMap)));
+        Assert.Equal(2, Cards(layer.GetFeatures(box, 1)).Count());
+        layer.SetConceptualRoute(null);
+        Assert.Empty(layer.GetFeatures(box, 1).SelectMany(feature => feature.Styles));
+    }
+
+    private static IEnumerable<IFeature> Cards(IEnumerable<IFeature> features) => features.Where(feature =>
+        feature.Styles.OfType<SymbolStyle>().Any(symbol => symbol.SymbolType == SymbolType.Image && !symbol.RotateWithMap));
+
+    private static bool IsPurple(SKColor pixel) => pixel.Alpha > 200 && pixel.Red > pixel.Green + 20 && pixel.Blue > pixel.Green + 30;
+
+    private static bool IsGray(SKColor pixel) => pixel.Alpha > 200 && pixel.Red is > 70 and < 180
+        && Math.Abs(pixel.Red - pixel.Green) < 15 && Math.Abs(pixel.Red - pixel.Blue) < 15;
+
+    private static int CountPixels(SKBitmap bitmap, SKRectI box, Func<SKColor, bool> match) =>
+        Enumerable.Range(box.Top, box.Height).Sum(y => Enumerable.Range(box.Left, box.Width).Count(x => match(bitmap.GetPixel(x, y))));
+
+    private static SKRectI InkBounds(SKBitmap bitmap)
+    {
+        List<(int X, int Y)> pixels = [];
+        for (int y = 0; y < bitmap.Height; y++)
+        {
+            for (int x = 0; x < bitmap.Width; x++)
+            {
+                if (bitmap.GetPixel(x, y).Alpha > 0)
+                {
+                    pixels.Add((x, y));
+                }
+            }
+        }
+        Assert.NotEmpty(pixels);
+        return new(pixels.Min(pixel => pixel.X), pixels.Min(pixel => pixel.Y),
+            pixels.Max(pixel => pixel.X) + 1, pixels.Max(pixel => pixel.Y) + 1);
     }
 
     public enum ClientAction
