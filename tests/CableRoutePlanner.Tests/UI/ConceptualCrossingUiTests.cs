@@ -41,8 +41,9 @@ public sealed class ConceptualCrossingUiTests
             Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(vm.RouteChoices).Name);
             Assert.Empty(vm.Elevation!.RouteName);
             Assert.Equal("Воздушный переход (две мачты по 9 м)", vm.Status);
-            Assert.Contains("Предложенных воздушных пересечений: 1", vm.MetricsText, StringComparison.Ordinal);
-            Assert.Contains("Подтверждённых переходов: 0", vm.MetricsText, StringComparison.Ordinal);
+            Assert.Contains("Воздушных переходов: 1", vm.MetricsText, StringComparison.Ordinal);
+            Assert.DoesNotContain("Подтверждённых переходов", vm.MetricsText, StringComparison.Ordinal);
+            Assert.DoesNotContain("2D", Assert.Single(vm.RouteChoices).LengthText, StringComparison.Ordinal);
             Assert.DoesNotContain("Воздушный переход", vm.MetricsText, StringComparison.Ordinal);
             Assert.DoesNotContain("Мачта 9 м", vm.MetricsText, StringComparison.Ordinal);
             TextBlock legend = view.FindControl<TextBlock>("ConceptualCrossingLegend")!;
@@ -136,8 +137,8 @@ public sealed class ConceptualCrossingUiTests
         Assert.DoesNotContain(forbidden, clientText, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Воздушный переход (две мачты по 9 м)", vm.Status);
         Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(vm.RouteChoices).Name);
-        Assert.Contains("Предложенных воздушных пересечений: 1", vm.MetricsText, StringComparison.Ordinal);
-        Assert.Contains("Подтверждённых переходов: 0", vm.MetricsText, StringComparison.Ordinal);
+        Assert.Contains("Воздушных переходов: 1", vm.MetricsText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Подтверждённых переходов", vm.MetricsText, StringComparison.Ordinal);
         Assert.True(vm.SelectedRoute!.IsConceptual);
         Assert.Equal(original.Name, vm.SelectedRoute.Name);
         Assert.Equal(original.Metrics, vm.SelectedRoute.Metrics);

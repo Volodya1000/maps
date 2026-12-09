@@ -10,6 +10,70 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class OverheadFallbackTests
 {
+    [Fact]
+    public async Task ScreenshotFiveWaypointsBuildAnOverheadRouteOnBundledMinsk()
+    {
+        GeoCoordinate[] points =
+        [
+            new(53.944718, 27.502745), new(53.945378, 27.502633), new(53.945518, 27.503609),
+            new(53.946482, 27.504787), new(53.946230, 27.502199)
+        ];
+        GridRoutePlanner planner = new(new SqliteGeodataRepository(TestData.RealData), new GridGenerator(),
+            new AStarGridPathfinder(), NullLogger<GridRoutePlanner>.Instance);
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(points, new RoutingOptions(), default));
+        Assert.True(route.IsConceptual);
+        int previous = -1;
+        foreach (GeoCoordinate point in points)
+        {
+            int index = route.Geometry.ToList().FindIndex(previous + 1, vertex => vertex.DistanceTo(point) < 0.01);
+            Assert.True(index > previous);
+            previous = index;
+        }
+        Assert.True(route.Metrics.ProposedOverheadCrossings > 0);
+        route.ValidateConceptualCrossings();
+    }
+
+    [Fact]
+    public async Task MultipleWaypointsRetainSeparateOverheadContactsAndSurviveReload()
+    {
+        GeoCoordinate[] points = [TestData.P(140, 140), TestData.P(240, 160), TestData.P(300, 220)];
+        RouteAlternative route = Assert.Single(await ConceptualCrossingTests.Planner(Road(1, 200), Road(2, 260))
+            .PlanAsync(points, TestData.Options, default));
+        Assert.Equal(points, route.Geometry);
+        Assert.Equal(2, route.Metrics.ProposedOverheadCrossings);
+        Assert.Equal(new long[] { 1, 2 }, route.ConceptualCrossings!.Select(crossing => crossing.Witness.RoadId));
+        ConceptualRoadCrossing falseContact = route.ConceptualCrossings![0] with { Location = TestData.P(200, 170) };
+        Assert.False(ConceptualCrossingPolicy.MatchesSavedGeometry(falseContact, route.Geometry));
+        using TemporaryDirectory folder = new();
+        JsonSavedRouteStore store = new(Path.Combine(folder.DirectoryPath, "routes.json"));
+        SavedRoute saved = new(Guid.NewGuid(), "Waypoint crossings", DateTimeOffset.UtcNow,
+            points.Select(point => new Waypoint(Guid.NewGuid(), point)).ToArray(), [route], route.Id, TestData.Options);
+        store.Add(saved);
+        RouteAlternative restored = Assert.Single(store.Read(saved.Id).Alternatives);
+        Assert.Equal(points, restored.Geometry);
+        Assert.Equal(2, restored.ConceptualCrossings!.Count);
+        restored.ValidateConceptualCrossings();
+    }
+
+    [Theory]
+    [InlineData(TerrainKind.Building)]
+    [InlineData(TerrainKind.Lake)]
+    public async Task MultipleWaypointOverheadRoutePreservesIndependentBarriers(TerrainKind kind)
+    {
+        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() =>
+            ConceptualCrossingTests.Planner(Road(1, 200), TestData.Polygon(2, kind, 250, 0, 270, 700))
+                .PlanAsync([TestData.P(140, 140), TestData.P(240, 160), TestData.P(300, 220)], TestData.Options, default));
+        Assert.Contains(error.Reason, new[] { PlanningErrorReason.NoRouteInSearchArea, PlanningErrorReason.GridConnectionUnavailable });
+    }
+
+    [Fact]
+    public async Task MultipleWaypointOverheadRouteCannotExceedCombinedLengthLimit()
+    {
+        await Assert.ThrowsAsync<PlanningException>(() => ConceptualCrossingTests.Planner(Road(1, 200), Road(2, 260))
+            .PlanAsync([TestData.P(140, 140), TestData.P(240, 160), TestData.P(300, 220)],
+                TestData.Options with { MaxRouteLengthMetres = 180 }, default));
+    }
+
     [Theory]
     [InlineData("unknown-surface")]
     [InlineData("oneway-multilane")]
@@ -89,12 +153,17 @@ public sealed class OverheadFallbackTests
         Assert.Equal(2, Assert.Single(store.Read(saved.Id).Alternatives).ConceptualCrossings!.Count);
     }
 
-    [Fact]
-    public async Task UsableConventionalBridgeAlwaysPreventsOverheadFallback()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UsableConventionalBridgeAlwaysPreventsOverheadFallback(bool intermediatePoint)
     {
+        GeoCoordinate[] points = intermediatePoint
+            ? [TestData.P(140, 140), TestData.P(180, 160), TestData.P(300, 140)]
+            : [TestData.P(140, 140), TestData.P(300, 140)];
         IReadOnlyList<RouteAlternative> routes = await ConceptualCrossingTests.Planner(Road(1, 220),
             TestData.Line(3, TerrainKind.BridgeCandidate, (200, 200), (240, 200)))
-            .PlanAsync([TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default);
+            .PlanAsync(points, TestData.Options, default);
         Assert.NotEmpty(routes);
         Assert.All(routes, route => Assert.False(route.IsConceptual));
     }

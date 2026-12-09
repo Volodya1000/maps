@@ -102,14 +102,9 @@ public static class ConceptualCrossingPolicy
         if (crossing.Witness.Reason == EnclosureReason.RoadAfterConventionalSearch)
         {
             // This witness is the contacted source segment, not an enclosure or the complete source way.
-            return route.Count == 2 && boundary.Count == 2 && boundary[0] != boundary[1]
-                && crossing.Location != route[0] && crossing.Location != route[1]
-                && crossing.Location != boundary[0] && crossing.Location != boundary[1]
-                && OppositeSides(boundary[0], boundary[1], route[0], route[1])
-                && OppositeSides(route[0], route[1], boundary[0], boundary[1])
-                && GeoCoverage.OnSegment(route[0], route[1], crossing.Location)
-                && GeoCoverage.OnSegment(boundary[0], boundary[1], crossing.Location)
-                && IsTransverseContact(boundary[0], boundary[1], route[0], route[1], crossing.Location, overhead: true);
+            return boundary.Count == 2 && boundary[0] != boundary[1]
+                && Enumerable.Range(1, Math.Max(0, route.Count - 1)).Any(index =>
+                    MatchesFallbackSegment(crossing, route[index - 1], route[index]));
         }
         bool local = crossing.Witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch;
         if (route.Count != 2 || boundary.Count < (local ? 2 : 4) || boundary.Count > MaximumBoundaryVertices
@@ -169,6 +164,18 @@ public static class ConceptualCrossingPolicy
             }
         }
         return contacts == 1;
+    }
+
+    private static bool MatchesFallbackSegment(ConceptualRoadCrossing crossing, GeoCoordinate start, GeoCoordinate end)
+    {
+        IReadOnlyList<GeoCoordinate> boundary = crossing.Witness.Boundary;
+        return crossing.Location != start && crossing.Location != end
+            && crossing.Location != boundary[0] && crossing.Location != boundary[1]
+            && OppositeSides(boundary[0], boundary[1], start, end)
+            && OppositeSides(start, end, boundary[0], boundary[1])
+            && GeoCoverage.OnSegment(start, end, crossing.Location)
+            && GeoCoverage.OnSegment(boundary[0], boundary[1], crossing.Location)
+            && IsTransverseContact(boundary[0], boundary[1], start, end, crossing.Location, overhead: true);
     }
 
     private static bool OppositeSides(GeoCoordinate start, GeoCoordinate end, GeoCoordinate first, GeoCoordinate second)

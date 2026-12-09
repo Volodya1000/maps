@@ -43,7 +43,7 @@ internal sealed class EnclosedRoadProposal
         PreparedRoutingArea area, RoutingOptions options, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (points.Count != 2)
+        if (points.Count < 2)
         {
             return null;
         }
@@ -54,6 +54,10 @@ internal sealed class EnclosedRoadProposal
             terrain.Projection.Forward(new GeoCoordinate(area.Bounds.North, area.Bounds.East)));
         GeometryFactory factory = new();
         Geometry loadedInterior = factory.ToGeometry(loaded).Buffer(-BoundaryClearanceMetres);
+        if (points.Count > 2)
+        {
+            return TryCreateFallback(points, terrain, line, loaded, options, ct);
+        }
         foreach (TerrainObstacle road in terrain.Index.Query(loaded).OrderBy(road => road.Id))
         {
             ct.ThrowIfCancellationRequested();
@@ -150,6 +154,42 @@ internal sealed class EnclosedRoadProposal
         PreparedTerrainData terrain, LineString line, Envelope loaded, RoutingOptions options, CancellationToken ct)
     {
         List<EnclosedRoadProposal> proposals = [];
+        for (int leg = 1; leg < points.Count; leg++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (points[leg - 1] == points[leg])
+            {
+                continue;
+            }
+            GeoCoordinate[] endpoints = [points[leg - 1], points[leg]];
+            LineString segment = new(endpoints.Select(terrain.Projection.Forward).ToArray());
+            if (!AddFallbackContacts(endpoints, terrain, segment, options, proposals, ct))
+            {
+                return null;
+            }
+        }
+        if (proposals.Count == 0 || terrain.Index.Query(line.EnvelopeInternal).Any(obstacle =>
+            obstacle.Kind == TerrainKind.ApprovedCrossing
+            && obstacle.Geometry.Intersects(line)))
+        {
+            return null;
+        }
+        TerrainEvaluator evaluator = new(terrain, allowUnderpasses: options.AllowExperimentalPedestrianUnderpasses,
+            conceptualProposals: proposals);
+        for (int vertex = 1; vertex < line.NumPoints; vertex++)
+        {
+            if (evaluator.Evaluate(line.GetCoordinateN(vertex - 1), line.GetCoordinateN(vertex)) is null)
+            {
+                return null;
+            }
+        }
+        RouteAlternativeBuilder builder = new(evaluator, new(evaluator, terrain, loaded), terrain, options);
+        return builder.Add(line.Coordinates, CostProfile.Defaults[0], ct) is null ? builder.Complete() : null;
+    }
+
+    private static bool AddFallbackContacts(IReadOnlyList<GeoCoordinate> points, PreparedTerrainData terrain,
+        LineString line, RoutingOptions options, List<EnclosedRoadProposal> proposals, CancellationToken ct)
+    {
         foreach (TerrainObstacle road in terrain.Index.Query(line.EnvelopeInternal).OrderBy(road => road.Id))
         {
             ct.ThrowIfCancellationRequested();
@@ -160,7 +200,7 @@ internal sealed class EnclosedRoadProposal
             Geometry intersection = road.Geometry.Intersection(line);
             if (intersection.Dimension != Dimension.Point)
             {
-                return null;
+                return false;
             }
             foreach (Point contact in TerrainRules.PointComponents(intersection))
             {
@@ -176,30 +216,17 @@ internal sealed class EnclosedRoadProposal
                 }
                 if (!RoadContactAnalyzer.IsTransverse(road.Geometry, line, contact, overhead: true))
                 {
-                    return null;
+                    return false;
                 }
                 EnclosedRoadProposal proposal = new(road, contact, terrain, EnclosureReason.RoadAfterConventionalSearch,
                     RoadContactAnalyzer.ContactBoundary(road.Geometry, contact));
                 if (!ConceptualCrossingPolicy.MatchesSavedGeometry(proposal.Crossing, points))
                 {
-                    return null;
+                    return false;
                 }
                 proposals.Add(proposal);
             }
         }
-        if (proposals.Count == 0 || terrain.Index.Query(line.EnvelopeInternal).Any(obstacle =>
-            obstacle.Kind == TerrainKind.ApprovedCrossing
-            && obstacle.Geometry.Intersects(line)))
-        {
-            return null;
-        }
-        TerrainEvaluator evaluator = new(terrain, allowUnderpasses: options.AllowExperimentalPedestrianUnderpasses,
-            conceptualProposals: proposals);
-        if (evaluator.Evaluate(line.StartPoint.Coordinate, line.EndPoint.Coordinate) is null)
-        {
-            return null;
-        }
-        RouteAlternativeBuilder builder = new(evaluator, new(evaluator, terrain, loaded), terrain, options);
-        return builder.Add(line.Coordinates, CostProfile.Defaults[0], ct) is null ? builder.Complete() : null;
+        return true;
     }
 }

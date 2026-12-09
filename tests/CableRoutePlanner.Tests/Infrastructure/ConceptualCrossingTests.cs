@@ -161,8 +161,9 @@ public sealed class ConceptualCrossingTests
         LocalProjection projection = new(TestData.P(0, 0));
         Assert.Null(new TerrainEvaluator([Ring()], projection).Evaluate(
             projection.Forward(route.Geometry[0]), projection.Forward(route.Geometry[^1])));
-        Assert.Contains("Предложенных воздушных пересечений: 1",
-            ViewModels.RouteMetricsFormatter.Format(route, TestData.Options), StringComparison.Ordinal);
+        string report = ViewModels.RouteMetricsFormatter.Format(route, TestData.Options);
+        Assert.Contains("Воздушных переходов: 1", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("Подтверждённых переходов", report, StringComparison.Ordinal);
     }
 
     [Theory]

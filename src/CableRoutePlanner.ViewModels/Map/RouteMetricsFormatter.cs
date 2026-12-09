@@ -10,7 +10,7 @@ public static class RouteMetricsFormatter
         RouteMetrics metrics = route.Metrics;
         List<string> lines = [];
         AddLengthLines(lines, route);
-        string cableBasis = metrics.SurfaceLengthMetres.HasValue ? "по поверхности" : "2D";
+        string cableBasis = metrics.SurfaceLengthMetres.HasValue ? "по поверхности" : "по горизонтали";
         lines.Add($"Кабель с запасом {options.ReserveFraction:P0}: "
             + $"{metrics.CableLengthMetres(options.ReserveFraction):N0} м ({cableBasis})");
         lines.AddRange(
@@ -25,11 +25,7 @@ public static class RouteMetricsFormatter
         ]);
         if (metrics.ProposedOverheadCrossings is { } proposed)
         {
-            lines.Add($"Предложенных воздушных пересечений: {proposed}");
-            if (route.IsConceptual)
-            {
-                lines.Add("Подтверждённых переходов: 0");
-            }
+            lines.Add($"Воздушных переходов: {proposed}");
         }
         if (route.RoadCrossingEvents is not null)
         {
@@ -57,13 +53,13 @@ public static class RouteMetricsFormatter
     internal static string FormatChoiceLength(RouteAlternative route) =>
         route.Metrics.SurfaceLengthMetres is { } surface
             ? $"По поверхности: {surface:N0} м"
-            : $"Длина 2D: {route.Metrics.LengthMetres:N0} м";
+            : $"Длина: {route.Metrics.LengthMetres:N0} м";
 
     private static void AddLengthLines(List<string> lines, RouteAlternative route)
     {
         if (route.ElevationProfile is not { } profile)
         {
-            lines.Add($"Горизонтальная длина (2D): {route.Metrics.LengthMetres:N0} м");
+            lines.Add($"Горизонтальная длина: {route.Metrics.LengthMetres:N0} м");
             return;
         }
 
@@ -82,7 +78,7 @@ public static class RouteMetricsFormatter
 
         if (!route.Metrics.SurfaceLengthMetres.HasValue)
         {
-            lines.Add($"Длина для запаса (2D): {route.Metrics.LengthMetres:N1} м");
+            lines.Add($"Длина для запаса: {route.Metrics.LengthMetres:N1} м");
         }
 
         if (!profile.IsCableLengthApplicable && profile.HasCompleteCoverage)

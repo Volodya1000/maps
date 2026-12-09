@@ -260,6 +260,7 @@ public sealed class MapViewModelRefactoringTests : ReactiveTestScope
         Assert.Contains($"Кабель с запасом {0.25:P0}: {125:N0} м", result);
         Assert.Contains("Пересечения дорог: 1", result);
         Assert.Contains("Переходов по мостам: 0", result);
+        Assert.DoesNotContain("2D", result, StringComparison.Ordinal);
         Assert.DoesNotContain("Высотные характеристики", result);
         Assert.DoesNotContain("Требуются обследование и согласование.", result);
         Assert.DoesNotContain("Подземный переход.", result);
