@@ -5,7 +5,6 @@ using NetTopologySuite.LinearReferencing;
 using Mapsui;
 using Mapsui.Extensions;
 using Mapsui.Layers;
-using Mapsui.Nts;
 using Mapsui.Rendering.Skia;
 using Mapsui.Styles;
 using SkiaSharp;
@@ -28,24 +27,15 @@ internal sealed class MapAnnotationLayer : Layer
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
     private IFeature[]? _features;
 
-    private const string CrossingCardField = "map_crossing_card";
-    private IFeature[] _conceptualFeatures = [];
-    private MPoint[] _conceptualAnchors = [];
-    private static readonly Lazy<int> ConceptualSymbolId = new(() =>
-    {
-        using Stream resource = typeof(MapAnnotationLayer).Assembly.GetManifestResourceStream(
-            "CableRoutePlanner.UI.Assets.conceptual-overhead.svg")
-            ?? throw new InvalidOperationException("Conceptual crossing symbol resource is missing.");
-        MemoryStream bitmap = new();
-        resource.CopyTo(bitmap);
-        bitmap.Position = 0;
-        return BitmapRegistry.Instance.Register(bitmap);
-    });
+    private (MPoint Anchor, SymbolStyle Span)[] _crossings = [];
+    private const double CrossingRadiusPixels = 28;
+    private const double PictogramOffsetPixels = 17;
+    private const double PictogramSizePixels = 22;
+    private static readonly Lazy<int> CrossingSpan = new(() => RegisterCrossingImage("conceptual-overhead.svg"));
+    private static readonly Lazy<int> CrossingPictogram = new(() => RegisterCrossingImage("overhead-masts.svg"));
 
     private readonly Func<Viewport>? _viewport;
     private MPoint[] _waypoints = [];
-
-    internal double CoveredTop { get; set; }
 
     internal Func<DataPackageInfo>? CurrentPackage { get; set; }
     internal Func<double>? CurrentRotation { get; set; }
@@ -56,49 +46,67 @@ internal sealed class MapAnnotationLayer : Layer
         Style = null;
     }
 
+    private static int RegisterCrossingImage(string name)
+    {
+        using Stream resource = typeof(MapAnnotationLayer).Assembly.GetManifestResourceStream($"CableRoutePlanner.UI.Assets.{name}")
+            ?? throw new InvalidOperationException($"Crossing symbol resource {name} is missing.");
+        MemoryStream bitmap = new();
+        resource.CopyTo(bitmap);
+        bitmap.Position = 0;
+        return BitmapRegistry.Instance.Register(bitmap);
+    }
+
     public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution)
     {
         Viewport current = _viewport?.Invoke() ?? new Viewport { Rotation = CurrentRotation?.Invoke() ?? 0 };
         Viewport viewport = current with { Resolution = resolution };
-        IEnumerable<IFeature> features = _conceptualFeatures.Concat(_features ?? base.GetFeatures(box, resolution));
-        return Layout(StableLabels(features, resolution, viewport.Rotation), viewport);
+        IEnumerable<IFeature> features = _features ?? base.GetFeatures(box, resolution);
+        return CrossingSigns(viewport).Concat(Layout(StableLabels(features, resolution, viewport.Rotation), viewport));
     }
 
     internal void SetConceptualRoute(RouteAlternative? route)
     {
-        _conceptualFeatures = route is { ConceptualCrossings.Count: > 0 } ? CrossingFeatures(route) : [];
-        _conceptualAnchors = _conceptualFeatures.Where(feature => feature[CrossingCardField] is true)
-            .Select(feature => feature.Extent!.Centroid).ToArray();
+        _crossings = route is { ConceptualCrossings.Count: > 0 } ? CrossingSpans(route) : [];
         DataHasChanged();
     }
 
-    private static IFeature[] CrossingFeatures(RouteAlternative route)
+    private static (MPoint, SymbolStyle)[] CrossingSpans(RouteAlternative route)
     {
         LineString line = new(route.Geometry.Select(MapsuiMapAdapter.Project).ToArray());
         LocationIndexedLine indexed = new(line);
-        List<IFeature> features = [];
-        foreach (ConceptualRoadCrossing crossing in route.ConceptualCrossings!)
+        return route.ConceptualCrossings!.Select(crossing =>
         {
             Coordinate location = MapsuiMapAdapter.Project(crossing.Location);
-            MPoint anchor = new(location.X, location.Y);
             LineSegment segment = indexed.Project(location).GetSegment(line);
-            PointFeature marker = new(anchor);
-            marker[OrderField] = -1;
-            marker.Styles.Add(new SymbolStyle
+            return (new MPoint(location.X, location.Y), new SymbolStyle
             {
                 SymbolType = SymbolType.Image,
-                BitmapId = ConceptualSymbolId.Value,
+                BitmapId = CrossingSpan.Value,
                 RotateWithMap = true,
                 SymbolRotation = -segment.Angle * 180 / Math.PI
             });
-            PointFeature card = new(anchor);
-            card[OrderField] = -1;
-            card[CrossingCardField] = true;
-            card.Styles.Add(ConceptualCrossingCardSymbol.CreateStyle());
-            features.Add(marker);
-            features.Add(card);
+        }).ToArray();
+    }
+
+    private IEnumerable<IFeature> CrossingSigns(Viewport viewport)
+    {
+        List<MPoint> visibleIcons = [];
+        foreach ((MPoint anchor, SymbolStyle span) in _crossings)
+        {
+            // Image offsets use screen axes. Keep the sign upright on the normal through the midpoint.
+            double angle = (span.SymbolRotation + viewport.Rotation) * Math.PI / 180;
+            Offset offset = new(Math.Sin(angle) * PictogramOffsetPixels, Math.Cos(angle) * PictogramOffsetPixels);
+            MPoint pixel = viewport.WorldToScreen(anchor.X, anchor.Y);
+            MPoint center = new(pixel.X + offset.X, pixel.Y - offset.Y);
+            PointFeature marker = new(anchor);
+            marker.Styles.Add(span);
+            if (!visibleIcons.Any(other => Math.Abs(other.X - center.X) < PictogramSizePixels && Math.Abs(other.Y - center.Y) < PictogramSizePixels))
+            {
+                marker.Styles.Add(new SymbolStyle { SymbolType = SymbolType.Image, BitmapId = CrossingPictogram.Value, SymbolOffset = offset });
+                visibleIcons.Add(center);
+            }
+            yield return marker;
         }
-        return features.ToArray();
     }
 
     internal void SetFeatures(IFeature[] features)
@@ -167,12 +175,15 @@ internal sealed class MapAnnotationLayer : Layer
         Dictionary<(string? Text, string? Family, double Size, bool Bold, bool Italic), SKRect> measurements = [];
         double resolution = viewport.Resolution;
         double rotation = viewport.Rotation;
-        MRect? screen = viewport.Width > 0 && viewport.Height > 0 ? new(0, Math.Min(CoveredTop, viewport.Height), viewport.Width, viewport.Height) : null;
         List<MRect> protectedSymbols = [];
-        if (_conceptualAnchors.Length > 0)
+        if (_crossings.Length > 0)
         {
-            protectedSymbols.AddRange(_conceptualAnchors.Select(anchor => ConceptualCrossingCardSymbol.MastBoundsAt(
-                viewport.WorldToScreen(anchor.X, anchor.Y))));
+            foreach ((MPoint anchor, _) in _crossings)
+            {
+                MPoint pixel = viewport.WorldToScreen(anchor.X, anchor.Y);
+                protectedSymbols.Add(new(pixel.X - CrossingRadiusPixels, pixel.Y - CrossingRadiusPixels,
+                    pixel.X + CrossingRadiusPixels, pixel.Y + CrossingRadiusPixels));
+            }
             foreach (MPoint point in _waypoints)
             {
                 MPoint pin = viewport.WorldToScreen(point.X, point.Y);
@@ -180,18 +191,6 @@ internal sealed class MapAnnotationLayer : Layer
                 protectedSymbols.Add(new(pin.X - pinRadiusPixels, pin.Y - pinRadiusPixels,
                     pin.X + pinRadiusPixels, pin.Y + pinRadiusPixels));
             }
-        }
-        Dictionary<MPoint, MPoint> column = CoveredTop > 0
-            ? ConceptualCrossingCardSymbol.ArrangeColumn(_conceptualAnchors.Select(anchor =>
-                viewport.WorldToScreen(anchor.X, anchor.Y)).ToArray(), screen, protectedSymbols) : [];
-        foreach ((MPoint pixel, MPoint center) in column)
-        {
-            MPoint start = viewport.ScreenToWorld(pixel.X, pixel.Y);
-            MPoint edge = ConceptualCrossingCardSymbol.LeftEdge(center);
-            MPoint end = viewport.ScreenToWorld(edge.X, edge.Y);
-            GeometryFeature leader = new(new LineString([new Coordinate(start.X, start.Y), new Coordinate(end.X, end.Y)]));
-            leader.Styles.Add(new VectorStyle { Line = new Pen(new Color(153, 127, 171), 1) });
-            yield return leader;
         }
         foreach (IFeature feature in features)
         {
@@ -203,19 +202,6 @@ internal sealed class MapAnnotationLayer : Layer
             List<IStyle> styles = [];
             foreach (IStyle style in feature.Styles)
             {
-                if (style is SymbolStyle && feature[CrossingCardField] is true)
-                {
-                    MPoint pixel = viewport.WorldToScreen(anchor.X, anchor.Y);
-                    if (column.TryGetValue(pixel, out MPoint? cardCenter))
-                    {
-                        styles.Add(ConceptualCrossingCardSymbol.CreateStyle(new Offset(cardCenter.X - pixel.X, pixel.Y - cardCenter.Y)));
-                    }
-                    else if (ConceptualCrossingCardSymbol.Place(pixel, screen, protectedSymbols) is { } card)
-                    {
-                        styles.Add(card);
-                    }
-                    continue;
-                }
                 if (style is SymbolStyle symbol && feature[SymbolRadiusPixelsField] is double symbolRadius
                     && symbol.Enabled && resolution >= symbol.MinVisible && resolution <= symbol.MaxVisible)
                 {

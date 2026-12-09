@@ -8,6 +8,7 @@
     <AvaloniaResource Include="Assets/app_icon.png" />
     <EmbeddedResource Include="Assets/underpass.svg" />
     <EmbeddedResource Include="Assets/conceptual-overhead.svg" />
+    <EmbeddedResource Include="Assets/overhead-masts.svg" />
     <EmbeddedResource Include="Assets/metro.svg" />
     <ProjectReference Include="../CableRoutePlanner.ViewModels/CableRoutePlanner.ViewModels.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />

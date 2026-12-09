@@ -753,7 +753,6 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         {
             _routes.Features = Array.Empty<IFeature>();
             _routeExtentShown = false;
-            _annotations.CoveredTop = 0;
         }
         else
         {
@@ -793,33 +792,23 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     public void FitCrossingRoute(RouteAlternative route, double coveredTop)
     {
         Viewport viewport = _control.Map.Navigator.Viewport;
-        const double pinMargin = 18;
+        const double markerMargin = 28;
         double height = viewport.Height - coveredTop;
-        if (viewport.Width <= pinMargin * 2 || height <= pinMargin * 2)
+        if (viewport.Width <= markerMargin * 2 || height <= markerMargin * 2)
         {
             return;
         }
         // Measure in screen axes so the same fit works with a rotated map.
         MPoint[] points = route.Geometry.Select(Project).Select(p => viewport.WorldToScreen(p.X, p.Y)).ToArray();
         MRect box = new(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
-        int crossings = route.ConceptualCrossings?.Count ?? 0;
-        double besideCard = viewport.Width - ConceptualCrossingCardSymbol.SideClearancePixels;
-        bool useColumn = crossings > 1 && height >= crossings * ConceptualCrossingCardSymbol.RowHeightPixels
-            && besideCard > 2 * pinMargin;
-        double availableWidth = useColumn ? besideCard : viewport.Width;
-        double scale = Math.Max(box.Width / (availableWidth - 2 * pinMargin), box.Height / (height - 2 * pinMargin));
+        double scale = Math.Max(box.Width / (viewport.Width - 2 * markerMargin), box.Height / (height - 2 * markerMargin));
         if (scale <= 0)
         {
             return;
         }
-        if (crossings == 1 && box.Width / scale + 2 * pinMargin <= besideCard)
-        {
-            availableWidth = besideCard;
-        }
         MPoint middle = viewport.ScreenToWorld(box.Centroid.X, box.Centroid.Y);
         Viewport centered = viewport with { CenterX = middle.X, CenterY = middle.Y, Resolution = viewport.Resolution * scale };
-        MPoint camera = centered.ScreenToWorld(viewport.Width - availableWidth / 2, height / 2);
-        _annotations.CoveredTop = coveredTop;
+        MPoint camera = centered.ScreenToWorld(viewport.Width / 2, height / 2);
         _control.Map.Navigator.CenterOnAndZoomTo(camera, centered.Resolution);
         _control.RefreshGraphics();
     }

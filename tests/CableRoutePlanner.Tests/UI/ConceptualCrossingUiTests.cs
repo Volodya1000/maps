@@ -26,7 +26,7 @@ public sealed class ConceptualCrossingUiTests
     [InlineData(366, 620)]
     [InlineData(412, 860)]
     [InlineData(1100, 780)]
-    public async Task SelectedSyntheticProposalShowsDistinctMarkerLegendAndSeparateStatistics(int width, int height)
+    public async Task SelectedProposalShowsCompactSignAndMastDetailsInRouteStatistics(int width, int height)
     {
         MapFeature ring = ConceptualCrossingTests.Ring();
         MapFeature forest = TestData.Polygon(2, TerrainKind.Forest, 65, 65, 215, 215);
@@ -53,15 +53,12 @@ public sealed class ConceptualCrossingUiTests
             Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(vm.RouteChoices).Name);
             Assert.Empty(vm.Elevation!.RouteName);
             Assert.Equal("Воздушный переход (две мачты по 9 м)", vm.Status);
-            Assert.Contains("Воздушных переходов: 1", vm.MetricsText, StringComparison.Ordinal);
+            Assert.Contains("Воздушный переход (две мачты по 9 м) × 1", vm.MetricsText, StringComparison.Ordinal);
             Assert.DoesNotContain("Подтверждённых переходов", vm.MetricsText, StringComparison.Ordinal);
             Assert.DoesNotContain("2D", Assert.Single(vm.RouteChoices).LengthText, StringComparison.Ordinal);
-            Assert.DoesNotContain("Воздушный переход", vm.MetricsText, StringComparison.Ordinal);
-            Assert.DoesNotContain("Мачта 9 м", vm.MetricsText, StringComparison.Ordinal);
-            TextBlock legend = view.FindControl<TextBlock>("ConceptualCrossingLegend")!;
-            Assert.True(legend.IsVisible);
-            Assert.Equal("Воздушный переход (две мачты по 9 м)", legend.Text);
-            string[] cardText = Assert.IsType<StackPanel>(legend.Parent).GetVisualDescendants()
+            TextBlock metrics = view.FindControl<TextBlock>("RouteMetrics")!;
+            Assert.Equal(vm.MetricsText, metrics.Text);
+            string[] cardText = Assert.IsType<StackPanel>(metrics.Parent).GetVisualDescendants()
                 .OfType<TextBlock>().Select(text => text.Text ?? "").ToArray();
             Assert.DoesNotContain(cardText, text => text.Contains("проектный кандидат", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(cardText, text => text.Contains("Проектный воздушный кандидат", StringComparison.OrdinalIgnoreCase));
@@ -70,22 +67,19 @@ public sealed class ConceptualCrossingUiTests
             Layer annotations = Assert.Single(map.Map.Layers.OfType<Layer>());
             Viewport viewport = map.Map.Navigator.Viewport;
             Mapsui.IFeature[] markers = annotations.GetFeatures(viewport.ToExtent(), viewport.Resolution).ToArray();
-            Assert.Contains(markers, feature => feature.Styles.OfType<SymbolStyle>().Any(style => style.SymbolType == SymbolType.Image));
-            IFeature card = Assert.Single(Cards(markers));
+            IFeature sign = Assert.Single(CrossingSigns(markers));
             if (handle.IsVisible)
             {
-                Border toolbar = view.GetVisualDescendants().OfType<Border>().Single(border => border.Classes.Contains("map-toolbar", StringComparer.Ordinal));
-                double toolbarBottom = toolbar.TranslatePoint(new Avalonia.Point(0, toolbar.Bounds.Height), map)!.Value.Y;
-                MPoint anchor = viewport.WorldToScreen(card.Extent!.Centroid.X, card.Extent.Centroid.Y);
-                double centerY = anchor.Y - Assert.Single(card.Styles.OfType<SymbolStyle>()).SymbolOffset.Y;
-                Assert.InRange(centerY - 30, toolbarBottom, viewport.Height - 60);
+                MapOverlayControlsView overlay = view.FindControl<MapOverlayControlsView>("MapOverlay")!;
+                MPoint anchor = viewport.WorldToScreen(sign.Extent!.Centroid.X, sign.Extent.Centroid.Y);
+                Assert.InRange(anchor.Y, overlay.ToolbarBottom, viewport.Height);
             }
             Assert.DoesNotContain(markers, feature => feature.Styles.OfType<LabelStyle>()
                 .Any(label => label.GetLabelText(feature)?.StartsWith("Воздушный переход", StringComparison.Ordinal) == true));
             vm.SelectedRoute = null;
             HeadlessTouch.Present();
-            Assert.False(legend.IsVisible);
-            Assert.Empty(Cards(annotations.GetFeatures(map.Map.Navigator.Viewport.ToExtent(), 1)));
+            Assert.DoesNotContain("две мачты", metrics.Text, StringComparison.Ordinal);
+            Assert.Empty(CrossingSigns(annotations.GetFeatures(map.Map.Navigator.Viewport.ToExtent(), 1)));
         }
         finally
         {
@@ -100,93 +94,71 @@ public sealed class ConceptualCrossingUiTests
     [InlineData(180)]
     [InlineData(270)]
     [InlineData(317)]
-    public async Task CrossingCardStaysHorizontalBelowMastsDuringZoomRotationAndPan(double rotation)
+    public async Task CrossingSignKeepsItsSizeAndStaysBesideTheSpanDuringZoomRotationAndPan(double rotation)
     {
         RouteAlternative route = Assert.Single(await ConceptualCrossingTests.Planner(ConceptualCrossingTests.Ring())
             .PlanAsync([TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
-        using MapAnnotationLayer annotations = new();
+        using MapAnnotationLayer annotations = new() { CurrentRotation = () => rotation };
         annotations.SetFeatures([]);
         annotations.SetConceptualRoute(route);
         NetTopologySuite.Geometries.Coordinate coordinate = MapsuiMapAdapter.Project(route.ConceptualCrossings![0].Location);
         MPoint anchor = new(coordinate.X, coordinate.Y);
-        IFeature[] features = annotations.GetFeatures(new MRect(0, 0, 1, 1), 1).ToArray();
-        IFeature card = Assert.Single(Cards(features));
-        IFeature mast = Assert.Single(features, feature => feature.Styles.OfType<SymbolStyle>()
-            .Any(symbol => symbol.RotateWithMap));
-        using MemoryLayer cardLayer = new() { Features = [card], Style = null };
-        using MemoryLayer mastLayer = new() { Features = [mast], Style = null };
-        Viewport centered = new(anchor.X, anchor.Y, 1, 0, 500, 360);
-        using SKBitmap reference = MapAnnotationRenderingTests.Render(centered, cardLayer);
-        using SKData snapshot = reference.Encode(SKEncodedImageFormat.Png, 100);
-        MapAnnotationRenderingTests.SaveEvidence($"overhead-card-reference-{rotation}.png", snapshot.ToArray());
-        SKRectI referenceBounds = InkBounds(reference);
-        Assert.InRange(referenceBounds.Width, 220, 260);
-        Assert.InRange(referenceBounds.Height, 54, 64);
-        // Both text rows and the small road/mast silhouette must actually render.
-        Assert.True(CountPixels(reference, new SKRectI(193, 223, 299, 237), IsPurple) > 20);
-        Assert.True(CountPixels(reference, new SKRectI(193, 244, 320, 263), IsGray) > 20);
-        Assert.True(CountPixels(reference, new SKRectI(137, 220, 183, 268), IsPurple) > 40);
-        Assert.True(CountPixels(reference, new SKRectI(137, 220, 183, 268), IsGray) > 30);
+        Viewport centered = new(anchor.X, anchor.Y, 1, rotation, 200, 160);
+        IFeature crossing = Assert.Single(CrossingSigns(annotations.GetFeatures(centered.ToExtent(), 1)));
+        SymbolStyle icon = Assert.Single(crossing.Styles.OfType<SymbolStyle>(), style => !style.RotateWithMap);
+        SymbolStyle span = Assert.Single(crossing.Styles.OfType<SymbolStyle>(), style => style.RotateWithMap);
+        using MemoryLayer iconLayer = new() { Features = [new PointFeature(anchor) { Styles = [icon] }], Style = null };
+        using MemoryLayer spanLayer = new() { Features = [new PointFeature(anchor) { Styles = [span] }], Style = null };
+        using SKBitmap iconImage = MapAnnotationRenderingTests.Render(centered, iconLayer);
+        SKRectI bounds = InkBounds(iconImage);
+        Assert.InRange(bounds.Width, 20, 24);
+        Assert.InRange(bounds.Height, 20, 24);
+        Assert.Contains(iconImage.Pixels, IsPurple);
+        Assert.Contains(iconImage.Pixels, IsGray);
+        using SKBitmap masts = MapAnnotationRenderingTests.Render(centered, spanLayer);
+        SKColor[] mastPixels = masts.Pixels;
+        Assert.DoesNotContain(iconImage.Pixels.Where((pixel, index) => pixel.Alpha > 10 && mastPixels[index].Alpha > 10), _ => true);
 
+        using SKBitmap reference = MapAnnotationRenderingTests.Render(centered, annotations);
+        SKRectI signBounds = InkBounds(reference);
         foreach (double resolution in new[] { 0.25, 1, 5, 20 })
         {
-            IFeature currentCard = Assert.Single(Cards(annotations.GetFeatures(new MRect(0, 0, 1, 1), resolution)));
-            Assert.Equal(anchor, currentCard.Extent!.Centroid);
-            Viewport viewport = centered with { Resolution = resolution, Rotation = rotation };
-            using SKBitmap turned = MapAnnotationRenderingTests.Render(viewport, cardLayer);
-            Assert.Equal(reference.Pixels, turned.Pixels);
-            using SKBitmap masts = MapAnnotationRenderingTests.Render(viewport, mastLayer);
-            Assert.True(InkBounds(masts).Bottom + 4 <= referenceBounds.Top);
-            SKColor[] mastPixels = masts.Pixels;
-            Assert.DoesNotContain(turned.Pixels.Where((pixel, index) => pixel.Alpha > 10 && mastPixels[index].Alpha > 10), _ => true);
+            Viewport viewport = centered with { Resolution = resolution };
+            IFeature sign = Assert.Single(CrossingSigns(annotations.GetFeatures(viewport.ToExtent(), resolution)));
+            Assert.Equal(anchor, sign.Extent!.Centroid);
+            using SKBitmap zoomed = MapAnnotationRenderingTests.Render(viewport, annotations);
+            Assert.Equal(reference.Pixels, zoomed.Pixels);
 
             Viewport panned = viewport with { CenterX = anchor.X + 30 * resolution, CenterY = anchor.Y - 20 * resolution };
-            using SKBitmap moved = MapAnnotationRenderingTests.Render(panned, cardLayer);
+            using SKBitmap moved = MapAnnotationRenderingTests.Render(panned, annotations);
             MPoint screen = panned.WorldToScreen(anchor.X, anchor.Y);
             SKRectI movedBounds = InkBounds(moved);
-            Assert.InRange(movedBounds.Left - (screen.X - 250 + referenceBounds.Left), -1, 1);
-            Assert.InRange(movedBounds.Top - (screen.Y - 180 + referenceBounds.Top), -1, 1);
-            // Fractional screen anchors may add one antialiased edge pixel.
-            Assert.InRange(movedBounds.Width - referenceBounds.Width, -1, 1);
-            Assert.InRange(movedBounds.Height - referenceBounds.Height, -1, 1);
+            Assert.InRange(movedBounds.Left - (screen.X - centered.Width / 2 + signBounds.Left), -1, 1);
+            Assert.InRange(movedBounds.Top - (screen.Y - centered.Height / 2 + signBounds.Top), -1, 1);
         }
-        using MemoryStream png = new Mapsui.Rendering.Skia.MapRenderer().RenderToBitmapStream(
-            centered with { Rotation = rotation }, [mastLayer, cardLayer], MapsuiStyleFactory.MapBackground);
-        MapAnnotationRenderingTests.SaveEvidence($"overhead-card-{rotation}.png", png.ToArray());
     }
 
     [AvaloniaFact]
-    public async Task MultipleCrossingCardsRecoverAfterZoomAndClearWithSelectedRoute()
+    public async Task ZoomSeparatesNearbySignsWithoutHidingEitherSpan()
     {
         RouteAlternative route = Assert.Single(await ConceptualCrossingTests.Planner(ConceptualCrossingTests.Ring())
             .PlanAsync([TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
         ConceptualRoadCrossing first = Assert.Single(route.ConceptualCrossings!);
-        ConceptualRoadCrossing second = first with { Location = TestData.P(700, 140) };
-        route = route with { ConceptualCrossings = [first, second] };
+        ConceptualRoadCrossing nearby = first with { Location = new GeoCoordinate(first.Location.Latitude, first.Location.Longitude + 0.0001) };
         using MapAnnotationLayer layer = new();
         layer.SetFeatures([]);
-        layer.SetConceptualRoute(route);
+        layer.SetConceptualRoute(route with { ConceptualCrossings = [first, nearby] });
         MRect box = new(0, 0, 1, 1);
-        IFeature[] separate = Cards(layer.GetFeatures(box, 1)).ToArray();
-        Assert.Equal(2, separate.Length);
-        Assert.All(route.ConceptualCrossings, crossing =>
-        {
-            NetTopologySuite.Geometries.Coordinate coordinate = MapsuiMapAdapter.Project(crossing.Location);
-            Assert.Contains(separate, card => card.Extent!.Centroid.Equals(new MPoint(coordinate.X, coordinate.Y)));
-        });
-        // Neither card may cover the other crossing's masts when zoomed out.
-        SymbolStyle[] closeCards = Cards(layer.GetFeatures(box, 20))
-            .Select(feature => Assert.Single(feature.Styles.OfType<SymbolStyle>())).ToArray();
-        Assert.Equal(2, closeCards.Length);
-        Assert.True(closeCards[0].SymbolOffset.Y * closeCards[1].SymbolOffset.Y < 0);
-        Assert.Equal(2, layer.GetFeatures(box, 20).Count(feature => feature.Styles.OfType<SymbolStyle>().Any(symbol => symbol.RotateWithMap)));
-        Assert.Equal(2, Cards(layer.GetFeatures(box, 1)).Count());
+        IFeature[] overview = layer.GetFeatures(box, 2).ToArray();
+        Assert.Single(CrossingSigns(overview));
+        Assert.Equal(2, overview.Count(feature => feature.Styles.OfType<SymbolStyle>().Any(style => style.RotateWithMap)));
+        Assert.Equal(2, CrossingSigns(layer.GetFeatures(box, 0.25)).Count());
         layer.SetConceptualRoute(null);
-        Assert.Empty(layer.GetFeatures(box, 1).SelectMany(feature => feature.Styles));
+        Assert.Empty(layer.GetFeatures(box, 2));
     }
 
     [AvaloniaFact]
-    public async Task BentRouteShowsEachMastAlongItsOwnLegAndCardInThePhoneViewport()
+    public async Task BentRouteShowsEachSpanAlongItsOwnLegWithAMidpointSign()
     {
         MapFeature first = TestData.Line(1, TerrainKind.Road, (180, 0), (180, 700));
         MapFeature second = TestData.Line(2, TerrainKind.Road, (0, 220), (700, 220));
@@ -209,12 +181,12 @@ public sealed class ConceptualCrossingUiTests
             SymbolStyle mast = Assert.Single(features.SelectMany(feature => feature.Styles.OfType<SymbolStyle>()),
                 style => style.RotateWithMap);
             Assert.InRange(Math.Abs(mast.SymbolRotation - (crossing.Witness.RoadId == 1 ? 0 : -90)), 0, 0.01);
-            Assert.Single(Cards(features));
+            Assert.Single(CrossingSigns(features));
         }
     }
 
     [AvaloniaFact]
-    public async Task PhoneOverviewShowsFiveSeparateCardsAfterBuildingTheMinskRoute()
+    public async Task PhoneOverviewKeepsAllFiveCrossingsOnTheMinskRoute()
     {
         using SavedRouteDirectory directory = new();
         using ServiceProvider services = TestApplication.CreateServices(TestData.RealData,
@@ -240,23 +212,20 @@ public sealed class ConceptualCrossingUiTests
             Assert.Equal(5, vm.SelectedRoute!.Metrics.ProposedOverheadCrossings);
             Mapsui.UI.Avalonia.MapControl map = shell.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
             MapAnnotationLayer layer = map.Map.Layers.OfType<MapAnnotationLayer>().Single();
-            MRect[] CardBounds()
-            {
-                Viewport viewport = map.Map.Navigator.Viewport;
-                return Cards(layer.GetFeatures(viewport.ToExtent(), viewport.Resolution)).Select(feature =>
-                {
-                    MPoint anchor = viewport.WorldToScreen(feature.Extent!.Centroid.X, feature.Extent.Centroid.Y);
-                    Offset offset = Assert.Single(feature.Styles.OfType<SymbolStyle>()).SymbolOffset;
-                    double x = anchor.X + offset.X, y = anchor.Y - offset.Y;
-                    return new MRect(x - 123, y - 30, x + 123, y + 30);
-                }).OrderBy(box => box.MinY).ToArray();
-            }
-            await HeadlessTouch.UntilAsync(() => CardBounds().Length == 5, "Five crossing cards must be visible on the phone map.");
-            MRect[] cards = CardBounds();
+            HeadlessTouch.Present();
             Viewport display = map.Map.Navigator.Viewport;
             MRect screen = new(0, 0, display.Width, display.Height);
-            Assert.All(cards, card => Assert.True(screen.Contains(card)));
-            Assert.All(cards.Zip(cards.Skip(1)), pair => Assert.False(pair.First.Intersects(pair.Second)));
+            IFeature[] signs = CrossingSigns(layer.GetFeatures(display.ToExtent(), display.Resolution)).ToArray();
+            Assert.Equal(5, signs.Length);
+            foreach (ConceptualRoadCrossing crossing in vm.SelectedRoute.ConceptualCrossings!)
+            {
+                NetTopologySuite.Geometries.Coordinate point = MapsuiMapAdapter.Project(crossing.Location);
+                IFeature sign = Assert.Single(signs, feature => feature.Extent!.Centroid.Equals(new MPoint(point.X, point.Y)));
+                MPoint pixel = display.WorldToScreen(point.X, point.Y);
+                Assert.True(screen.Contains(pixel));
+                Assert.Contains(sign.Styles.OfType<SymbolStyle>(), style => style.RotateWithMap);
+            }
+            Assert.Contains("Воздушный переход (две мачты по 9 м) × 5", vm.MetricsText, StringComparison.Ordinal);
         }
         finally
         {
@@ -264,16 +233,13 @@ public sealed class ConceptualCrossingUiTests
         }
     }
 
-    private static IEnumerable<IFeature> Cards(IEnumerable<IFeature> features) => features.Where(feature =>
+    private static IEnumerable<IFeature> CrossingSigns(IEnumerable<IFeature> features) => features.Where(feature =>
         feature.Styles.OfType<SymbolStyle>().Any(symbol => symbol.SymbolType == SymbolType.Image && !symbol.RotateWithMap));
 
     private static bool IsPurple(SKColor pixel) => pixel.Alpha > 200 && pixel.Red > pixel.Green + 20 && pixel.Blue > pixel.Green + 30;
 
     private static bool IsGray(SKColor pixel) => pixel.Alpha > 200 && pixel.Red is > 70 and < 180
         && Math.Abs(pixel.Red - pixel.Green) < 15 && Math.Abs(pixel.Red - pixel.Blue) < 15;
-
-    private static int CountPixels(SKBitmap bitmap, SKRectI box, Func<SKColor, bool> match) =>
-        Enumerable.Range(box.Top, box.Height).Sum(y => Enumerable.Range(box.Left, box.Width).Count(x => match(bitmap.GetPixel(x, y))));
 
     private static SKRectI InkBounds(SKBitmap bitmap)
     {
@@ -357,7 +323,7 @@ public sealed class ConceptualCrossingUiTests
         Assert.DoesNotContain(forbidden, clientText, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Воздушный переход (две мачты по 9 м)", vm.Status);
         Assert.Equal("Воздушный переход (две мачты по 9 м)", Assert.Single(vm.RouteChoices).Name);
-        Assert.Contains("Воздушных переходов: 1", vm.MetricsText, StringComparison.Ordinal);
+        Assert.Contains("Воздушный переход (две мачты по 9 м) × 1", vm.MetricsText, StringComparison.Ordinal);
         Assert.DoesNotContain("Подтверждённых переходов", vm.MetricsText, StringComparison.Ordinal);
         Assert.True(vm.SelectedRoute!.IsConceptual);
         Assert.Equal(original.Name, vm.SelectedRoute.Name);

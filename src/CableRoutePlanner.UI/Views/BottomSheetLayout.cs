@@ -9,8 +9,8 @@ public readonly record struct BottomSheetLayout(
 {
     private const double MobileBreakpoint = 760;
 
-    // Keep the two-line card below the map controls while the route report is open.
-    private const double CrossingMapHeight = 360;
+    // Leave room for the crossing and the map controls above the route statistics.
+    private const double CrossingMapHeight = 270;
 
     public static BottomSheetLayout Create(double width, double height, bool expanded, bool hasAirCrossing = false)
     {

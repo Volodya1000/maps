@@ -111,12 +111,6 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding SaveStatus}" TextWrapping="Wrap" />
                                 <local:RouteChoicesView DataContext="{Binding}" />
-                                <TextBlock
-                                    x:Name="ConceptualCrossingLegend"
-                                    Classes="conceptual-legend-title"
-                                    Text="Воздушный переход (две мачты по 9 м)"
-                                    TextWrapping="Wrap"
-                                    IsVisible="{Binding HasConceptualRoute}" />
                                 <local:RouteElevationView DataContext="{Binding}" />
                                 <StackPanel IsVisible="{Binding HasRoute}" Spacing="4">
                                     <CheckBox
@@ -128,7 +122,7 @@
                                         Text="Круг — пересечение; линия — общий участок."
                                         TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Classes="route-metrics" Text="{Binding MetricsText}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="RouteMetrics" Classes="route-metrics" Text="{Binding MetricsText}" TextWrapping="Wrap" />
                                 <Button Content="К прокладке →" IsVisible="{Binding ShowTrackingPanel}" Click="ShowTraversal" />
                                 <local:RouteVerticesView DataContext="{Binding}" />
                             </StackPanel>

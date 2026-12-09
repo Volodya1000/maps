@@ -5,6 +5,8 @@ namespace CableRoutePlanner.ViewModels;
 
 public static class RouteMetricsFormatter
 {
+    internal const string ConceptualCrossingLabel = "Воздушный переход (две мачты по 9 м)";
+
     public static string Format(RouteAlternative route, RoutingOptions options)
     {
         RouteMetrics metrics = route.Metrics;
@@ -19,14 +21,14 @@ public static class RouteMetricsFormatter
             $"Пересечения дорог: {route.RoadCrossingEvents?.Count ?? metrics.RoadCrossings}",
             $"Пересечений железнодорожных путей: {metrics.RailwayCrossings}",
             $"Разрешённых водных переходов: {metrics.ApprovedWaterCrossings}",
-            $"Переходов по мостам: {metrics.PotentialBridgeCrossings}",
-            $"Кандидатов по газопроводам: {metrics.PotentialGasPipelineCrossings}",
-            $"Взвешенная стоимость: {metrics.WeightedCost:N0} усл. м"
+            $"Переходов по мостам: {metrics.PotentialBridgeCrossings}"
         ]);
-        if (metrics.ProposedOverheadCrossings is { } proposed)
+        if (metrics.ProposedOverheadCrossings is int proposed && proposed > 0)
         {
-            lines.Add($"Воздушных переходов: {proposed}");
+            lines.Add($"{ConceptualCrossingLabel} × {proposed}");
         }
+        lines.Add($"Кандидатов по газопроводам: {metrics.PotentialGasPipelineCrossings}");
+        lines.Add($"Взвешенная стоимость: {metrics.WeightedCost:N0} усл. м");
         if (route.RoadCrossingEvents is not null)
         {
             foreach (IGrouping<RoadCrossingKind, RoadCrossingEvent> crossings in route.RoadCrossingEvents

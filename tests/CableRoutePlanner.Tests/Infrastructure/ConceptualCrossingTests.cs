@@ -162,7 +162,7 @@ public sealed class ConceptualCrossingTests
         Assert.Null(new TerrainEvaluator([Ring()], projection).Evaluate(
             projection.Forward(route.Geometry[0]), projection.Forward(route.Geometry[^1])));
         string report = ViewModels.RouteMetricsFormatter.Format(route, TestData.Options);
-        Assert.Contains("Воздушных переходов: 1", report, StringComparison.Ordinal);
+        Assert.Contains("Воздушный переход (две мачты по 9 м) × 1", report, StringComparison.Ordinal);
         Assert.DoesNotContain("Подтверждённых переходов", report, StringComparison.Ordinal);
     }
 
