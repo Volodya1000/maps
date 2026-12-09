@@ -5,7 +5,9 @@ using Mapsui.Styles;
 using SkiaSharp;
 using System.Collections.Concurrent;
 using CableRoutePlanner.Domain;
-using Mapsui.Nts;
+using Mapsui.Extensions;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.LinearReferencing;
 
 namespace CableRoutePlanner.UI.MapAdapters;
 
@@ -36,38 +38,53 @@ internal sealed class MapAnnotationLayer : Layer
         return BitmapRegistry.Instance.Register(bitmap);
     });
 
-    public MapAnnotationLayer() : base("Подписи и знаки карты")
+    private readonly Func<Viewport>? _viewport;
+    private MPoint[] _waypoints = [];
+
+    public MapAnnotationLayer(Func<Viewport>? viewport = null) : base("Подписи и знаки карты")
     {
+        _viewport = viewport;
         Style = null;
     }
 
     public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution) =>
-        Layout(StableLabels(_conceptualFeatures.Concat(_features ?? base.GetFeatures(box, resolution))), resolution, _conceptualAnchors);
+        Layout(StableLabels(_conceptualFeatures.Concat(_features ?? base.GetFeatures(box, resolution))), resolution);
 
     internal void SetConceptualRoute(RouteAlternative? route)
     {
-        _conceptualFeatures = (route?.ConceptualCrossings ?? []).SelectMany(crossing =>
+        _conceptualFeatures = route is { ConceptualCrossings.Count: > 0 } ? CrossingFeatures(route) : [];
+        _conceptualAnchors = _conceptualFeatures.Where(feature => feature[CollisionRadiusField] is double)
+            .Select(feature => feature.Extent!.Centroid).ToArray();
+        DataHasChanged();
+    }
+
+    private static IFeature[] CrossingFeatures(RouteAlternative route)
+    {
+        LineString line = new(route.Geometry.Select(MapsuiMapAdapter.Project).ToArray());
+        LocationIndexedLine indexed = new(line);
+        List<IFeature> features = [];
+        foreach (ConceptualRoadCrossing crossing in route.ConceptualCrossings!)
         {
-            GeometryFeature marker = new(new NetTopologySuite.Geometries.Point(MapsuiMapAdapter.Project(crossing.Location)));
+            Coordinate location = MapsuiMapAdapter.Project(crossing.Location);
+            MPoint anchor = new(location.X, location.Y);
+            LineSegment segment = indexed.Project(location).GetSegment(line);
+            PointFeature marker = new(anchor);
             marker[OrderField] = -1;
-            NetTopologySuite.Geometries.Coordinate start = MapsuiMapAdapter.Project(route!.Geometry[0]);
-            NetTopologySuite.Geometries.Coordinate end = MapsuiMapAdapter.Project(route.Geometry[^1]);
             marker.Styles.Add(new SymbolStyle
             {
                 SymbolType = SymbolType.Image,
                 BitmapId = ConceptualSymbolId.Value,
                 RotateWithMap = true,
-                SymbolRotation = -Math.Atan2(end.Y - start.Y, end.X - start.X) * 180 / Math.PI
+                SymbolRotation = -segment.Angle * 180 / Math.PI
             });
-            PointFeature card = new(marker.Extent!.Centroid);
+            PointFeature card = new(anchor);
             card[OrderField] = -1;
             card[CollisionRadiusField] = ConceptualCrossingCardSymbol.CollisionRadiusPixels;
             card.Styles.Add(ConceptualCrossingCardSymbol.CreateStyle());
-            return new IFeature[] { marker, card };
-        }).ToArray();
-        _conceptualAnchors = _conceptualFeatures.Where(feature => feature[CollisionRadiusField] is double)
-            .Select(feature => feature.Extent!.Centroid).ToArray();
-        DataHasChanged();
+            features.Add(marker);
+            features.Add(card);
+        }
+        return features.ToArray();
     }
 
     internal void SetFeatures(IFeature[] features)
@@ -122,9 +139,25 @@ internal sealed class MapAnnotationLayer : Layer
         }
     }
 
-    internal static IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution,
-        IReadOnlyList<MPoint>? crossingAnchors = null)
+    internal void SetWaypoints(IEnumerable<MPoint> points) => _waypoints = points.ToArray();
+
+    private IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution)
     {
+        Viewport viewport = (_viewport?.Invoke() ?? new Viewport()) with { Resolution = resolution };
+        MRect? screen = viewport.Width > 0 && viewport.Height > 0 ? new(0, 0, viewport.Width, viewport.Height) : null;
+        List<MRect> protectedSymbols = [];
+        if (_conceptualAnchors.Length > 0)
+        {
+            protectedSymbols.AddRange(_conceptualAnchors.Select(anchor => ConceptualCrossingCardSymbol.MastBoundsAt(
+                viewport.WorldToScreen(anchor.X, anchor.Y))));
+            foreach (MPoint point in _waypoints)
+            {
+                MPoint pin = viewport.WorldToScreen(point.X, point.Y);
+                const double pinRadiusPixels = 14;
+                protectedSymbols.Add(new(pin.X - pinRadiusPixels, pin.Y - pinRadiusPixels,
+                    pin.X + pinRadiusPixels, pin.Y + pinRadiusPixels));
+            }
+        }
         List<(MPoint Center, double Radius)> occupied = [];
         foreach (IFeature feature in features)
         {
@@ -149,21 +182,24 @@ internal sealed class MapAnnotationLayer : Layer
                     styles.Add(style);
                     continue;
                 }
-                // Protect every crossing's masts, including ones whose card
-                // was suppressed. The circular bound stays safe at any map angle.
-                if (style is SymbolStyle && crossingAnchors?.Any(other => !other.Equals(anchor)
-                    && Math.Sqrt(Math.Pow(anchor.X - other.X, 2) + Math.Pow(anchor.Y - other.Y, 2))
-                        < ConceptualCrossingCardSymbol.MastClearanceRadiusPixels * resolution) == true)
+                IStyle visible = style;
+                if (style is SymbolStyle)
                 {
-                    continue;
+                    MPoint pixel = viewport.WorldToScreen(anchor.X, anchor.Y);
+                    SymbolStyle? placed = ConceptualCrossingCardSymbol.Place(pixel, screen, protectedSymbols);
+                    if (placed is null)
+                    {
+                        continue;
+                    }
+                    visible = placed;
                 }
-                if (occupied.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
+                else if (occupied.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
                     + Math.Pow(anchor.Y - other.Center.Y, 2)) < (radiusPixels + other.Radius) * resolution))
                 {
                     continue;
                 }
                 occupied.Add((anchor, radiusPixels));
-                styles.Add(style);
+                styles.Add(visible);
             }
             // Keep cached labels available for the next frame and zoom level.
             PointFeature copy = new(anchor) { Styles = styles };

@@ -238,10 +238,12 @@ internal sealed class SurfaceDetourSearch(TerrainEvaluator evaluator, Envelope b
     {
         List<Geometry> blocked = [];
         long coordinates = 0;
+        Envelope? rectangle = area.IsRectangle ? area.EnvelopeInternal : null;
         foreach (TerrainObstacle obstacle in obstacles)
         {
             ct.ThrowIfCancellationRequested();
-            Geometry clipped = obstacle.Geometry.Intersection(area);
+            Geometry clipped = rectangle?.Covers(obstacle.Geometry.EnvelopeInternal) == true
+                ? obstacle.Geometry : obstacle.Geometry.Intersection(area);
             ct.ThrowIfCancellationRequested();
             if (clipped.IsEmpty)
             {

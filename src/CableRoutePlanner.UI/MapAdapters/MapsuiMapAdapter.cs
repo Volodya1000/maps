@@ -54,7 +54,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private readonly OfflineRasterLayer? _tiledBase;
 
-    private readonly MapAnnotationLayer _annotations = new();
+    private readonly MapAnnotationLayer _annotations;
 
     private readonly MemoryLayer _routes = new("Маршруты")
     {
@@ -160,6 +160,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
+        _annotations = new(() => control.Map.Navigator.Viewport);
         _geodata = geodata;
         _base = new MemoryLayer("Офлайн OSM")
         {
@@ -189,8 +190,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             }
             _annotations.DataSource = new MapAnnotationFeatureProvider(geodata);
         }
-        control.Map.Layers.Add(_annotations);
         control.Map.Layers.Add(_routes);
+        control.Map.Layers.Add(_annotations);
         control.Map.Layers.Add(_progress);
         control.Map.Layers.Add(_roadContacts);
         control.Map.Layers.Add(_routeVertices);
@@ -630,6 +631,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public void SetPoints(IReadOnlyList<WaypointRow> points)
     {
         _waypoints = points.ToArray();
+        _annotations.SetWaypoints(_waypoints.Select(point => Project(point.Coordinate)).Select(c => new MPoint(c.X, c.Y)));
         RenderPoints(_waypoints);
     }
 
@@ -755,8 +757,10 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             double east = coordinates.Max(point => point.X);
             double south = coordinates.Min(point => point.Y);
             double north = coordinates.Max(point => point.Y);
-            // 15% padding, at least 100 projected metres, keeps short routes away from the edge.
-            double padding = Math.Max(100, Math.Max(east - west, north - south) * 0.15);
+            // Leave the mast sign and waypoint pins distinguishable on a short phone route.
+            double span = Math.Max(east - west, north - south);
+            double padding = selected.ConceptualCrossings is { Count: 1 }
+                ? Math.Max(4, span * 0.05) : Math.Max(selected.IsConceptual ? 12 : 100, span * 0.15);
             _routeExtentShown = true;
             _cameraWasUsed = true;
             _control.Map.Navigator.ZoomToBox(new MRect(west - padding, south - padding, east + padding, north + padding));

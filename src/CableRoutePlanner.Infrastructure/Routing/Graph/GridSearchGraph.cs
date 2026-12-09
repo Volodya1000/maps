@@ -2,6 +2,7 @@ using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
+using NetTopologySuite.Index.Strtree;
 
 namespace CableRoutePlanner.Infrastructure.Routing;
 
@@ -26,7 +27,12 @@ internal sealed class GridSearchGraph : IRoutingGraph
     private readonly Dictionary<int, double> _fromStart;
     private readonly Dictionary<int, double> _toEnd;
     private readonly Dictionary<int, List<(int Id, double Cost)>> _portalConnections = [];
-    private readonly Dictionary<int, List<(int Id, double Cost)>> _gridToPortals = [];
+    // Index the same 17 x 17 connector windows in integer grid space. Distant
+    // entrances need no terrain overlays until A* reaches their neighbourhood.
+    private readonly STRtree<int> _entranceWindows = new();
+    private readonly Dictionary<int, int> _gridInsertionPositions = [];
+    private readonly Dictionary<int, Dictionary<int, double>> _entranceLinks = [];
+    private readonly CancellationToken _cancellationToken;
     private readonly double? _direct;
     private int _rejectedConnections;
 
@@ -40,6 +46,7 @@ internal sealed class GridSearchGraph : IRoutingGraph
         TerrainEvaluator evaluator, GridEdgeEvaluationCache edges, CancellationToken cancellationToken,
         ILogger? logger = null, Guid calculationId = default, int legIndex = 0)
     {
+        _cancellationToken = cancellationToken;
         _start = start;
         _destination = destination;
         _mesh = mesh;
@@ -70,22 +77,29 @@ internal sealed class GridSearchGraph : IRoutingGraph
         ConnectPortals(portals, fromStart, toEnd, cancellationToken);
         double? direct = _start.Distance(_destination) <= _mesh.CellSizeMetres * MaximumDirectConnectionCells
             ? Cost(_start, _destination) : null;
-        if (logger is not null)
-        {
-            int portalGridConnections = _gridToPortals.Values.Sum(connections => connections.Count);
-            int portalEdges = _portalConnections.Values.Sum(connections => connections.Count) - portalGridConnections;
-            RoutingLog.GraphConnectionsLog(logger, calculationId, Profile.Name, legIndex,
-                fromStart.Count, toEnd.Count, _portalNodes.Length, portalGridConnections, portalEdges,
-                _rejectedConnections, direct is not null);
-        }
         if ((fromStart.Count == 0 || toEnd.Count == 0) && direct is null)
         {
+            LogConnections(logger, calculationId, legIndex, fromStart.Count, toEnd.Count, direct);
             throw new PlanningException(
                 $"Точка не соединяется с узлами сетки {_mesh.CellSizeMetres:F0} м. "
                 + "Это может быть препятствие либо ограничение разрешения сетки; физическая непроходимость не доказана.",
                 PlanningErrorReason.GridConnectionUnavailable);
         }
         return (fromStart, toEnd, direct);
+    }
+
+    internal void LogConnections(ILogger logger, Guid calculationId, int legIndex) =>
+        LogConnections(logger, calculationId, legIndex, _fromStart.Count, _toEnd.Count, _direct);
+
+    private void LogConnections(ILogger? logger, Guid calculationId, int legIndex, int start, int end, double? direct)
+    {
+        if (logger?.IsEnabled(LogLevel.Debug) == true)
+        {
+            int gridLinks = _entranceLinks.Values.Sum(links => links.Count);
+            int portalEdges = _portalConnections.Values.Sum(links => links.Count) - gridLinks;
+            RoutingLog.GraphConnectionsLog(logger, calculationId, Profile.Name, legIndex,
+                start, end, _portalNodes.Length, gridLinks, portalEdges, _rejectedConnections, direct is not null);
+        }
     }
 
     public Coordinate GetCoordinate(int id) => id == StartNodeId
@@ -113,6 +127,10 @@ internal sealed class GridSearchGraph : IRoutingGraph
         { yield return (DestinationNodeId, finish); }
         if (nodeId >= _portalStartId)
         {
+            if (_gridInsertionPositions.ContainsKey(nodeId))
+            {
+                MaterializeEntrance(nodeId);
+            }
             if (_portalConnections.TryGetValue(nodeId, out List<(int Id, double Cost)>? connections))
             {
                 foreach ((int neighbour, double cost) in connections)
@@ -121,14 +139,16 @@ internal sealed class GridSearchGraph : IRoutingGraph
             yield break;
         }
 
-        if (_gridToPortals.TryGetValue(nodeId, out List<(int Id, double Cost)>? portalLinks))
-        {
-            foreach ((int portalId, double portalCost) in portalLinks)
-            { yield return (portalId, portalCost); }
-        }
-
         int column = nodeId % _mesh.Columns;
         int row = nodeId / _mesh.Columns;
+        foreach (int portalId in _entranceWindows.Query(new Envelope(column, column, row, row)).Order())
+        {
+            if (MaterializeEntrance(portalId).TryGetValue(nodeId, out double cost))
+            {
+                yield return (portalId, cost);
+            }
+        }
+
         for (int dy = -1; dy <= 1; dy++)
         {
             for (int dx = -1; dx <= 1; dx++)
@@ -240,16 +260,28 @@ internal sealed class GridSearchGraph : IRoutingGraph
         {
             ConnectEndpointToPortal(portal, _destination, portalId, toEnd, cancellationToken);
         }
-        foreach (KeyValuePair<int, double> connection in Connect(portal, cancellationToken))
+        int column = (int)Math.Round((portal.X - _mesh.Minimum.X) / _mesh.CellSizeMetres);
+        int row = (int)Math.Round((portal.Y - _mesh.Minimum.Y) / _mesh.CellSizeMetres);
+        _entranceWindows.Insert(new Envelope(column - ConnectionRadiusCells, column + ConnectionRadiusCells,
+            row - ConnectionRadiusCells, row + ConnectionRadiusCells), portalId);
+        _gridInsertionPositions[portalId] = _portalConnections.GetValueOrDefault(portalId)?.Count ?? 0;
+    }
+
+    private Dictionary<int, double> MaterializeEntrance(int portalId)
+    {
+        if (!_entranceLinks.TryGetValue(portalId, out Dictionary<int, double>? links))
         {
-            AddPortalConnection(portalId, connection.Key, connection.Value);
-            if (!_gridToPortals.TryGetValue(connection.Key, out List<(int Id, double Cost)>? reverse))
+            links = Connect(GetCoordinate(portalId), _cancellationToken);
+            _entranceLinks.Add(portalId, links);
+            if (!_portalConnections.TryGetValue(portalId, out List<(int Id, double Cost)>? neighbours))
             {
-                reverse = [];
-                _gridToPortals[connection.Key] = reverse;
+                neighbours = [];
+                _portalConnections.Add(portalId, neighbours);
             }
-            reverse.Add((portalId, connection.Value));
+            // Preserve the original tie order, including entrances shared by underground edges.
+            neighbours.InsertRange(_gridInsertionPositions[portalId], links.Select(link => (link.Key, link.Value)));
         }
+        return links;
     }
 
     /// <summary>Preserves narrow mapped access when an eligible portal and endpoint have no intervening grid node.</summary>

@@ -59,7 +59,7 @@ internal sealed class EnclosedRoadProposal
         {
             return TryCreateFallback(points, terrain, line, loaded, options, pathfinder, ct);
         }
-        foreach (TerrainObstacle road in terrain.Index.Query(loaded).OrderBy(road => road.Id))
+        foreach (TerrainObstacle road in terrain.Index.Query(line.EnvelopeInternal).OrderBy(road => road.Id))
         {
             ct.ThrowIfCancellationRequested();
             if (road.Kind != TerrainKind.Road
@@ -165,10 +165,7 @@ internal sealed class EnclosedRoadProposal
             }
             GeoCoordinate[] endpoints = [points[leg - 1], points[leg]];
             LineString segment = new(endpoints.Select(terrain.Projection.Forward).ToArray());
-            if (!AddFallbackContacts(endpoints, terrain, segment, options, proposals, ct))
-            {
-                return null;
-            }
+            AddFallbackContacts(endpoints, terrain, segment, options, proposals, ct);
         }
         if (proposals.Count == 0 || terrain.Index.Query(line.EnvelopeInternal).Any(obstacle =>
             obstacle.Kind == TerrainKind.ApprovedCrossing
@@ -192,7 +189,7 @@ internal sealed class EnclosedRoadProposal
         IGridPathfinder pathfinder, CancellationToken ct)
     {
         List<Coordinate> route = [line.GetCoordinateN(0)];
-        SurfaceDetourSearch surface = SurfaceDetourSearch.ForRoute(evaluator, loaded, options.MaxNodes, line.Coordinates, ct);
+        SurfaceDetourSearch? surface = null;
         RouteGeometryPostProcessor postProcessor = new(evaluator, evaluator.Terrain, loaded);
         for (int vertex = 1; vertex < line.NumPoints; vertex++)
         {
@@ -236,6 +233,7 @@ internal sealed class EnclosedRoadProposal
                     route.Add(to);
                     continue;
                 }
+                surface ??= SurfaceDetourSearch.ForRoute(evaluator, loaded, options.MaxNodes, line.Coordinates, ct);
                 List<Coordinate>? detour = surface.FindPath(from, to, CostProfile.Defaults[0], pathfinder, ct);
                 if (surface.ResourceLimited)
                 {
@@ -255,7 +253,7 @@ internal sealed class EnclosedRoadProposal
         return route;
     }
 
-    private static bool AddFallbackContacts(IReadOnlyList<GeoCoordinate> points, PreparedTerrainData terrain,
+    private static void AddFallbackContacts(IReadOnlyList<GeoCoordinate> points, PreparedTerrainData terrain,
         LineString line, RoutingOptions options, List<EnclosedRoadProposal> proposals, CancellationToken ct)
     {
         foreach (TerrainObstacle road in terrain.Index.Query(line.EnvelopeInternal).OrderBy(road => road.Id))
@@ -266,10 +264,6 @@ internal sealed class EnclosedRoadProposal
                 continue;
             }
             Geometry intersection = road.Geometry.Intersection(line);
-            if (intersection.Dimension != Dimension.Point)
-            {
-                return false;
-            }
             foreach (Point contact in TerrainRules.PointComponents(intersection))
             {
                 if (RoadContactAnalyzer.AllowsDirectSurfaceCrossing(road.RoadAttributes, road.Geometry, line, contact)
@@ -284,17 +278,17 @@ internal sealed class EnclosedRoadProposal
                 }
                 if (!RoadContactAnalyzer.IsTransverse(road.Geometry, line, contact, overhead: true))
                 {
-                    return false;
+                    // A tangent or a spur endpoint grants no crossing. Ground routing
+                    // can still go around it between the witnessed road contacts.
+                    continue;
                 }
                 EnclosedRoadProposal proposal = new(road, contact, terrain, EnclosureReason.RoadAfterConventionalSearch,
                     RoadContactAnalyzer.ContactBoundary(road.Geometry, contact));
-                if (!ConceptualCrossingPolicy.MatchesSavedGeometry(proposal.Crossing, points))
+                if (ConceptualCrossingPolicy.MatchesSavedGeometry(proposal.Crossing, points))
                 {
-                    return false;
+                    proposals.Add(proposal);
                 }
-                proposals.Add(proposal);
             }
         }
-        return true;
     }
 }

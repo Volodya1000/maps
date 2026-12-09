@@ -1,3 +1,4 @@
+using Mapsui;
 using Mapsui.Styles;
 using SkiaSharp;
 
@@ -17,14 +18,53 @@ internal static class ConceptualCrossingCardSymbol
     internal static double CollisionRadiusPixels { get; } = Math.Sqrt(
         Math.Pow(WidthPixels / 2 + 2, 2) + Math.Pow(TopOffsetPixels + HeightPixels + 2, 2));
 
-    internal static double MastClearanceRadiusPixels => CollisionRadiusPixels + MastRadiusPixels;
+    internal static MRect MastBoundsAt(MPoint anchor) => new(
+        anchor.X - MastRadiusPixels, anchor.Y - MastRadiusPixels,
+        anchor.X + MastRadiusPixels, anchor.Y + MastRadiusPixels);
 
-    internal static SymbolStyle CreateStyle() => new()
+    // Prefer the reference position below the masts. A crowded junction or
+    // the edge of the screen can leave space on a different side of the sign.
+    private static readonly Offset[] Placements =
+    [
+        new(0, -CenterOffsetPixels), new(0, CenterOffsetPixels),
+        new(WidthPixels / 2 + TopOffsetPixels, 0), new(-WidthPixels / 2 - TopOffsetPixels, 0),
+        new(WidthPixels / 2, -CenterOffsetPixels), new(-WidthPixels / 2, -CenterOffsetPixels),
+        new(WidthPixels / 2, CenterOffsetPixels), new(-WidthPixels / 2, CenterOffsetPixels)
+    ];
+
+    internal static SymbolStyle? Place(MPoint anchor, MRect? screen, List<MRect> occupied)
+    {
+        foreach (Offset offset in Placements)
+        {
+            double x = anchor.X + offset.X;
+            // A centred card may miss the screen edge by just a few pixels.
+            // Keep the attachment within the card when sliding it into view.
+            if (offset.X == 0 && screen is not null && screen.Width >= WidthPixels + 4)
+            {
+                x = Math.Clamp(x, screen.MinX + WidthPixels / 2 + 2, screen.MaxX - WidthPixels / 2 - 2);
+                if (Math.Abs(x - anchor.X) > WidthPixels / 2)
+                {
+                    continue;
+                }
+            }
+            double y = anchor.Y - offset.Y;
+            MRect bounds = new(x - WidthPixels / 2 - 2, y - HeightPixels / 2 - 2,
+                x + WidthPixels / 2 + 2, y + HeightPixels / 2 + 2);
+            if ((screen is null || screen.Contains(bounds)) && !occupied.Any(bounds.Intersects))
+            {
+                occupied.Add(bounds);
+                return CreateStyle(new Offset(x - anchor.X, offset.Y));
+            }
+        }
+        return null;
+    }
+
+    internal static SymbolStyle CreateStyle(Offset? offset = null) => new()
     {
         SymbolType = SymbolType.Image,
         BitmapId = RegisteredBitmap.Value,
         RotateWithMap = false,
-        SymbolOffset = new Offset(0, -CenterOffsetPixels),
+        SymbolOffset = offset ?? Placements[0],
         MaxVisible = double.MaxValue
     };
 
@@ -41,17 +81,17 @@ internal static class ConceptualCrossingCardSymbol
         canvas.DrawRoundRect(bounds, 8, 8, paint);
         DrawIcon(canvas);
 
-        using SKTypeface titleFont = SKTypeface.FromFamilyName("DejaVu Sans",
-            SKFontStyleWeight.Medium, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
-        using SKTypeface detailFont = SKTypeface.FromFamilyName("DejaVu Sans");
+        // Android and Windows need not install the Linux desktop font. Select
+        // a system face with Cyrillic glyphs; Skia also accepts a null default face.
+        using SKTypeface? detailFont = SKTypeface.FromFamilyName("DejaVu Sans")
+            ?? SKFontManager.Default.MatchCharacter('В');
         paint.Style = SKPaintStyle.Fill;
         paint.Color = new SKColor(101, 64, 127);
-        paint.Typeface = titleFont;
+        paint.Typeface = detailFont;
         paint.TextSize = 14;
-        paint.FakeBoldText = titleFont.FontStyle.Weight < (int)SKFontStyleWeight.Medium;
+        paint.FakeBoldText = true;
         canvas.DrawText("Воздушный переход", 66, 25, paint);
         paint.Color = new SKColor(119, 117, 128);
-        paint.Typeface = detailFont;
         paint.TextSize = 12;
         paint.FakeBoldText = false;
         canvas.DrawText("2 мачты по 9 м", 66, 44, paint);

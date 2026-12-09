@@ -156,11 +156,42 @@ public sealed class ConceptualCrossingUiTests
             Assert.Contains(separate, card => card.Extent!.Centroid.Equals(new MPoint(coordinate.X, coordinate.Y)));
         });
         // Neither card may cover the other crossing's masts when zoomed out.
-        Assert.Empty(Cards(layer.GetFeatures(box, 20)));
+        SymbolStyle[] closeCards = Cards(layer.GetFeatures(box, 20))
+            .Select(feature => Assert.Single(feature.Styles.OfType<SymbolStyle>())).ToArray();
+        Assert.Equal(2, closeCards.Length);
+        Assert.True(closeCards[0].SymbolOffset.Y * closeCards[1].SymbolOffset.Y < 0);
         Assert.Equal(2, layer.GetFeatures(box, 20).Count(feature => feature.Styles.OfType<SymbolStyle>().Any(symbol => symbol.RotateWithMap)));
         Assert.Equal(2, Cards(layer.GetFeatures(box, 1)).Count());
         layer.SetConceptualRoute(null);
         Assert.Empty(layer.GetFeatures(box, 1).SelectMany(feature => feature.Styles));
+    }
+
+    [AvaloniaFact]
+    public async Task BentRouteShowsEachMastAlongItsOwnLegAndCardInThePhoneViewport()
+    {
+        MapFeature first = TestData.Line(1, TerrainKind.Road, (180, 0), (180, 700));
+        MapFeature second = TestData.Line(2, TerrainKind.Road, (0, 220), (700, 220));
+        GeoCoordinate[] points = [TestData.P(100, 140), TestData.P(260, 140), TestData.P(260, 300)];
+        RouteAlternative route = Assert.Single(await ConceptualCrossingTests.Planner(first, second)
+            .PlanAsync(points, TestData.Options, default));
+        Viewport viewport = new();
+        using MapAnnotationLayer layer = new(() => viewport);
+        layer.SetConceptualRoute(route);
+        layer.SetFeatures([]);
+        ConceptualRoadCrossing[] crossings = route.ConceptualCrossings!.ToArray();
+        Assert.Equal(2, crossings.Length);
+        foreach (ConceptualRoadCrossing crossing in crossings)
+        {
+            NetTopologySuite.Geometries.Coordinate point = MapsuiMapAdapter.Project(crossing.Location);
+            viewport = new(point.X, point.Y, 0.25, 45, 392, 250);
+            MPoint anchor = new(point.X, point.Y);
+            IFeature[] features = layer.GetFeatures(viewport.ToExtent(), viewport.Resolution)
+                .Where(feature => feature.Extent!.Centroid.Equals(anchor)).ToArray();
+            SymbolStyle mast = Assert.Single(features.SelectMany(feature => feature.Styles.OfType<SymbolStyle>()),
+                style => style.RotateWithMap);
+            Assert.InRange(Math.Abs(mast.SymbolRotation - (crossing.Witness.RoadId == 1 ? 0 : -90)), 0, 0.01);
+            Assert.Single(Cards(features));
+        }
     }
 
     private static IEnumerable<IFeature> Cards(IEnumerable<IFeature> features) => features.Where(feature =>

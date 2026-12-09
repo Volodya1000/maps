@@ -130,6 +130,10 @@ internal sealed class RouteGeometryBuilder
                         Edges.EvaluationCount, false);
                     throw;
                 }
+                finally
+                {
+                    graph?.LogConnections(_logger, _calculationId, leg);
+                }
             }
             // Smooth the grid path first, then impose the mapped bridge alignment.
             // The latter remains part of the engineering geometry and is not collapsed.

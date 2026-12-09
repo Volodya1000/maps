@@ -11,6 +11,47 @@ namespace CableRoutePlanner.Tests;
 public sealed class OverheadFallbackTests
 {
     [Theory]
+    [InlineData(53.946718, 27.502435, 53.946688, 27.502921, "way/63073246")]
+    [InlineData(53.943613, 27.502893, 53.944128, 27.502835, "way/63073256")]
+    public async Task PhoneScreenshotPairCrossesTheMappedRoad(double lat1, double lon1,
+        double lat2, double lon2, string road)
+    {
+        GridRoutePlanner planner = new(new SqliteGeodataRepository(TestData.RealData), new GridGenerator(),
+            new AStarGridPathfinder(), NullLogger<GridRoutePlanner>.Instance);
+        GeoCoordinate[] points = [new(lat1, lon1), new(lat2, lon2)];
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(points, new RoutingOptions(), default));
+        Assert.Equal(road, Assert.Single(route.ConceptualCrossings!).Witness.SourceId);
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        Assert.InRange(route.Geometry[0].DistanceTo(points[0]), 0, 0.01);
+        Assert.InRange(route.Geometry[^1].DistanceTo(points[1]), 0, 0.01);
+        route.ValidateConceptualCrossings();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FiveCrossingsOnOneLegPreserveSeparateRoadsAndGroundAccess(bool sideRoad)
+    {
+        List<MapFeature> roads = Enumerable.Range(1, 5).Select(id => Road(id, 70 + 45 * id)).ToList();
+        MapFeature spur = TestData.Line(6, TerrainKind.Road, (180, 140), (180, 185));
+        if (sideRoad)
+        {
+            roads.Add(spur);
+        }
+        GeoCoordinate[] points = [TestData.P(80, 140), TestData.P(330, 140)];
+        RouteAlternative route = Assert.Single(await ConceptualCrossingTests.Planner(roads.ToArray())
+            .PlanAsync(points, TestData.Options, default));
+        Assert.Equal(5, route.Metrics.ProposedOverheadCrossings);
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5 }, route.ConceptualCrossings!.Select(c => c.Witness.RoadId));
+        if (sideRoad)
+        {
+            LineString geometry = new(route.Geometry.Select(p => new Coordinate(p.Longitude, p.Latitude)).ToArray());
+            Assert.False(geometry.Intersects(new NetTopologySuite.IO.WKBReader().Read(spur.Wkb)));
+        }
+        route.ValidateConceptualCrossings();
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SparseSearchBudgetCountsLocalGeometryAndPreservesIncompleteSearch(bool nearby)
