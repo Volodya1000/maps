@@ -1,0 +1,51 @@
+{
+  "environment": "Linux Cloud; public Minsk fixture; OS file cache uncontrolled",
+  "measurementStage": "own-name signature implementation; before final area=no importer regression fix",
+  "queries": 248,
+  "measurements": {
+    "firstSearchMilliseconds": 85.4766,
+    "warmCount": 247,
+    "warmP50Milliseconds": 1.1102,
+    "warmP95Milliseconds": 7.7608,
+    "allocatedBytes": 42879840,
+    "peakWorkingSetBytes": 66936832
+  },
+  "sqliteBytes": 1077248,
+  "sqliteSha256": "6f77293e571d21348a9302dc9266d4a798395363786050d8a2515bcfa93f4e7c",
+  "searchIndexBytes": 393216,
+  "gzipLevel6Bytes": 515405,
+  "counts": {
+    "House": 600,
+    "Street": 49
+  },
+  "tokenRows": 1764,
+  "notMeasured": [
+    "physical Android",
+    "Windows 7 VM",
+    "Windows x64 runtime",
+    "full Belarus",
+    "controlled cold disk reads",
+    "APK/ZIP country delta"
+  ],
+  "pairedLegacyBaseline": {
+    "sqliteBytes": 684032,
+    "gzipLevel6Bytes": 355675
+  },
+  "initialIndexIncreasePercent": {
+    "raw": 57.49,
+    "gzip": 44.91,
+    "scope": "same small Minsk fixture only; no country extrapolation"
+  },
+  "exactHouseReviewFix": {
+    "sqliteBytes": 1085440,
+    "gzipLevel6Bytes": 522469,
+    "typedHouseNumberTokenRows": 596,
+    "additionalRawBytesFromInitialIndex": 8192,
+    "additionalGzipBytesFromInitialIndex": 7064,
+    "increasePercentFromLegacy": {
+      "raw": 58.68,
+      "gzip": 46.9
+    },
+    "latencyMemoryForThisFix": "not measured; initial timing fields above belong to the preceding implementation"
+  }
+}

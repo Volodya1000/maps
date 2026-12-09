@@ -1,5 +1,6 @@
 """Country acquisition and CI contracts, using only local synthetic bytes."""
 
+import ast
 import copy
 import gzip
 import hashlib
@@ -22,6 +23,32 @@ from tools.GeodataPreparation import country_data as country
 
 
 class CountryDataTests(unittest.TestCase):
+    def test_every_local_converter_dependency_is_a_country_cache_input(self):
+        root = Path(__file__).resolve().parents[2]
+        inputs = set(country.INPUTS)
+        self.assertIn("tools/GeodataPreparation/forest_attributes.py", inputs)
+        for relative in country.INPUTS:
+            if not relative.endswith(".py"):
+                continue
+            for node in ast.walk(ast.parse((root / relative).read_text())):
+                names = (
+                    [alias.name for alias in node.names]
+                    if isinstance(node, ast.Import)
+                    else [node.module]
+                    if isinstance(node, ast.ImportFrom) and node.module
+                    else []
+                )
+                for name in names:
+                    dependency = (
+                        "tools/GeodataPreparation/" + name.replace(".", "/") + ".py"
+                    )
+                    if (root / dependency).is_file():
+                        self.assertIn(
+                            dependency,
+                            inputs,
+                            f"{relative} imports an untracked converter input",
+                        )
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

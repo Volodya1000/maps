@@ -80,7 +80,9 @@ public sealed class MapPerformanceTests
         IProvider annotationProvider = Assert.IsAssignableFrom<IProvider>(annotationLayer.DataSource);
         IFeature[] labels = (await annotationProvider.GetFeaturesAsync(new FetchInfo(
             new MSection(new MRect(x, y, x + 1000, y + 1000), 4)))).ToArray();
-        Assert.Equal(SettlementNames, labels.Select(feature => Assert.Single(feature.Styles.OfType<LabelStyle>()).GetLabelText(feature)));
+        Assert.Equal(SettlementNames, labels.Where(feature => feature[MapAnnotationLayer.LabelKeyField] is string key
+            && key.StartsWith("settlement/", StringComparison.Ordinal))
+            .Select(feature => Assert.Single(feature.Styles.OfType<LabelStyle>()).GetLabelText(feature)));
     }
 
     [AvaloniaFact]

@@ -2,6 +2,8 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- Preserve per-test progress if the outer timeout prevents TRX completion. -->
+    <VSTestVerbosity Condition="'$(VSTestVerbosity)' == ''">normal</VSTestVerbosity>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/CableRoutePlanner.UI/CableRoutePlanner.UI.csproj" />
@@ -17,6 +19,7 @@
   <ItemGroup>
     <Content Include="Fixtures/Elevation/**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/RoutingBaseline/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures/CityMap/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/Underpasses/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/routing-contact-contract.json" Link="Fixtures/routing-contact-contract.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/SourceRouting/*.json.gz" CopyToOutputDirectory="PreserveNewest" />

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using Mapsui;
@@ -27,6 +28,7 @@ internal sealed class GeodataFeatureProvider(IGeodataRepository geodata) : IProv
 
     public async Task<IEnumerable<IFeature>> GetFeaturesAsync(FetchInfo fetchInfo)
     {
+        Stopwatch stopwatch = Stopwatch.StartNew();
         MRect extent = fetchInfo.Extent;
         (double west, double south) = SphericalMercator.ToLonLat(extent.MinX, extent.MinY);
         (double east, double north) = SphericalMercator.ToLonLat(extent.MaxX, extent.MaxY);
@@ -41,6 +43,7 @@ internal sealed class GeodataFeatureProvider(IGeodataRepository geodata) : IProv
             includeAnnotations: false);
         if (prepared.Length > 0 && Interlocked.Exchange(ref _readyAnnounced, 1) == 0)
         {
+            Console.WriteLine($"CRP_STARTUP stage=first-map-features elapsedMs={stopwatch.ElapsedMilliseconds}");
             // Android routes stdout to logcat for the offline-map startup smoke test.
             Console.WriteLine(
                 $"CRP_OFFLINE_MAP_READY region={geodata.Info.RegionId} features={prepared.Length} mode=raster-tiles");

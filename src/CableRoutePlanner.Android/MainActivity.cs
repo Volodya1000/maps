@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Android.App;
 using Android.Content.PM;
 using Avalonia;
@@ -111,14 +112,20 @@ public sealed class MainActivity : AvaloniaMainActivity<PlannerApplication>
             Console.WriteLine($"CRP_OFFLINE_MAP_PREPARATION {message}");
             progress.Report(message);
         });
+        Stopwatch total = Stopwatch.StartNew();
+        Stopwatch stage = Stopwatch.StartNew();
         try
         {
             await PrepareElevationAsync(directory, observedProgress, ct);
+            Console.WriteLine($"CRP_STARTUP stage=dem elapsedMs={stage.ElapsedMilliseconds}");
+            stage.Restart();
             Stream sourceManifest = Assets!.Open("Data/manifest.json");
             using StreamReader reader = new(sourceManifest);
             string manifest = await reader.ReadToEndAsync(ct);
             await BundledGeodataInstaller.InstallAsync(directory, manifest,
                 Assets.List("Data")!, name => Assets.Open("Data/" + name), observedProgress, ct);
+            Console.WriteLine($"CRP_STARTUP stage=geodata-install elapsedMs={stage.ElapsedMilliseconds}");
+            Console.WriteLine($"CRP_STARTUP stage=data-total elapsedMs={total.ElapsedMilliseconds}");
             Console.WriteLine($"CRP_OFFLINE_MAP_PREPARED directory={directory}");
         }
         catch (Exception error)

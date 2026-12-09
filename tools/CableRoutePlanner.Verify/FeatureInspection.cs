@@ -36,6 +36,11 @@ internal static class FeatureInspection
                     conflicts = road.Conflicts,
                     sourceTags = road.SourceTags
                 } : null,
+                forestAttributes = feature.ForestAttributes is { } forest ? new
+                {
+                    leafType = forest.LeafType.ToString(),
+                    sourceId = forest.SourceId
+                } : null,
                 underpassRoadIds = feature.UnderpassRoadIds,
                 underpassTopology = feature.UnderpassTopology is { } topology ? new
                 {

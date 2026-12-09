@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.Persistence;
 using Microsoft.Data.Sqlite;
@@ -9,7 +10,7 @@ using Xunit;
 
 namespace CableRoutePlanner.Tests;
 
-public sealed class BundledGeodataInstallerTests
+public sealed partial class BundledGeodataInstallerTests
 {
     private static readonly IProgress<string> Progress = new InlineProgress(_ => { });
 
@@ -71,6 +72,120 @@ public sealed class BundledGeodataInstallerTests
         byte[] expected = ReadDatabase(installed);
         string manifest = ReadManifest(installed);
         await BundledGeodataInstaller.InstallAsync(installed.DirectoryPath, manifest, [], File.OpenRead, Progress, default);
+        await AssertPackageAsync(installed.DirectoryPath, expected, manifest);
+    }
+
+    [Fact]
+    public async Task VerifiedPackageReopensWithoutReadingDatabaseContents()
+    {
+        using TemporaryDirectory directory = new();
+        using SqliteGeodataFixture source = new();
+        byte[] expected = ReadDatabase(source);
+        string manifest = ReadManifest(source);
+        await InstallBytesAsync(directory.DirectoryPath, expected, manifest);
+        // A new installer/repository must reuse persisted validation, even with no
+        // database read access. Metadata remains available under this exclusive lock.
+        using (FileStream exclusive = new(Path.Combine(directory.DirectoryPath, "geodata.sqlite"),
+            FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await BundledGeodataInstaller.InstallAsync(directory.DirectoryPath, manifest, [], File.OpenRead, Progress, default);
+            SqliteGeodataRepository repository = new(directory.DirectoryPath);
+            Assert.Equal("synthetic-test-only", repository.Info.RegionId);
+        }
+        await AssertPackageAsync(directory.DirectoryPath, expected, manifest);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedVerifiedDatabaseIsRejectedAndRepaired(bool sameLength)
+    {
+        using TemporaryDirectory directory = new();
+        using SqliteGeodataFixture source = new();
+        byte[] expected = ReadDatabase(source);
+        string manifest = ReadManifest(source);
+        await InstallBytesAsync(directory.DirectoryPath, expected, manifest);
+        string database = Path.Combine(directory.DirectoryPath, "geodata.sqlite");
+        DateTime previousWrite = File.GetLastWriteTimeUtc(database);
+        await File.WriteAllBytesAsync(database, sameLength ? new byte[expected.Length] : [1, 2, 3]);
+        File.SetLastWriteTimeUtc(database, previousWrite.AddSeconds(2));
+        Assert.Throws<PlanningException>(() => new SqliteGeodataRepository(directory.DirectoryPath));
+        await InstallBytesAsync(directory.DirectoryPath, expected, manifest);
+        await AssertPackageAsync(directory.DirectoryPath, expected, manifest);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not-json")]
+    [InlineData("{}")]
+    [InlineData("{\"Version\":999}")]
+    public async Task MissingOrInvalidValidationReceiptRepairsCorruptPackage(string? receipt)
+    {
+        using TemporaryDirectory directory = new();
+        using SqliteGeodataFixture source = new();
+        byte[] expected = ReadDatabase(source);
+        string manifest = ReadManifest(source);
+        await InstallBytesAsync(directory.DirectoryPath, expected, manifest);
+        string path = Path.Combine(directory.DirectoryPath, ".geodata-validated.json");
+        if (receipt is null)
+        {
+            File.Delete(path);
+        }
+        else
+        {
+            await File.WriteAllTextAsync(path, receipt);
+        }
+        await File.WriteAllBytesAsync(Path.Combine(directory.DirectoryPath, "geodata.sqlite"), [1, 2, 3]);
+        Assert.Throws<PlanningException>(() => new SqliteGeodataRepository(directory.DirectoryPath));
+        await InstallBytesAsync(directory.DirectoryPath, expected, manifest);
+        using FileStream exclusive = new(Path.Combine(directory.DirectoryPath, "geodata.sqlite"),
+            FileMode.Open, FileAccess.Read, FileShare.None);
+        SqliteGeodataRepository repository = new(directory.DirectoryPath);
+        Assert.Equal("synthetic-test-only", repository.Info.RegionId);
+    }
+
+    [Fact]
+    public async Task ValidationReceiptCannotAuthorizeDifferentManifestChecksum()
+    {
+        using TemporaryDirectory directory = new();
+        using SqliteGeodataFixture source = new();
+        byte[] expected = ReadDatabase(source);
+        string manifest = ReadManifest(source);
+        await InstallBytesAsync(directory.DirectoryPath, expected, manifest);
+        JsonObject changed = JsonNode.Parse(manifest)!.AsObject();
+        changed["database_sha256"] = new string('0', 64);
+        await File.WriteAllTextAsync(Path.Combine(directory.DirectoryPath, "manifest.json"), changed.ToJsonString());
+        Assert.Throws<PlanningException>(() => new SqliteGeodataRepository(directory.DirectoryPath));
+        await InstallBytesAsync(directory.DirectoryPath, expected, manifest);
+        await AssertPackageAsync(directory.DirectoryPath, expected, manifest);
+    }
+
+    [Fact]
+    public async Task DatabaseChangedDuringValidationIsRepairedBeforeReuse()
+    {
+        using SqliteGeodataFixture installed = new();
+        byte[] expected = ReadDatabase(installed);
+        string manifest = ReadManifest(installed);
+        bool changed = false;
+        IProgress<string> progress = new InlineProgress(message =>
+        {
+            if (!changed && message == "Проверка целостности карты…")
+            {
+                changed = true;
+                using SqliteConnection connection = new(new SqliteConnectionStringBuilder
+                {
+                    DataSource = Path.Combine(installed.DirectoryPath, "geodata.sqlite"),
+                    Pooling = false
+                }.ToString());
+                connection.Open();
+                using SqliteCommand command = connection.CreateCommand();
+                command.CommandText = "PRAGMA user_version=123";
+                command.ExecuteNonQuery();
+            }
+        });
+        // The valid SQLite edit happens after hashing, so integrity_check alone
+        // cannot certify that the installed file still has the bundled checksum.
+        await InstallBytesAsync(installed.DirectoryPath, expected, manifest, progress);
         await AssertPackageAsync(installed.DirectoryPath, expected, manifest);
     }
 

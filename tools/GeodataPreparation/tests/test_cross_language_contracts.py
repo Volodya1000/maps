@@ -16,6 +16,7 @@ from typing import get_args
 from shapely.geometry import box, mapping
 
 from tools.GeodataPreparation.terrain_kinds import TerrainKind
+from tools.GeodataPreparation.tests.test_forest_attributes import write_forests
 from tools.split_android_map import split_package
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -100,7 +101,7 @@ def write_osm(path):
         (
             {"natural": "wetland"},
             {"natural": "water"},
-            {"natural": "wood"},
+            {"natural": "wood", "leaf_type": "mixed"},
             {"landuse": "farmland"},
             {"building": "yes"},
         )
@@ -109,6 +110,50 @@ def write_osm(path):
         points = [node(x, 500), node(x + 20, 500), node(x + 20, 520), node(x, 520)]
         way([*points, points[0]], tags)
     node(700, 700, {"place": "town", "name": "Contract town"})
+    node(750, 730, {"place": "village", "name:ru": "Ёлки", "name:be": "Елкі"})
+    line(
+        [(770, 730), (800, 730)],
+        {
+            "highway": "pedestrian",
+            "name:ru": "Лесная улица",
+            "name:be": "Лясная вуліца",
+            "addr:village": "Ёлки",
+        },
+    )
+    node(
+        785,
+        730,
+        {
+            "addr:street": "Лесная улица",
+            "addr:village": "Ёлки",
+            "addr:housenumber": "12А корп. 2",
+        },
+    )
+    for index in range(105):
+        x = 20 + 4 * index
+        line(
+            [(x, 820), (x + 1, 820)],
+            {
+                "highway": "pedestrian",
+                "name": f"Тестовая {index}",
+                "addr:village": "Позняя",
+            },
+        )
+    late = [node(700, 820), node(710, 820), node(710, 830), node(700, 830)]
+    way(
+        [*late, late[0]],
+        {"place": "village", "name": "Позняя", "landuse": "residential"},
+    )
+    for index, number in enumerate([*range(1001, 1106), 8]):
+        node(
+            20 + 4 * index,
+            890,
+            {
+                "addr:city": "Минск",
+                "addr:street": "8 Марта",
+                "addr:housenumber": str(number),
+            },
+        )
     ET.ElementTree(osm).write(path, encoding="utf-8", xml_declaration=True)
 
 
@@ -150,7 +195,333 @@ class CrossLanguageContracts(unittest.TestCase):
         run("dotnet", str(VERIFY), "--inspect-features", str(package), str(output))
         return json.loads(output.read_text(encoding="utf-8"))
 
-    def test_python_reader_preserves_road_attributes_links_and_source_topology(self):
+    def inspect_search(self, package, query):
+        output = self.folder / "place-search.json"
+        queries = self.folder / "place-queries.json"
+        queries.write_text(json.dumps([query]), encoding="utf-8")
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--inspect-place-search",
+            str(package),
+            str(queries),
+            str(output),
+        )
+        return json.loads(output.read_text(encoding="utf-8"))["searches"][0]
+
+    def test_python_address_package_is_searchable_with_shipped_reader(self):
+        manifest = json.loads(
+            (self.package / "manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["search_index_version"], 1)
+        loaded = self.inspect_search(self.package, "№ 12а к 2 вул. Лясная Ёлки")
+        self.assertEqual(loaded["availability"], "Available")
+        self.assertEqual(len(loaded["results"]), 1)
+        address = loaded["results"][0]
+        self.assertEqual(address["kind"], "House")
+        self.assertEqual(address["houseNumber"], "12А корп. 2")
+        self.assertEqual(address["context"], "Ёлки")
+        self.assertGreater(address["wkbBytes"], 0)
+        self.assertTrue(address["markerInBounds"])
+
+        typo = self.inspect_search(self.package, "Ляснаа Ёлки")
+        self.assertEqual([item["kind"] for item in typo["results"]], ["Street"])
+        self.assertEqual(self.inspect_search(self.package, "Лясная 999")["results"], [])
+        shutil.copytree(self.package, self.folder / "legacy")
+        with closing(
+            sqlite3.connect(self.folder / "legacy" / "geodata.sqlite")
+        ) as connection:
+            connection.executescript(
+                "DROP TABLE search_tokens; DROP TABLE search_places; DROP TABLE search_metadata;"
+            )
+        legacy = self.inspect_search(self.folder / "legacy", "Лясная")
+        self.assertEqual(legacy, {"availability": "MissingIndex", "results": []})
+
+    def test_late_named_settlement_precedes_more_than_one_hundred_context_matches(self):
+        result = self.inspect_search(self.package, "позняя")
+        self.assertEqual(len(result["results"]), 20)
+        self.assertEqual(result["results"][0]["kind"], "Settlement")
+        self.assertEqual(result["results"][0]["name"], "Позняя")
+
+    def test_late_exact_house_number_precedes_numeric_street_token_matches(self):
+        result = self.inspect_search(self.package, "Минск 8 Марта 8")
+        self.assertEqual(len(result["results"]), 20)
+        self.assertEqual(result["results"][0]["kind"], "House")
+        self.assertEqual(result["results"][0]["houseNumber"], "8")
+
+    def test_contextual_numeric_long_street_preserves_explicit_house_priority(self):
+        tree = ET.parse(self.osm)
+        root = tree.getroot()
+        node_ids = []
+        for index in range(4097):
+            ident = str(90000000 + index)
+            ET.SubElement(
+                root,
+                "node",
+                id=ident,
+                version="1",
+                lon=str(27.0001 + 0.0098 * index / 4096),
+                lat=str(54.0092 + 0.0001 * (index % 2)),
+            )
+            node_ids.append(ident)
+        street = ET.SubElement(root, "way", id="90000000", version="1")
+        for ident in node_ids:
+            ET.SubElement(street, "nd", ref=ident)
+        for key, value in {
+            "highway": "residential",
+            "name": "8 Марта",
+            "name:be": "8 Сакавіка",
+            "addr:city": "Минск",
+        }.items():
+            ET.SubElement(street, "tag", k=key, v=value)
+        source = self.folder / "numeric-long.osm"
+        tree.write(source, encoding="utf-8", xml_declaration=True)
+        package = self.folder / "numeric-long"
+        run(
+            sys.executable,
+            str(ROOT / "tools/GeodataPreparation/prepare.py"),
+            "--osm",
+            str(source),
+            "--expected-sha256",
+            hashlib.sha256(source.read_bytes()).hexdigest(),
+            "--bounds",
+            "27",
+            "54",
+            "27.01",
+            "54.01",
+            "--output",
+            str(package),
+        )
+        for query in ("Минск 8 Марта", "8 Сакавіка Минск"):
+            result = self.inspect_search(package, query)
+            self.assertEqual(result["availability"], "Available")
+            self.assertEqual(len(result["results"]), 20)
+            self.assertEqual(result["results"][0]["sourceId"], "way/90000000")
+            self.assertEqual(result["results"][0]["kind"], "Street")
+            self.assertEqual(result["results"][0]["wkbBytes"], 65561)
+        for query in ("Минск 8 Марта 8", "8 Минск 8 Марта"):
+            result = self.inspect_search(package, query)
+            self.assertEqual(result["results"][0]["kind"], "House")
+            self.assertEqual(result["results"][0]["houseNumber"], "8")
+        self.assertEqual(
+            self.inspect_search(package, "Минск 8 Марта 9999")["results"], []
+        )
+
+    def _assert_generated_crowded_address(self, literal_street):
+        for mapped_alias in (False, True):
+            with self.subTest(literal_street=literal_street, mapped_alias=mapped_alias):
+                root = ET.Element(
+                    "osm", version="0.6", generator="crowded-address-regression"
+                )
+                ET.SubElement(
+                    root,
+                    "bounds",
+                    minlon="27",
+                    minlat="54",
+                    maxlon="27.01",
+                    maxlat="54.01",
+                )
+
+                def node(ident, x, y, tags=None, parent=root):
+                    item = ET.SubElement(
+                        parent,
+                        "node",
+                        id=str(ident),
+                        version="1",
+                        lon=str(27 + x / 100000),
+                        lat=str(54 + y / 100000),
+                    )
+                    for key, value in (tags or {}).items():
+                        ET.SubElement(item, "tag", k=key, v=value)
+
+                for index in range(105):
+                    node(
+                        index + 1,
+                        20 + 4 * index,
+                        100,
+                        {
+                            "addr:street": f"8 Марта Северная {1001 + index}",
+                            "addr:city": "Минск",
+                            "addr:housenumber": "8",
+                        },
+                    )
+                primary = "Восьмого Марта" if mapped_alias else "8 Марта"
+                node(
+                    1000,
+                    500,
+                    100,
+                    {
+                        "addr:street": primary,
+                        "addr:city": "Минск",
+                        "addr:housenumber": "8",
+                    },
+                )
+                for ident, x, y in (
+                    (2001, 10, 200),
+                    (2002, 900, 200),
+                    (2003, 10, 300),
+                    (2004, 900, 300),
+                ):
+                    node(ident, x, y)
+
+                for index in range(105):
+                    node(4000 + 2 * index, 20 + 4 * index, 350)
+                    node(4001 + 2 * index, 22 + 4 * index, 350)
+
+                def street(ident, refs, names, parent=root):
+                    item = ET.SubElement(parent, "way", id=str(ident), version="1")
+                    for ref in refs:
+                        ET.SubElement(item, "nd", ref=str(ref))
+                    for key, value in {
+                        "highway": "residential",
+                        "addr:city": "Минск",
+                        **names,
+                    }.items():
+                        ET.SubElement(item, "tag", k=key, v=value)
+
+                street(2000, (2001, 2002), {"name": primary, "alt_name": "8 Марта"})
+                if literal_street:
+                    street(2005, (2003, 2004), {"name": "8 Марта 8"})
+                for index in range(105):
+                    street(
+                        4000 + index,
+                        (4000 + 2 * index, 4001 + 2 * index),
+                        {"name": f"8 Марта Северная {1001 + index}"},
+                    )
+                source = self.folder / f"crowded-{literal_street}-{mapped_alias}.osm"
+                package = source.with_suffix("")
+                ET.ElementTree(root).write(
+                    source, encoding="utf-8", xml_declaration=True
+                )
+                run(
+                    sys.executable,
+                    str(ROOT / "tools/GeodataPreparation/prepare.py"),
+                    "--osm",
+                    str(source),
+                    "--expected-sha256",
+                    hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "--bounds",
+                    "27",
+                    "54",
+                    "27.01",
+                    "54.01",
+                    "--output",
+                    str(package),
+                )
+                for query in ("Минск 8 Марта 8", "8 Минск Марта 8"):
+                    result = self.inspect_search(package, query)
+                    self.assertEqual(result["availability"], "Available")
+                    self.assertEqual(len(result["results"]), 20)
+                    self.assertEqual(result["results"][0]["sourceId"], "node/1000")
+                    self.assertEqual(result["results"][0]["houseNumber"], "8")
+                    if literal_street:
+                        self.assertEqual(result["results"][1]["sourceId"], "way/2005")
+                no_house = self.inspect_search(package, "Минск 8 Марта")
+                self.assertEqual(no_house["results"][0]["sourceId"], "way/2000")
+
+    def test_generated_crowded_exact_address_without_literal_street(self):
+        self._assert_generated_crowded_address(False)
+
+    def test_generated_crowded_exact_address_with_literal_street(self):
+        self._assert_generated_crowded_address(True)
+
+    def test_forest_types_reach_reader_with_source_identity_and_legacy_unknowns(self):
+        write_forests(self.osm)
+        digest = hashlib.sha256(self.osm.read_bytes()).hexdigest()
+        for importer in ("prepare.py", "prepare_country.py"):
+            output = self.folder / importer
+            args = (
+                ["--osm", str(self.osm), "--bounds", "0", "0", "0.01", "0.01"]
+                if importer == "prepare.py"
+                else ["--pbf", str(self.osm)]
+            )
+            run(
+                sys.executable,
+                str(ROOT / "tools/GeodataPreparation" / importer),
+                *args,
+                "--expected-sha256",
+                digest,
+                "--output",
+                str(output),
+            )
+            forests = [
+                f for f in self.inspect(output)["features"] if f["kind"] == "Forest"
+            ]
+            known = [
+                f.get("forestAttributes")
+                for f in forests
+                if f.get("forestAttributes") is not None
+            ]
+            self.assertEqual(
+                {
+                    ("way/1", "Broadleaved"),
+                    ("way/2", "Needleleaved"),
+                    ("way/3", "Mixed"),
+                    ("relation/10", "Mixed"),
+                },
+                {(f["sourceId"], f["leafType"]) for f in known},
+            )
+            self.assertEqual(2, sum(f.get("forestAttributes") is None for f in forests))
+            manifest_path = output / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            database = output / "geodata.sqlite"
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute("PRAGMA ignore_check_constraints=ON")
+                connection.execute(
+                    "UPDATE forest_attributes SET leaf_type=99 WHERE feature_id=(SELECT id FROM features WHERE source_id='way/1')"
+                )
+            manifest["database_sha256"] = hashlib.sha256(
+                database.read_bytes()
+            ).hexdigest()
+            manifest_path.write_text(json.dumps(manifest))
+            unknown = next(
+                f["forestAttributes"]
+                for f in self.inspect(output)["features"]
+                if f.get("forestAttributes", {})
+                and f["forestAttributes"]["sourceId"] == "way/1"
+            )
+            self.assertEqual("Unknown", unknown["leafType"])
+            del manifest["forest_attributes_version"]
+            for version in (1, 2, 3):
+                manifest["schema_version"] = version
+                if version >= 3 and importer == "prepare.py":
+                    continue
+                manifest_path.write_text(json.dumps(manifest))
+                self.assertTrue(
+                    all(
+                        f.get("forestAttributes") is None
+                        for f in self.inspect(output)["features"]
+                    )
+                )
+
+    def test_declared_forest_capability_rejects_missing_table_and_unsupported_version(
+        self,
+    ):
+        manifest_path = self.package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        database = self.package / "geodata.sqlite"
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("DROP TABLE forest_attributes")
+        manifest["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+        for version in (1, 2):
+            manifest["forest_attributes_version"] = version
+            manifest_path.write_text(json.dumps(manifest))
+            result = subprocess.run(
+                [
+                    "dotnet",
+                    str(VERIFY),
+                    "--inspect-features",
+                    str(self.package),
+                    str(self.folder / "invalid.json"),
+                ],
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertNotEqual(0, result.returncode)
+
+    def test_python_reader_preserves_road_and_forest_attributes_links_and_source_topology(
+        self,
+    ):
         loaded = self.inspect(self.package)
         self.assertEqual(loaded["schemaVersion"], 3)
         self.assertEqual(
@@ -167,6 +538,12 @@ class CrossLanguageContracts(unittest.TestCase):
         self.assertEqual(attributes["forwardLanes"], 1)
         self.assertEqual(attributes["backwardLanes"], 1)
         self.assertEqual(attributes["conflicts"], [])
+        forest = next(feature for feature in features if feature["kind"] == "Forest")
+        self.assertEqual(
+            forest["forestAttributes"], {"leafType": "Mixed", "sourceId": "way/14"}
+        )
+        self.assertIsNone(forest["roadAttributes"])
+        self.assertIsNone(road["forestAttributes"])
         tunnel = next(
             feature
             for feature in features
@@ -276,6 +653,10 @@ class CrossLanguageContracts(unittest.TestCase):
             (self.package / "geodata.sqlite").read_bytes(),
         )
         self.assertEqual(self.inspect(installed), self.inspect(self.package))
+        self.assertEqual(
+            self.inspect_search(installed, "Лясная"),
+            self.inspect_search(self.package, "Лясная"),
+        )
         self.assertFalse((installed / "geodata.sqlite.tmp").exists())
 
     def test_legacy_v3_has_no_invented_road_attributes(self):
@@ -288,6 +669,14 @@ class CrossLanguageContracts(unittest.TestCase):
                 feature["roadAttributes"] is None
                 for feature in self.inspect(self.package)["features"]
             )
+        )
+        forest = next(
+            feature
+            for feature in self.inspect(self.package)["features"]
+            if feature["kind"] == "Forest"
+        )
+        self.assertEqual(
+            forest["forestAttributes"], {"leafType": "Mixed", "sourceId": "way/14"}
         )
 
     def test_declared_road_attributes_fail_closed_on_missing_or_corrupt_data(self):

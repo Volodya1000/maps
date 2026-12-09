@@ -1,0 +1,39 @@
+{
+  "baseline_source_sha": "3054886e8fb38840b1eb116ca99a73fb6d5c8029",
+  "optimized_runtime_source_sha": "c8c6cda07887f0639ac41beacad3bfad5d725ef5",
+  "method": "Same SDK/workload, app ID, version, signing key and full pinned map assets. Neither local build contains DEM; this measures code/resource APK size impact only. Not an Android runtime benchmark.",
+  "before": {
+    "apk_sha256": "c18612cf707d7c4b912468804808c8d26bf30f16ab98bcc7ec7221c1ec995247",
+    "apk_bytes": 1280000791,
+    "manifest_sha256": "7b045bbf00f43b41f92cc47b545676388099fca263214b8f1a8078d3204cc893",
+    "database_sha256": "2e304811624b88bcbd664f7a78d3ee915bb37c5260396b5d7d72ce2dd9f154e6",
+    "database_bytes": 2577502208,
+    "sqlite_integrity": {
+      "database_sha256": "2e304811624b88bcbd664f7a78d3ee915bb37c5260396b5d7d72ce2dd9f154e6",
+      "database_bytes": 2577502208,
+      "sqlite_version": "3.53.1",
+      "integrity_check": "ok"
+    },
+    "chunks": 39,
+    "gzip_bytes": 1211632464,
+    "apk_map_bytes": 1209948455
+  },
+  "after": {
+    "apk_sha256": "899238faee041d75dea0bce2c3f31f4f60a234e75061a18df55e7fbf11e04003",
+    "apk_bytes": 1280004887,
+    "manifest_sha256": "7b045bbf00f43b41f92cc47b545676388099fca263214b8f1a8078d3204cc893",
+    "database_sha256": "2e304811624b88bcbd664f7a78d3ee915bb37c5260396b5d7d72ce2dd9f154e6",
+    "database_bytes": 2577502208,
+    "sqlite_integrity": {
+      "database_sha256": "2e304811624b88bcbd664f7a78d3ee915bb37c5260396b5d7d72ce2dd9f154e6",
+      "database_bytes": 2577502208,
+      "sqlite_version": "3.53.1",
+      "integrity_check": "ok"
+    },
+    "chunks": 39,
+    "gzip_bytes": 1211632464,
+    "apk_map_bytes": 1209948455
+  },
+  "difference_bytes": 4096,
+  "difference_percent": 0.00031999980225627667
+}

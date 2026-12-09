@@ -17,6 +17,9 @@ public interface IMapAdapter : IDisposable
 
     Task<MapFeature?> FindRoadAsync(GeoCoordinate coordinate, double resolution, CancellationToken cancellationToken);
 
+    IObservable<PlaceSearchResult> SearchFocusFailedStream =>
+        System.Reactive.Linq.Observable.Empty<PlaceSearchResult>();
+
     MapViewportState? CurrentViewportState { get; }
 
     bool IsFollowing { get; }
@@ -39,6 +42,7 @@ public interface IMapAdapter : IDisposable
 
     Task SetFeaturesAsync(IReadOnlyList<MapFeature> features);
 
+
     void SetPoints(IReadOnlyList<WaypointRow> points);
 
     void SetRouteVertices(IReadOnlyList<RouteVertexRow> vertices, bool showAll = false);
@@ -46,6 +50,8 @@ public interface IMapAdapter : IDisposable
     void SetRoutes(IReadOnlyList<RouteAlternative> routes, Guid? selectedId);
 
     void SetElevationCursor(GeoCoordinate? coordinate);
+
+    void SetSearchResult(PlaceSearchResult? result) { }
 
     void SetProgress(RouteProgressState? progress);
 

@@ -14,6 +14,7 @@ from collections import Counter
 from pathlib import Path
 
 import osmium
+from address_index import AddressImport, create_index, finalize_index, index_version
 from bridge_approaches import recover_bridge_approaches, reuse_bridge_package
 from display_lod import include_in_display_lod
 from feature_classification import (
@@ -22,6 +23,7 @@ from feature_classification import (
     SETTLEMENT_KIND,
     classify,
 )
+from forest_attributes import add_forest_attributes, create_forest_attributes
 from map_preview import prepare_map_preview
 from pipeline_crossings import pipeline_road_candidates
 from prepare import METRES_PER_DEGREE
@@ -107,7 +109,10 @@ def main():
     """)
     if not args.finalize_only:
         create_road_attributes(connection)
+        create_forest_attributes(connection)
         create_staging(connection)
+        if not args.audit_only:
+            create_index(connection)
     counts = Counter()
     errors = Counter()
     factory = osmium.geom.WKBFactory()
@@ -129,6 +134,7 @@ def main():
             (kind, raw, name, source),
         ).lastrowid
         store_road_attributes(connection, row, kind, source, tags)
+        add_forest_attributes(connection, row, kind, tags)
         connection.execute(
             "INSERT INTO feature_index VALUES(?,?,?,?,?)",
             (row, west, east, south, north),
@@ -155,9 +161,11 @@ def main():
             print(json.dumps(dict(counts)), flush=True)
         return row
 
-    class Handler(osmium.SimpleHandler):
+    class Handler(AddressImport):
         def node(self, node):
             tags = dict(node.tags)
+            if not args.audit_only:
+                super().node(node, tags)
             if (
                 tags.get("place") in ("city", "town", "village", "hamlet")
                 and node.location.valid()
@@ -171,6 +179,8 @@ def main():
 
         def way(self, way):
             tags = dict(way.tags)
+            if not args.audit_only:
+                super().way(way, tags)
             kind = classify(tags)
             if (
                 tags.get("highway") in ("footway", "path", "pedestrian", "steps")
@@ -235,6 +245,8 @@ def main():
 
         def area(self, area):
             tags = dict(area.tags)
+            if not args.audit_only:
+                super().area(area, tags)
             kind = classify(tags)
             if kind is None or kind in (
                 "Road",
@@ -265,12 +277,16 @@ def main():
                 errors[kind + ":" + type(error).__name__] += 1
 
     if not args.finalize_only:
-        handler = Handler()
+        handler = Handler(connection)
         handler.apply_file(str(args.pbf), locations=True, idx="flex_mem")
+        search_geometry_errors = handler.geometry_errors
         # pyosmium owns native worker resources. Release them before interpreter
         # shutdown, which can otherwise wait indefinitely on Windows.
         del handler
         if not args.audit_only:
+            finalize_index(connection)
+            if search_geometry_errors:
+                errors["AddressSearchGeometry"] += search_geometry_errors
             import_candidates(connection, add)
             for geometry, source in pipeline_road_candidates(connection):
                 add(
@@ -320,6 +336,13 @@ def main():
     if not args.audit_only:
         prepare_map_preview(connection, bounds)
         connection.commit()
+    search_version = index_version(connection)
+    has_forest_attributes = (
+        connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='forest_attributes'"
+        ).fetchone()
+        is not None
+    )
     connection.close()
     h = hashlib.sha256()
     if not args.audit_only:
@@ -358,6 +381,10 @@ def main():
             "spatial-index",
         ],
     )
+    if search_version is not None:
+        manifest["search_index_version"] = search_version
+    if has_forest_attributes:
+        manifest["forest_attributes_version"] = 1
     (args.output / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

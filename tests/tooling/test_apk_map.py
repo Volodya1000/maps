@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import sqlite3
 import tempfile
 import unittest
 import zipfile
@@ -17,7 +18,14 @@ class ApkMapIntegrityTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
         self.apk = self.root / "map.apk"
-        self.database = b"SQLite format 3\0" + bytes(range(256)) * 16
+        database = self.root / "source.sqlite"
+        with sqlite3.connect(database) as connection:
+            connection.execute("CREATE TABLE payload (value BLOB)")
+            connection.execute(
+                "INSERT INTO payload VALUES (?)", (bytes(range(256)) * 16,)
+            )
+        connection.close()
+        self.database = database.read_bytes()
         self.expected = hashlib.sha256(self.database).hexdigest()
         self.manifest_bytes = json.dumps({"database_sha256": self.expected}).encode()
         self.manifest = self.root / "manifest.json"
@@ -52,6 +60,15 @@ class ApkMapIntegrityTests(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(self.apk.read_bytes()).hexdigest(), report["apk_sha256"]
         )
+
+    def test_matching_checksum_cannot_authorize_invalid_sqlite_in_apk(self):
+        self.database = b"SQLite format 3\0" + bytes(4096)
+        self.expected = hashlib.sha256(self.database).hexdigest()
+        self.manifest_bytes = json.dumps({"database_sha256": self.expected}).encode()
+        self.manifest.write_bytes(self.manifest_bytes)
+        self.package()
+        with self.assertRaises(sqlite3.DatabaseError):
+            verify(self.apk, self.manifest)
 
     def test_valid_gzip_with_altered_sqlite_is_rejected(self):
         self.package(changed=True)

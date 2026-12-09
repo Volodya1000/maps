@@ -173,7 +173,8 @@ public sealed class UiTests
         Mapsui.IFeature[] features = (await provider.GetFeaturesAsync(new Mapsui.Layers.FetchInfo(
             new Mapsui.MSection(new Mapsui.MRect(west, south, east, north), 1), "EPSG:3857"))).ToArray();
 
-        Mapsui.IFeature marker = Assert.Single(features);
+        Mapsui.IFeature marker = Assert.Single(features,
+            feature => feature.Styles.OfType<Mapsui.Styles.SymbolStyle>().Any());
         Mapsui.Styles.SymbolStyle symbol = Assert.Single(marker.Styles.OfType<Mapsui.Styles.SymbolStyle>());
         Assert.False(symbol.RotateWithMap);
         Assert.Equal(rotation, control.Map.Navigator.Viewport.Rotation, 6);
@@ -744,6 +745,9 @@ public sealed class UiTests
         Mapsui.UI.Avalonia.MapControl map = view.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
         var layer = (Mapsui.Layers.MemoryLayer)map.Map.Layers.Single(candidate => candidate.Name == "Маршруты");
         NetTopologySuite.Geometries.Geometry before = ((Mapsui.Nts.GeometryFeature)Assert.Single(layer.Features)).Geometry!.Copy();
+        // Headless pointer hit testing can still target the previous window
+        // until a move reaches the freshly scrolled route button.
+        window.MouseMove(position);
         window.MouseDown(position, Avalonia.Input.MouseButton.Left);
         window.MouseUp(position, Avalonia.Input.MouseButton.Left);
         Assert.Equal(target.Id, vm.SelectedRoute?.Id);

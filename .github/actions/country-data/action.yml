@@ -26,7 +26,7 @@ runs:
       with:
         path: artifacts/belarus
         key: ${{ steps.identity.outputs.key }}
-    - uses: astral-sh/setup-uv@v10.3.2
+    - uses: astral-sh/setup-uv@v10.3.3
       if: >-
         inputs.rebuild == 'true'
         || (steps.country-cache.outputs.cache-hit != 'true'

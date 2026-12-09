@@ -1,10 +1,13 @@
 using System.Reactive.Disposables;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.UI.MapAdapters;
+using CableRoutePlanner.UI.Views;
 using CableRoutePlanner.ViewModels;
 using Mapsui;
 using Mapsui.Extensions;
@@ -76,6 +79,33 @@ public sealed class RoadInformationTests
         };
         string text = RoadInformationFormatter.Format(road);
         Assert.Equal(string.Join(Environment.NewLine, "fixture", "Покрытие: " + label, "Всего полос: 2"), text);
+    }
+
+    [AvaloniaFact]
+    public async Task RoadCardStaysAtBottomWithoutCoveringMapControls()
+    {
+        using MapViewModel vm = TestData.CreateMapViewModel(new NavigationHost(),
+            new PlanningSession(TestData.Planner(), TestData.AllowAllValidator),
+            new MapAreaLoader(new MemoryData()), new MemorySettings(), new MemoryClipboard());
+        MapView view = new((control, bounds) => new MapsuiMapAdapter(control, bounds)) { ViewModel = vm };
+        Window window = new() { Content = view, Width = 1200, Height = 800 };
+        window.Show();
+        try
+        {
+            vm.RoadInformation = "Песчаная дорога";
+            await HeadlessTouch.UntilAsync(() => view.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.Text == vm.RoadInformation && text.Bounds.Height > 0), "Road card was not laid out.");
+            TextBlock cardText = Assert.Single(view.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == vm.RoadInformation);
+            Border card = cardText.GetVisualAncestors().OfType<Border>().First();
+            Point position = card.TranslatePoint(default, view)!.Value;
+            Assert.InRange(card.Bounds.Height, 1, 210);
+            Assert.True(position.Y > view.Bounds.Height / 2);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [AvaloniaTheory]
