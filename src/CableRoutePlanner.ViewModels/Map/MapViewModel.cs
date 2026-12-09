@@ -411,6 +411,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
             }
         }, this.WhenAnyValue(x => x.SelectedRouteVertex).Select(vertex => vertex is not null)).DisposeWith(_lifetime);
         BuildRoutes = ReactiveCommand.CreateFromTask(BuildAsync, this.WhenAnyValue(x => x.CanBuild)).DisposeWith(_lifetime);
+        BuildRoutes.ThrownExceptions.ObserveOn(RxApp.MainThreadScheduler)
+            .Subscribe(ReportUnexpectedError).DisposeWith(_lifetime);
         Cancel = ReactiveCommand.Create(() => _calculations.Cancel()).DisposeWith(_lifetime);
     }
 
@@ -719,16 +721,16 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
 
     private async Task BuildAsync()
     {
-        IsBusy = true;
-        IsSavePromptOpen = false;
-        SaveStatus = "";
-        Waypoint[] points = _session.Points.ToArray();
-        Alternatives.Clear();
-        RouteChoices.Clear();
-        SelectedRoute = null;
-        Status = "Анализ местности и поиск маршрутов…";
         try
         {
+            IsBusy = true;
+            IsSavePromptOpen = false;
+            SaveStatus = "";
+            Waypoint[] points = _session.Points.ToArray();
+            Alternatives.Clear();
+            RouteChoices.Clear();
+            SelectedRoute = null;
+            Status = "Анализ местности и поиск маршрутов…";
             RouteCalculationResult? result = await _calculations.BuildAsync();
             if (result is null || !_calculations.IsCurrent(result))
             {

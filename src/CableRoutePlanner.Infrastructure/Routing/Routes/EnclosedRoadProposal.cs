@@ -12,6 +12,7 @@ internal sealed class EnclosedRoadProposal
 {
     private const double BoundaryClearanceMetres = 0.01;
     private const double ContactToleranceMetres = 0.00001;
+    private const double CrossingApproachMetres = 1;
     private readonly TerrainObstacle _road;
     private readonly Point _contact;
     public ConceptualRoadCrossing Crossing { get; }
@@ -40,7 +41,7 @@ internal sealed class EnclosedRoadProposal
             overhead: Crossing.Witness.Reason == EnclosureReason.RoadAfterConventionalSearch);
 
     public static IReadOnlyList<RouteAlternative>? TryCreate(IReadOnlyList<GeoCoordinate> points,
-        PreparedRoutingArea area, RoutingOptions options, CancellationToken ct)
+        PreparedRoutingArea area, RoutingOptions options, IGridPathfinder pathfinder, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (points.Count < 2)
@@ -56,7 +57,7 @@ internal sealed class EnclosedRoadProposal
         Geometry loadedInterior = factory.ToGeometry(loaded).Buffer(-BoundaryClearanceMetres);
         if (points.Count > 2)
         {
-            return TryCreateFallback(points, terrain, line, loaded, options, ct);
+            return TryCreateFallback(points, terrain, line, loaded, options, pathfinder, ct);
         }
         foreach (TerrainObstacle road in terrain.Index.Query(loaded).OrderBy(road => road.Id))
         {
@@ -147,11 +148,12 @@ internal sealed class EnclosedRoadProposal
                 return builder.Complete();
             }
         }
-        return TryCreateFallback(points, terrain, line, loaded, options, ct);
+        return TryCreateFallback(points, terrain, line, loaded, options, pathfinder, ct);
     }
 
     private static ReadOnlyCollection<RouteAlternative>? TryCreateFallback(IReadOnlyList<GeoCoordinate> points,
-        PreparedTerrainData terrain, LineString line, Envelope loaded, RoutingOptions options, CancellationToken ct)
+        PreparedTerrainData terrain, LineString line, Envelope loaded, RoutingOptions options,
+        IGridPathfinder pathfinder, CancellationToken ct)
     {
         List<EnclosedRoadProposal> proposals = [];
         for (int leg = 1; leg < points.Count; leg++)
@@ -176,15 +178,81 @@ internal sealed class EnclosedRoadProposal
         }
         TerrainEvaluator evaluator = new(terrain, allowUnderpasses: options.AllowExperimentalPedestrianUnderpasses,
             conceptualProposals: proposals);
-        for (int vertex = 1; vertex < line.NumPoints; vertex++)
+        List<Coordinate>? route = BuildGroundDetours(line, evaluator, proposals, loaded, options, pathfinder, ct);
+        if (route is null)
         {
-            if (evaluator.Evaluate(line.GetCoordinateN(vertex - 1), line.GetCoordinateN(vertex)) is null)
-            {
-                return null;
-            }
+            return null;
         }
         RouteAlternativeBuilder builder = new(evaluator, new(evaluator, terrain, loaded), terrain, options);
-        return builder.Add(line.Coordinates, CostProfile.Defaults[0], ct) is null ? builder.Complete() : null;
+        return builder.Add(route, CostProfile.Defaults[0], ct) is null ? builder.Complete() : null;
+    }
+
+    private static List<Coordinate>? BuildGroundDetours(LineString line, TerrainEvaluator evaluator,
+        List<EnclosedRoadProposal> proposals, Envelope loaded, RoutingOptions options,
+        IGridPathfinder pathfinder, CancellationToken ct)
+    {
+        List<Coordinate> route = [line.GetCoordinateN(0)];
+        SurfaceDetourSearch surface = new(evaluator, loaded, options.MaxNodes);
+        RouteGeometryPostProcessor postProcessor = new(evaluator, evaluator.Terrain, loaded);
+        for (int vertex = 1; vertex < line.NumPoints; vertex++)
+        {
+            ct.ThrowIfCancellationRequested();
+            Coordinate start = line.GetCoordinateN(vertex - 1);
+            Coordinate end = line.GetCoordinateN(vertex);
+            if (start.Equals2D(end))
+            {
+                continue;
+            }
+            if (evaluator.Evaluate(start, end) is not null)
+            {
+                route.Add(end);
+                continue;
+            }
+            LineSegment leg = new(start, end);
+            Coordinate[] contacts = proposals.Select(proposal => proposal._contact.Coordinate)
+                .Where(contact => leg.Distance(contact) <= ContactToleranceMetres)
+                .OrderBy(contact => start.Distance(contact)).Distinct().ToArray();
+            List<Coordinate> anchors = [start];
+            for (int index = 0; index < contacts.Length; index++)
+            {
+                Coordinate contact = contacts[index];
+                double before = contact.Distance(index == 0 ? start : contacts[index - 1]);
+                double after = contact.Distance(index + 1 == contacts.Length ? end : contacts[index + 1]);
+                double approach = Math.Min(CrossingApproachMetres, Math.Min(before, after) / 4);
+                double dx = (end.X - start.X) / leg.Length * approach;
+                double dy = (end.Y - start.Y) / leg.Length * approach;
+                // Short straight approaches retain the exact witnessed contact.
+                // Only the ground interval may bypass an independent obstacle.
+                anchors.Add(new(contact.X - dx, contact.Y - dy));
+                anchors.Add(new(contact.X + dx, contact.Y + dy));
+            }
+            anchors.Add(end);
+            for (int index = 1; index < anchors.Count; index++)
+            {
+                Coordinate from = anchors[index - 1];
+                Coordinate to = anchors[index];
+                if (evaluator.Evaluate(from, to) is not null)
+                {
+                    route.Add(to);
+                    continue;
+                }
+                List<Coordinate>? detour = surface.FindPath(from, to, CostProfile.Defaults[0], pathfinder, ct);
+                if (surface.ResourceLimited)
+                {
+                    throw new PlanningException("Недостаточно ресурсов для обхода препятствия между воздушными переходами.",
+                        PlanningErrorReason.ResourceLimit)
+                    {
+                        SearchWasIncomplete = true
+                    };
+                }
+                if (detour is null)
+                {
+                    return null;
+                }
+                route.AddRange(postProcessor.SimplifyPath(detour, CostProfile.Defaults[0]).Skip(1));
+            }
+        }
+        return route;
     }
 
     private static bool AddFallbackContacts(IReadOnlyList<GeoCoordinate> points, PreparedTerrainData terrain,

@@ -1,4 +1,7 @@
 using System.Reactive.Threading.Tasks;
+using System.Reactive;
+using System.Reactive.Linq;
+using ReactiveUI;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.Infrastructure;
@@ -9,6 +12,46 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class MapViewModelRefactoringTests : ReactiveTestScope
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildPresentationErrorDoesNotReachGlobalHandlerAndAllowsRetry(bool duringReset)
+    {
+        using MapViewModel vm = CreateVm(new MemoryData());
+        await vm.AddPoint.Execute(TestData.P(20, 20));
+        await vm.AddPoint.Execute(TestData.P(120, 120));
+        bool fail = true;
+        vm.Alternatives.CollectionChanged += (_, args) =>
+        {
+            if (fail && (duringReset ? args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset
+                : args.NewItems is { Count: > 0 }))
+            {
+                fail = false;
+                throw new InvalidOperationException("presentation failed");
+            }
+        };
+        List<Exception> unhandled = [];
+        IObserver<Exception> previous = RxApp.DefaultExceptionHandler;
+        RxApp.DefaultExceptionHandler = Observer.Create<Exception>(unhandled.Add);
+        try
+        {
+            Task completed = vm.BuildRoutes.IsExecuting.Skip(1).Where(executing => !executing).Take(1).ToTask();
+            ((System.Windows.Input.ICommand)vm.BuildRoutes).Execute(null);
+            await completed.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Empty(unhandled);
+            Assert.False(vm.IsBusy);
+            Assert.True(vm.CanBuild);
+            Assert.Contains("внутренней ошибки", vm.Status);
+            Assert.DoesNotContain("presentation failed", vm.Status);
+            await vm.BuildRoutes.Execute();
+            Assert.True(vm.HasRoute);
+        }
+        finally
+        {
+            RxApp.DefaultExceptionHandler = previous;
+        }
+    }
+
     private static readonly IReadOnlyList<int> ThreePointNumbers = Array.AsReadOnly(new[] { 1, 2, 3 });
 
     [Fact]

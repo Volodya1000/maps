@@ -214,7 +214,7 @@ public sealed class UnderpassRoutingTests
     }
 
     [Fact]
-    public async Task UnderpassWithoutClearEntranceDoesNotCreateARoute()
+    public async Task BlockedUnderpassEntranceDoesNotAuthorizeUndergroundTraversal()
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 150), (700, 150));
         MapFeature tunnel = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (163, 130), (163, 175))
@@ -222,12 +222,15 @@ public sealed class UnderpassRoutingTests
         { UnderpassRoadIds = new long[] { 1 } };
         MapFeature building = TestData.Polygon(3, TerrainKind.Building, 150, 151, 170, 185);
 
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() =>
-            TestData.Planner(road, tunnel, building).PlanAsync(
+        RouteAlternative route = Assert.Single(await TestData.Planner(road, tunnel, building).PlanAsync(
                 [TestData.P(40, 100), TestData.P(280, 200)],
                 TestData.Options with { AllowExperimentalPedestrianUnderpasses = true }, default));
-
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        Assert.True(route.IsConceptual);
+        Assert.Empty(route.UnderpassCandidateIds!);
+        Assert.Empty(route.UnderpassPassages!);
+        LineString path = new(route.Geometry.Select(point => new Coordinate(point.Longitude, point.Latitude)).ToArray());
+        Assert.False(path.Intersects(new WKBReader().Read(building.Wkb)));
+        route.ValidateConceptualCrossings();
     }
 
     [Theory]

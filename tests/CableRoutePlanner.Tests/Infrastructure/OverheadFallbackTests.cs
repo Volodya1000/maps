@@ -10,6 +10,47 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class OverheadFallbackTests
 {
+    [Theory]
+    [InlineData(10)]
+    [InlineData(25)]
+    public async Task DecemberNineScreenshotWaypointsBuildOverheadRoute(double cellSize)
+    {
+        GeoCoordinate[] points =
+        [
+            new(53.943572, 27.502946), new(53.944128, 27.502737), new(53.945134, 27.504046),
+            new(53.945272, 27.503032), new(53.946302, 27.503480)
+        ];
+        SqliteGeodataRepository repository = new(TestData.RealData);
+        GridRoutePlanner planner = new(repository, new GridGenerator(),
+            new AStarGridPathfinder(), NullLogger<GridRoutePlanner>.Instance);
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(points,
+            new RoutingOptions(CellSizeMetres: cellSize), default));
+        Assert.True(route.IsConceptual);
+        int previous = -1;
+        foreach (GeoCoordinate point in points)
+        {
+            int index = route.Geometry.ToList().FindIndex(previous + 1, vertex => vertex.DistanceTo(point) < 0.01);
+            Assert.True(index > previous);
+            previous = index;
+        }
+        Assert.Equal(5, route.Metrics.ProposedOverheadCrossings);
+        route.ValidateConceptualCrossings();
+        LineString geometry = new(route.Geometry.Select(point => new Coordinate(point.Longitude, point.Latitude)).ToArray());
+        NetTopologySuite.IO.WKBReader reader = new();
+        Assert.All((await repository.QueryAsync(repository.Info.Bounds, default)).Where(feature => feature.Kind == TerrainKind.Building),
+            building => Assert.False(reader.Read(building.Wkb).Intersects(geometry)));
+        using TemporaryDirectory folder = new();
+        JsonSavedRouteStore store = new(Path.Combine(folder.DirectoryPath, "routes.json"));
+        SavedRoute saved = new(Guid.NewGuid(), "Screenshot with ground detour", DateTimeOffset.UtcNow,
+            points.Select(point => new Waypoint(Guid.NewGuid(), point)).ToArray(), [route], route.Id,
+            new RoutingOptions(CellSizeMetres: cellSize));
+        store.Add(saved);
+        RouteAlternative restored = Assert.Single(store.Read(saved.Id).Alternatives);
+        Assert.Equal(route.Geometry, restored.Geometry);
+        Assert.Equal(5, restored.ConceptualCrossings!.Count);
+        restored.ValidateConceptualCrossings();
+    }
+
     [Fact]
     public async Task ScreenshotFiveWaypointsBuildAnOverheadRouteOnBundledMinsk()
     {
@@ -252,9 +293,13 @@ public sealed class OverheadFallbackTests
     [InlineData(TerrainKind.Lake)]
     public async Task OverheadRoadPermissionPreservesIndependentObstacles(TerrainKind kind)
     {
-        await Assert.ThrowsAsync<PlanningException>(() => ConceptualCrossingTests.Planner(Road(1, 220),
-            TestData.Polygon(2, kind, 250, 130, 270, 150)).PlanAsync(
-                [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
+        MapFeature obstacle = TestData.Polygon(2, kind, 250, 130, 270, 150);
+        RouteAlternative route = Assert.Single(await ConceptualCrossingTests.Planner(Road(1, 220), obstacle).PlanAsync(
+            [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
+        LineString geometry = new(route.Geometry.Select(point => new Coordinate(point.Longitude, point.Latitude)).ToArray());
+        Assert.False(new NetTopologySuite.IO.WKBReader().Read(obstacle.Wkb).Intersects(geometry));
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        route.ValidateConceptualCrossings();
     }
 
     private static MapFeature Road(long id, double x) => TestData.Line(id, TerrainKind.Road, (x, 0), (x, 700)) with

@@ -60,7 +60,7 @@ public sealed class ConceptualCrossingTests
         List<MapFeature> features = [road];
         if (condition is "water" or "second-road")
         {
-            features.Add(condition == "water" ? TestData.Polygon(4, TerrainKind.Lake, 250, 130, 270, 150)
+            features.Add(condition == "water" ? TestData.Polygon(4, TerrainKind.Lake, 250, 0, 270, 700)
                 : TestData.Line(4, TerrainKind.Road, (260, 0), (260, 400)));
         }
         if (condition == "unknown-surface")
@@ -248,13 +248,17 @@ public sealed class ConceptualCrossingTests
     [InlineData(TerrainKind.River)]
     [InlineData(TerrainKind.Marsh)]
     [InlineData(TerrainKind.Building)]
-    public async Task IndependentProhibitionAlongFinalLineProducesNoProposal(TerrainKind kind)
+    public async Task IndependentProhibitionIsBypassedOnGround(TerrainKind kind)
     {
         MapFeature obstacle = kind == TerrainKind.Road
             ? TestData.Line(4, kind, (260, 20), (260, 300))
             : TestData.Polygon(4, kind, 250, 130, 270, 150);
-        await Assert.ThrowsAsync<PlanningException>(() => Planner(Ring(), obstacle).PlanAsync(
+        RouteAlternative route = Assert.Single(await Planner(Ring(), obstacle).PlanAsync(
             [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default));
+        LineString geometry = new(route.Geometry.Select(point => new Coordinate(point.Longitude, point.Latitude)).ToArray());
+        Assert.False(new NetTopologySuite.IO.WKBReader().Read(obstacle.Wkb).Intersects(geometry));
+        Assert.True(route.IsConceptual);
+        route.ValidateConceptualCrossings();
     }
 
     [Theory]

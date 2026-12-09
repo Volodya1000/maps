@@ -114,7 +114,7 @@ public sealed class GridRoutePlanner(
             or PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.RouteLengthLimitExceeded)
         {
             IReadOnlyList<RouteAlternative>? proposal = await Task.Run(
-                () => EnclosedRoadProposal.TryCreate(points, lastArea, options, cancellationToken), cancellationToken);
+                () => EnclosedRoadProposal.TryCreate(points, lastArea, options, pathfinder, cancellationToken), cancellationToken);
             if (proposal is not null)
             {
                 return proposal;
