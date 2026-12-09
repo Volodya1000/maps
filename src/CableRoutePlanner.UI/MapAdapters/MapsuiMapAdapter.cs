@@ -802,14 +802,17 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         // Measure in screen axes so the same fit works with a rotated map.
         MPoint[] points = route.Geometry.Select(Project).Select(p => viewport.WorldToScreen(p.X, p.Y)).ToArray();
         MRect box = new(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
-        double scale = Math.Max(box.Width / (viewport.Width - 2 * pinMargin), box.Height / (height - 2 * pinMargin));
+        int crossings = route.ConceptualCrossings?.Count ?? 0;
+        double besideCard = viewport.Width - ConceptualCrossingCardSymbol.SideClearancePixels;
+        bool useColumn = crossings > 1 && height >= crossings * ConceptualCrossingCardSymbol.RowHeightPixels
+            && besideCard > 2 * pinMargin;
+        double availableWidth = useColumn ? besideCard : viewport.Width;
+        double scale = Math.Max(box.Width / (availableWidth - 2 * pinMargin), box.Height / (height - 2 * pinMargin));
         if (scale <= 0)
         {
             return;
         }
-        double availableWidth = viewport.Width;
-        double besideCard = availableWidth - ConceptualCrossingCardSymbol.SideClearancePixels;
-        if (route.ConceptualCrossings is { Count: 1 } && box.Width / scale + 2 * pinMargin <= besideCard)
+        if (crossings == 1 && box.Width / scale + 2 * pinMargin <= besideCard)
         {
             availableWidth = besideCard;
         }

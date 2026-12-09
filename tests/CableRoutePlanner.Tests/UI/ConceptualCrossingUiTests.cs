@@ -10,6 +10,7 @@ using CableRoutePlanner.Persistence;
 using CableRoutePlanner.UI.MapAdapters;
 using CableRoutePlanner.UI.Views;
 using CableRoutePlanner.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 using Mapsui.Layers;
 using Mapsui.Extensions;
 using Mapsui.Styles;
@@ -209,6 +210,57 @@ public sealed class ConceptualCrossingUiTests
                 style => style.RotateWithMap);
             Assert.InRange(Math.Abs(mast.SymbolRotation - (crossing.Witness.RoadId == 1 ? 0 : -90)), 0, 0.01);
             Assert.Single(Cards(features));
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task PhoneOverviewShowsFiveSeparateCardsAfterBuildingTheMinskRoute()
+    {
+        using SavedRouteDirectory directory = new();
+        using ServiceProvider services = TestApplication.CreateServices(TestData.RealData,
+            Path.Combine(directory.DirectoryPath, "settings.json"), new MemoryClipboard());
+        MapViewModel vm = services.GetRequiredService<MapViewModel>();
+        ShellView shell = services.GetRequiredService<ShellView>();
+        shell.ViewModel = services.GetRequiredService<ShellViewModel>();
+        Window window = new() { Content = shell, Width = 366, Height = 730 };
+        window.Show();
+        try
+        {
+            await HeadlessTouch.UntilAsync(() => shell.GetVisualDescendants().OfType<MapView>().Any(), "The phone map did not open.");
+            Border handle = Assert.Single(shell.GetVisualDescendants().OfType<MapView>()).FindControl<Border>("SheetHandleButton")!;
+            handle.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            HeadlessTouch.Present();
+            GeoCoordinate[] points = [new(53.943572, 27.502946), new(53.944128, 27.502737), new(53.945134, 27.504046),
+                new(53.945272, 27.503032), new(53.946302, 27.503480)];
+            foreach (GeoCoordinate point in points)
+            {
+                await vm.AddPoint.Execute(point);
+            }
+            await vm.BuildRoutes.Execute();
+            Assert.Equal(5, vm.SelectedRoute!.Metrics.ProposedOverheadCrossings);
+            Mapsui.UI.Avalonia.MapControl map = shell.GetVisualDescendants().OfType<Mapsui.UI.Avalonia.MapControl>().Single();
+            MapAnnotationLayer layer = map.Map.Layers.OfType<MapAnnotationLayer>().Single();
+            MRect[] CardBounds()
+            {
+                Viewport viewport = map.Map.Navigator.Viewport;
+                return Cards(layer.GetFeatures(viewport.ToExtent(), viewport.Resolution)).Select(feature =>
+                {
+                    MPoint anchor = viewport.WorldToScreen(feature.Extent!.Centroid.X, feature.Extent.Centroid.Y);
+                    Offset offset = Assert.Single(feature.Styles.OfType<SymbolStyle>()).SymbolOffset;
+                    double x = anchor.X + offset.X, y = anchor.Y - offset.Y;
+                    return new MRect(x - 123, y - 30, x + 123, y + 30);
+                }).OrderBy(box => box.MinY).ToArray();
+            }
+            await HeadlessTouch.UntilAsync(() => CardBounds().Length == 5, "Five crossing cards must be visible on the phone map.");
+            MRect[] cards = CardBounds();
+            Viewport display = map.Map.Navigator.Viewport;
+            MRect screen = new(0, 0, display.Width, display.Height);
+            Assert.All(cards, card => Assert.True(screen.Contains(card)));
+            Assert.All(cards.Zip(cards.Skip(1)), pair => Assert.False(pair.First.Intersects(pair.Second)));
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

@@ -59,6 +59,10 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
                 if (viewModel.HasRoute)
                 {
                     ToolTabs.SelectedIndex = 1;
+                    if (viewModel.SelectedRoute?.ConceptualCrossings is { Count: > 1 })
+                    {
+                        _sheet.SetExpanded(false);
+                    }
                 }
                 AdaptLayout();
                 Avalonia.Threading.Dispatcher.UIThread.Post(FitPhoneCrossings, Avalonia.Threading.DispatcherPriority.Loaded);
@@ -99,7 +103,7 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
             {
                 return;
             }
-            _sheet.Expand();
+            _sheet.SetExpanded(viewModel.SelectedRoute?.ConceptualCrossings is not { Count: > 1 });
             ToolTabs.SelectedIndex = 1;
             AdaptLayout();
             // The mobile sheet changes the usable map size. Fit after layout and

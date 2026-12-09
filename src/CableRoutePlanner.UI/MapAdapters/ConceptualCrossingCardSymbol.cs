@@ -13,6 +13,7 @@ internal static class ConceptualCrossingCardSymbol
     private const double MastRadiusPixels = 28;
     private const double TopOffsetPixels = MastRadiusPixels + 6;
     private const double CenterOffsetPixels = TopOffsetPixels + HeightPixels / 2;
+    internal const double RowHeightPixels = HeightPixels + 6;
     internal const double SideClearancePixels = WidthPixels + TopOffsetPixels + 4;
     private static readonly Lazy<int> RegisteredBitmap = new(Register);
 
@@ -29,6 +30,37 @@ internal static class ConceptualCrossingCardSymbol
         new(WidthPixels / 2, -CenterOffsetPixels), new(-WidthPixels / 2, -CenterOffsetPixels),
         new(WidthPixels / 2, CenterOffsetPixels), new(-WidthPixels / 2, CenterOffsetPixels)
     ];
+
+    // In a phone overview the camera can leave one flank free. Keep cards in
+    // geographic order and reserve room for the remaining rows before placing each.
+    internal static Dictionary<MPoint, MPoint> ArrangeColumn(MPoint[] anchors, MRect? screen, List<MRect> occupied)
+    {
+        Dictionary<MPoint, MPoint> centers = [];
+        if (screen is null || anchors.Length < 2 || screen.Height < anchors.Length * RowHeightPixels)
+        {
+            return centers;
+        }
+        double cardX = screen.MaxX - WidthPixels / 2 - 2;
+        if (occupied.Any(rect => rect.MaxX >= cardX - WidthPixels / 2 - 2)
+            || anchors.Any(anchor => !screen.Contains(anchor)))
+        {
+            return centers;
+        }
+        double rowTop = screen.MinY + RowHeightPixels / 2;
+        double rowBottom = screen.MaxY - (anchors.Length - 0.5) * RowHeightPixels;
+        foreach (MPoint anchor in anchors.OrderBy(point => point.Y))
+        {
+            double y = Math.Clamp(anchor.Y, rowTop, Math.Max(rowTop, rowBottom));
+            centers[anchor] = new(cardX, y);
+            occupied.Add(new(cardX - WidthPixels / 2 - 2, y - HeightPixels / 2 - 2,
+                cardX + WidthPixels / 2 + 2, y + HeightPixels / 2 + 2));
+            rowTop = y + RowHeightPixels;
+            rowBottom += RowHeightPixels;
+        }
+        return centers;
+    }
+
+    internal static MPoint LeftEdge(MPoint center) => new(center.X - WidthPixels / 2, center.Y);
 
     internal static SymbolStyle? Place(MPoint anchor, MRect? screen, List<MRect> occupied)
     {

@@ -5,6 +5,7 @@ using NetTopologySuite.LinearReferencing;
 using Mapsui;
 using Mapsui.Extensions;
 using Mapsui.Layers;
+using Mapsui.Nts;
 using Mapsui.Rendering.Skia;
 using Mapsui.Styles;
 using SkiaSharp;
@@ -180,6 +181,18 @@ internal sealed class MapAnnotationLayer : Layer
                     pin.X + pinRadiusPixels, pin.Y + pinRadiusPixels));
             }
         }
+        Dictionary<MPoint, MPoint> column = CoveredTop > 0
+            ? ConceptualCrossingCardSymbol.ArrangeColumn(_conceptualAnchors.Select(anchor =>
+                viewport.WorldToScreen(anchor.X, anchor.Y)).ToArray(), screen, protectedSymbols) : [];
+        foreach ((MPoint pixel, MPoint center) in column)
+        {
+            MPoint start = viewport.ScreenToWorld(pixel.X, pixel.Y);
+            MPoint edge = ConceptualCrossingCardSymbol.LeftEdge(center);
+            MPoint end = viewport.ScreenToWorld(edge.X, edge.Y);
+            GeometryFeature leader = new(new LineString([new Coordinate(start.X, start.Y), new Coordinate(end.X, end.Y)]));
+            leader.Styles.Add(new VectorStyle { Line = new Pen(new Color(153, 127, 171), 1) });
+            yield return leader;
+        }
         foreach (IFeature feature in features)
         {
             if (feature.Extent is not { } extent)
@@ -193,7 +206,11 @@ internal sealed class MapAnnotationLayer : Layer
                 if (style is SymbolStyle && feature[CrossingCardField] is true)
                 {
                     MPoint pixel = viewport.WorldToScreen(anchor.X, anchor.Y);
-                    if (ConceptualCrossingCardSymbol.Place(pixel, screen, protectedSymbols) is { } card)
+                    if (column.TryGetValue(pixel, out MPoint? cardCenter))
+                    {
+                        styles.Add(ConceptualCrossingCardSymbol.CreateStyle(new Offset(cardCenter.X - pixel.X, pixel.Y - cardCenter.Y)));
+                    }
+                    else if (ConceptualCrossingCardSymbol.Place(pixel, screen, protectedSymbols) is { } card)
                     {
                         styles.Add(card);
                     }

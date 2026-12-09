@@ -141,7 +141,7 @@ internal sealed class GridSearchGraph : IRoutingGraph
 
         int column = nodeId % _mesh.Columns;
         int row = nodeId / _mesh.Columns;
-        foreach (int portalId in _entranceWindows.Query(new Envelope(column, column, row, row)).Order())
+        foreach (int portalId in _entranceWindows.Query(new Envelope(column, column, row, row)).OrderBy(id => id))
         {
             if (MaterializeEntrance(portalId).TryGetValue(nodeId, out double cost))
             {
