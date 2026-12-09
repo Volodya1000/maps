@@ -1,0 +1,44 @@
+{
+  "stage": "before",
+  "features": 2120,
+  "known": 31,
+  "prepare": {
+    "samples": 50,
+    "median_ms": 12.6021,
+    "p95_ms": 31.5911
+  },
+  "scales": [
+    {
+      "resolution": 0.5971642834779323,
+      "layout": {
+        "samples": 300,
+        "median_ms": 153.7349,
+        "p95_ms": 176.9037
+      }
+    },
+    {
+      "resolution": 1.1943285669558645,
+      "layout": {
+        "samples": 300,
+        "median_ms": 166.8778,
+        "p95_ms": 266.6367
+      }
+    },
+    {
+      "resolution": 2.388657133911729,
+      "layout": {
+        "samples": 300,
+        "median_ms": 156.1241,
+        "p95_ms": 184.1392
+      }
+    },
+    {
+      "resolution": 4.777314267823458,
+      "layout": {
+        "samples": 300,
+        "median_ms": 154.722,
+        "p95_ms": 182.0269
+      }
+    }
+  ]
+}

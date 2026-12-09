@@ -1,8 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.ReactiveUI;
 using CableRoutePlanner.ViewModels;
+using CableRoutePlanner.UI.MapAdapters;
 
 namespace CableRoutePlanner.UI.Views;
 
@@ -10,10 +12,13 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
 {
     private readonly RotateTransform _northArrowRotation = new();
 
+    internal double ToolbarBottom => PointToolbar.TranslatePoint(new Avalonia.Point(0, PointToolbar.Bounds.Height), this)?.Y ?? 0;
+
     public MapOverlayControlsView()
     {
         InitializeComponent();
         NorthArrow.RenderTransform = _northArrowRotation;
+        SizeChanged += (_, _) => PlaceSearch.MaxHeight = Bounds.Height * 0.4;
     }
 
     public event Action? ZoomInRequested;
@@ -25,6 +30,14 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
     public event Action? CenterLocationRequested;
 
     public void SetNorthIndicatorRotation(double angle) => _northArrowRotation.Angle = angle;
+
+    public void SetInformation(MapInformationPresenter information) => MapInformation.DataContext = information;
+
+    public void SetZoomButtonsVisible(bool visible)
+    {
+        ZoomInButton.IsVisible = visible;
+        ZoomOutButton.IsVisible = visible;
+    }
 
     private void ZoomInClicked(object? sender, RoutedEventArgs e) => ZoomInRequested?.Invoke();
 

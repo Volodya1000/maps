@@ -18,6 +18,12 @@ static ServiceProvider CreateServices(string dataDirectory, string settingsPath)
     return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 }
 
+if (args.Length == 4 && args[0] == "--benchmark-startup")
+{
+    await CableRoutePlanner.Verify.StartupBenchmark.RunAsync(args[1], args[2], args[3]);
+    return 0;
+}
+
 if (args.Length == 3 && args[0] == "--install-assets")
 {
     Directory.CreateDirectory(args[2]);
@@ -33,6 +39,14 @@ if (args.Length == 3 && args[0] == "--inspect-features")
     using ServiceProvider provider = CreateServices(args[1], Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
     await CableRoutePlanner.Verify.FeatureInspection.RunAsync(
         provider.GetRequiredService<IGeodataRepository>(), args[1], args[2]);
+    return 0;
+}
+
+if (args.Length == 4 && args[0] == "--inspect-place-search")
+{
+    using ServiceProvider provider = CreateServices(args[1], Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
+    await CableRoutePlanner.Verify.PlaceSearchInspection.RunAsync(
+        provider.GetRequiredService<IPlaceSearch>(), args[2], args[3]);
     return 0;
 }
 

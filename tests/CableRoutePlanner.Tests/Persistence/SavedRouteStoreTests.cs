@@ -9,6 +9,67 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class SavedRouteStoreTests
 {
+    [Theory]
+    [InlineData("Дрозды — работа")]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public void RenameChangesOnlyTheSelectedNameAcrossRestart(string? name)
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute original = SavedRouteDirectory.ElevationSnapshot();
+        SavedRoute other = original with { Id = Guid.NewGuid(), AddedUtc = original.AddedUtc.AddMinutes(1) };
+        directory.Store.Add(original);
+        directory.Store.Add(other);
+        SavedRoute persisted = directory.Store.Read(original.Id);
+
+        SavedRouteRenameResult result = directory.Store.Rename(original.Id, name, persisted.NameRevision);
+        Assert.True(result.IsSaved);
+        Assert.NotEqual(persisted.NameRevision, result.Current.NameRevision);
+
+        JsonSavedRouteStore restarted = new(directory.Path);
+        Assert.Equal(JsonSerializer.Serialize(original with { Name = name }), JsonSerializer.Serialize(restarted.Read(original.Id) with { NameRevision = original.NameRevision }));
+        Assert.Equal(JsonSerializer.Serialize(other), JsonSerializer.Serialize(restarted.Read(other.Id) with { NameRevision = other.NameRevision }));
+        Assert.Equal(new[] { other.Id, original.Id }, restarted.List().Select(route => route.Id));
+    }
+
+    [Fact]
+    public void LegacyRecordWithoutNameCanBeRenamedAndOpened()
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute legacy = SavedRouteDirectory.Snapshot();
+        JsonObject file = new() { ["Version"] = 1, ["Routes"] = JsonSerializer.SerializeToNode(new[] { legacy }) };
+        file["Routes"]![0]!.AsObject().Remove("Name");
+        file["Routes"]![0]!.AsObject().Remove("NameRevision");
+        foreach (JsonNode? alternative in file["Routes"]![0]!["Alternatives"]!.AsArray())
+        {
+            alternative!.AsObject().Remove("ElevationProfile");
+            alternative["Metrics"]!.AsObject().Remove("SurfaceLengthMetres");
+        }
+        File.WriteAllText(directory.Path, file.ToJsonString());
+
+        SavedRouteRenameResult result = directory.Store.Rename(legacy.Id, "Старый расчёт", legacy.NameRevision);
+        Assert.True(result.IsSaved);
+        Assert.NotEqual(Guid.Empty, result.Current.NameRevision);
+
+        Assert.Equal(JsonSerializer.Serialize(legacy with { Name = "Старый расчёт" }),
+            JsonSerializer.Serialize(new JsonSavedRouteStore(directory.Path).Read(legacy.Id) with { NameRevision = legacy.NameRevision }));
+    }
+
+    [Fact]
+    public void RenameOfMissingRecordDoesNotCreateOrReplaceAnything()
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute original = SavedRouteDirectory.Snapshot();
+        directory.Store.Add(original);
+        string before = File.ReadAllText(directory.Path);
+
+        Assert.Throws<PlanningException>(() => directory.Store.Rename(Guid.NewGuid(), "Название", Guid.Empty));
+
+        Assert.Equal(before, File.ReadAllText(directory.Path));
+        Assert.Equal(original.Id, Assert.Single(directory.Store.List()).Id);
+    }
+
     [Fact]
     public void RoundTripPreservesEveryAlternativeAndOrderedUserPoints()
     {
@@ -16,7 +77,9 @@ public sealed class SavedRouteStoreTests
         SavedRoute original = SavedRouteDirectory.Snapshot();
         directory.Store.Add(original);
         SavedRoute restored = new JsonSavedRouteStore(directory.Path).Read(original.Id);
-        Assert.Equal(JsonSerializer.Serialize(original), JsonSerializer.Serialize(restored));
+        Assert.NotEqual(Guid.Empty, restored.NameRevision);
+        Assert.NotEqual(original.NameRevision, restored.NameRevision);
+        Assert.Equal(JsonSerializer.Serialize(original), JsonSerializer.Serialize(restored with { NameRevision = original.NameRevision }));
         Assert.Equal(TimeSpan.Zero, restored.AddedUtc.Offset);
     }
 
@@ -194,13 +257,15 @@ public sealed class SavedRouteStoreTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FailedMutationKeepsTheExistingFileAndRecords(bool delete)
+    [InlineData("add")]
+    [InlineData("delete")]
+    [InlineData("rename")]
+    public void FailedMutationKeepsTheExistingFileAndRecords(string operation)
     {
         using SavedRouteDirectory directory = new();
         SavedRoute original = SavedRouteDirectory.Snapshot();
         directory.Store.Add(original);
+        original = directory.Store.Read(original.Id);
         string before = File.ReadAllText(directory.Path);
         try
         {
@@ -214,7 +279,11 @@ public sealed class SavedRouteStoreTests
             }
             Exception? error = Record.Exception(() =>
             {
-                if (delete)
+                if (string.Equals(operation, "rename", StringComparison.Ordinal))
+                {
+                    directory.Store.Rename(original.Id, "Новое имя", original.NameRevision);
+                }
+                else if (string.Equals(operation, "delete", StringComparison.Ordinal))
                 {
                     directory.Store.Delete(original.Id);
                 }
@@ -310,6 +379,7 @@ public sealed class SavedRouteStoreTests
         using SavedRouteDirectory directory = new();
         File.WriteAllText(directory.Path, contents);
         Assert.Throws<PlanningException>(() => directory.Store.List());
+        Assert.Throws<PlanningException>(() => directory.Store.Rename(Guid.NewGuid(), "Имя", Guid.Empty));
         Assert.Throws<PlanningException>(() => directory.Store.Add(SavedRouteDirectory.Snapshot()));
         Assert.Equal(contents, File.ReadAllText(directory.Path));
     }

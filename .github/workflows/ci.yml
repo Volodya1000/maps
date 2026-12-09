@@ -23,14 +23,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.13.9'
           python-version: '3.12'
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.23.4'
       - name: Select optional preview artifacts
@@ -71,7 +71,7 @@ jobs:
       - name: Record selected Windows SDK host
         if: runner.os == 'Windows'
         run: dotnet --info
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.13.9'
           python-version: '3.12'
@@ -95,7 +95,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.13.9'
       - run: uv sync --locked
@@ -142,7 +142,7 @@ jobs:
             echo "ANDROID_SIGNING_KEY_PASSWORD=android"
             echo "ANDROID_SIGNING_STORE_PASSWORD=android"
           } >> "$GITHUB_ENV"
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.13.9'
           python-version: '3.12'
@@ -171,6 +171,21 @@ jobs:
           find src/CableRoutePlanner.Android/bin/Release/net8.0-android/publish -maxdepth 1 -type f -printf '%f %s bytes\n' > artifacts/android-smoke/publish-files.txt || true
           cp artifacts/permissions.txt artifacts/android-smoke/permissions.txt 2>/dev/null || true
           cp artifacts/apk.sha256 artifacts/android-smoke/apk.sha256 2>/dev/null || true
+      - name: Build main APK for rotation comparison
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch origin "$BASE_SHA" --depth=1
+          git worktree add --detach artifacts/rotation-base "$BASE_SHA"
+          dotnet publish artifacts/rotation-base/src/CableRoutePlanner.Android -c Release -p:ApplicationId=by.cablerouteplanner.rotationbase -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -o "$GITHUB_WORKSPACE/artifacts/rotation-base-apk"
+          echo "$BASE_SHA" > artifacts/android-smoke/rotation-base-sha.txt
+          # Historical fixture: the APK with the banner that the owner tested.
+          original_sha=109ed69b2fc2a2e153045182f1299610f5e12fbd
+          git fetch origin "$original_sha" --depth=1
+          git worktree add --detach artifacts/rotation-original "$original_sha"
+          dotnet publish artifacts/rotation-original/src/CableRoutePlanner.Android -c Release -p:ApplicationId=by.cablerouteplanner.rotationoriginal -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -o "$GITHUB_WORKSPACE/artifacts/rotation-original-apk"
+          echo "$original_sha" > artifacts/android-smoke/rotation-original-sha.txt
       - name: Enable KVM for emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -184,7 +199,12 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash tools/android_smoke_retry.sh
+          script: >-
+            bash tools/android_smoke_retry.sh &&
+            python3 tools/android_rotation_probe.py --package "$ANDROID_APPLICATION_ID"
+            --apk artifacts/CableRoutePlanner-CI-Minsk.apk
+            ${{ github.event_name == 'pull_request' && '--base-apk-directory artifacts/rotation-base-apk --original-apk-directory artifacts/rotation-original-apk' || '' }}
+            --output artifacts/android-smoke/rotation
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -204,7 +224,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.13.9'
           python-version: '3.12'
@@ -244,17 +264,17 @@ jobs:
           PY
       - uses: ./.github/actions/country-elevation
       - uses: actions/upload-artifact@v7
-        if: contains(github.event.pull_request.labels.*.name, 'ci:routing-benchmark') || contains(github.event.pull_request.labels.*.name, 'ci:performance-benchmark') || contains(github.event.pull_request.labels.*.name, 'ci:profile-country')
+        if: contains(github.event.pull_request.labels.*.name, 'ci:routing-benchmark') || contains(github.event.pull_request.labels.*.name, 'ci:performance-benchmark') || contains(github.event.pull_request.labels.*.name, 'ci:first-install-benchmark') || contains(github.event.pull_request.labels.*.name, 'ci:profile-country')
         with:
           name: pull-request-belarus-data
           path: artifacts/belarus/
           retention-days: 1
           compression-level: 0
 
-  # Explicit opt-in: compare gzip settings on the same verified country input.
+  # Opt-in startup comparison; the performance label also runs the gzip matrix.
   # This research job does not replace any distributable APK/emulator gate.
   ci-performance:
-    if: contains(github.event.pull_request.labels.*.name, 'ci:performance-benchmark')
+    if: contains(github.event.pull_request.labels.*.name, 'ci:performance-benchmark') || contains(github.event.pull_request.labels.*.name, 'ci:first-install-benchmark')
     needs: geodata
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -267,9 +287,26 @@ jobs:
         with:
           name: pull-request-belarus-data
           path: artifacts/belarus
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/checkout@v7
+        with:
+          ref: 3054886e8fb38840b1eb116ca99a73fb6d5c8029
+          path: artifacts/startup-baseline
+      - name: Compare five clean installations after PR 86 with this revision
+        run: |
+          python3 tools/split_android_map.py artifacts/belarus artifacts/startup-assets
+          python3 tools/verify_bundled_geodata.py artifacts/startup-assets --output data/bundled-geodata-integrity.json
+          cp tools/CableRoutePlanner.Verify/StartupBenchmark.cs artifacts/startup-baseline/tools/CableRoutePlanner.Verify/StartupBenchmark.cs
+          dotnet build artifacts/startup-baseline/tools/CableRoutePlanner.Verify -c Release -p:RestoreLockedMode=true
+          dotnet build tools/CableRoutePlanner.Verify -c Release -p:RestoreLockedMode=true
+          python3 tools/benchmark_first_install.py artifacts/startup-assets artifacts/startup-baseline/tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll artifacts/ci-performance/first-install
       - name: Compare gzip compression levels on identical country data
+        if: contains(github.event.pull_request.labels.*.name, 'ci:performance-benchmark')
         run: python3 tools/benchmark_android_map.py artifacts/belarus artifacts/ci-performance/levels --repeats 3 --levels 1 3 6 9 --workers 1
       - name: Compare bounded parallel compression
+        if: contains(github.event.pull_request.labels.*.name, 'ci:performance-benchmark')
         run: python3 tools/benchmark_android_map.py artifacts/belarus artifacts/ci-performance/workers --repeats 3 --levels 6 --workers 2 4
       - uses: actions/upload-artifact@v7
         if: always()
@@ -289,7 +326,7 @@ jobs:
         with:
           name: pull-request-belarus-data
           path: artifacts/reference-country
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.13.9'
           python-version: '3.12.14'

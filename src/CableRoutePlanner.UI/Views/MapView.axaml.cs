@@ -3,6 +3,7 @@ using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.ReactiveUI;
+using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.UI.Behaviors;
 using CableRoutePlanner.UI.MapAdapters;
@@ -15,11 +16,15 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
 {
     private readonly BottomSheetController _sheet = new();
     private readonly Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> _adapterFactory;
+    private readonly IElevationProvider? _elevations;
+    private readonly MapInformationPresenter _information = new();
 
-    public MapView(Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> adapterFactory)
+    public MapView(Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> adapterFactory, IElevationProvider? elevations = null)
     {
         _adapterFactory = adapterFactory;
+        _elevations = elevations;
         InitializeComponent();
+        MapOverlay.SetInformation(_information);
         this.WhenActivated(Activate);
         SizeChanged += OnSizeChanged;
     }
@@ -30,6 +35,7 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         // Detach subscriptions and cancel their tasks before disposing the adapter.
         CompositeDisposable bindings = new CompositeDisposable().DisposeWith(lifetime);
         IMapAdapter adapter = _adapterFactory(MapControl, viewModel.DataInfo.Bounds).DisposeWith(lifetime);
+        _information.Bind(adapter.ViewportStateChangedStream, MapControl.Map.Navigator, _elevations).DisposeWith(bindings);
         adapter.ViewportStateChangedStream
             .Subscribe(state => viewModel.UpdateViewportState(state))
             .DisposeWith(bindings);
@@ -38,6 +44,15 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         MapGestureBindings.Bind(viewModel, adapter, bindings);
         MapLayerBindings.Bind(viewModel, adapter, bindings);
         _sheet.Bind(SheetHandleButton, this, AdaptLayout).DisposeWith(bindings);
+        bool active = true;
+        Disposable.Create(() => active = false).DisposeWith(bindings);
+        void FitPhoneCrossings()
+        {
+            if (active && SheetHandleButton.IsVisible && viewModel.SelectedRoute is { IsConceptual: true } route)
+            {
+                adapter.FitCrossingRoute(route, MapOverlay.ToolbarBottom);
+            }
+        }
         viewModel.BuildRoutes.ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(_ =>
             {
@@ -46,6 +61,7 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
                     ToolTabs.SelectedIndex = 1;
                 }
                 AdaptLayout();
+                Avalonia.Threading.Dispatcher.UIThread.Post(FitPhoneCrossings, Avalonia.Threading.DispatcherPriority.Loaded);
             }).DisposeWith(bindings);
         viewModel.WhenAnyValue(vm => vm.HasRoute).Skip(1)
             .Subscribe(hasRoute =>
@@ -77,8 +93,6 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         adapter.SetPoints(viewModel.Points.ToArray());
         adapter.SetRoutes(viewModel.Alternatives.ToArray(), viewModel.SelectedRoute?.Id);
         adapter.SetRouteVertices(viewModel.RouteVertices.ToArray(), viewModel.ShowAllRouteVertices);
-        bool active = true;
-        Disposable.Create(() => active = false).DisposeWith(bindings);
         viewModel.WhenAnyValue(vm => vm.OpenedRouteVersion).Subscribe(_ =>
         {
             if (!viewModel.ConsumeRouteOpen())
@@ -96,6 +110,7 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
                 {
                     adapter.SetRoutes([], null);
                     adapter.SetRoutes(viewModel.Alternatives.ToArray(), viewModel.SelectedRoute?.Id);
+                    FitPhoneCrossings();
                 }
             }, Avalonia.Threading.DispatcherPriority.Loaded);
         }).DisposeWith(bindings);
@@ -111,8 +126,10 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
     private void AdaptLayout()
     {
         MapViewModel? viewModel = ViewModel;
-        BottomSheetLayout layout = BottomSheetLayout.Create(Bounds.Width, Bounds.Height, _sheet.IsExpanded);
+        BottomSheetLayout layout = BottomSheetLayout.Create(Bounds.Width, Bounds.Height, _sheet.IsExpanded,
+            viewModel?.SelectedRoute?.IsConceptual == true);
         bool narrow = layout.IsNarrow;
+        MapOverlay.SetZoomButtonsVisible(!narrow && !OperatingSystem.IsAndroid());
         PointEditorScroll.VerticalScrollBarVisibility = narrow
             ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
             : Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;

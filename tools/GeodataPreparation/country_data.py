@@ -18,12 +18,14 @@ LOCK = ROOT / "tools/GeodataPreparation/belarus.lock.json"
 # Include all country conversion inputs, but not unrelated tooling/development deps.
 INPUTS = (
     "tools/GeodataPreparation/country_data.py",
+    "tools/GeodataPreparation/address_index.py",
     "tools/GeodataPreparation/prepare_country.py",
     "tools/GeodataPreparation/prepare.py",
     "tools/GeodataPreparation/bridge_approaches.py",
     "tools/GeodataPreparation/display_lod.py",
     "tools/GeodataPreparation/map_preview.py",
     "tools/GeodataPreparation/feature_classification.py",
+    "tools/GeodataPreparation/forest_attributes.py",
     "tools/GeodataPreparation/terrain_kinds.py",
     "tools/GeodataPreparation/pipeline_crossings.py",
     "tools/GeodataPreparation/underpass.py",

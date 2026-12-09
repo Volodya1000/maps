@@ -22,7 +22,7 @@ using System.Reactive.Subjects;
 
 namespace CableRoutePlanner.UI.MapAdapters;
 
-public sealed class MapsuiMapAdapter : IMapAdapter
+public sealed partial class MapsuiMapAdapter : IMapAdapter
 {
     private readonly Subject<(GeoBounds Bounds, double Resolution)> _viewportChanged = new();
     private readonly Subject<GeoCoordinate> _pointAdded = new();
@@ -49,6 +49,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private const double MapReloadResolutionRatio = 1.25;
     private readonly MapControl _control;
+    private readonly GeoBounds _bounds;
 
     private readonly MemoryLayer _base;
 
@@ -160,8 +161,12 @@ public sealed class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
-        _annotations = new(() => control.Map.Navigator.Viewport);
         _geodata = geodata;
+        _bounds = bounds;
+        _annotations = new(() => control.Map.Navigator.Viewport)
+        {
+            CurrentPackage = geodata is null ? null : () => geodata.Info
+        };
         _base = new MemoryLayer("Офлайн OSM")
         {
             Style = null
@@ -195,6 +200,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         control.Map.Layers.Add(_progress);
         control.Map.Layers.Add(_roadContacts);
         control.Map.Layers.Add(_routeVertices);
+        control.Map.Layers.Add(_placeSearch);
         control.Map.Layers.Add(_points);
         control.Map.Layers.Add(_elevationCursor);
         control.Map.Layers.Add(_location);
@@ -273,6 +279,10 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             Viewport viewport = _control.Map.Navigator.Viewport;
             if (viewport.Width > 0 && viewport.Height > 0)
             {
+                if (TryFocusPendingSearchExtent())
+                {
+                    return;
+                }
                 if (_restoredViewportState is { } restored)
                 {
                     _control.Map.Navigator.SetViewport(viewport with
@@ -287,6 +297,12 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 else if (!_cameraWasUsed)
                 {
                     _control.Map.Navigator.ZoomToBox(_extent);
+                }
+                // Layout can already have fitted this exact camera before activation.
+                // Navigator then emits no change; still publish the first valid reading.
+                if (CurrentViewportState is null)
+                {
+                    OnViewportChanged(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Navigator.Viewport)));
                 }
             }
         }, DispatcherPriority.Loaded);
@@ -320,7 +336,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         {
             (IFeature[] Terrain, IFeature[] Annotations) prepared = await Task.Run(() =>
                 (PrepareFeatures(snapshot, cancellationToken, metresPerPixel, includeAnnotations: false),
-                    PrepareAnnotations(snapshot, cancellationToken)), cancellationToken);
+                    PrepareAnnotations(snapshot, cancellationToken, new DataPackageInfo("direct", _bounds, "", false, ""),
+                        annotationResolution: metresPerPixel)), cancellationToken);
             void Publish()
             {
                 if (_disposed || cancellationToken.IsCancellationRequested)
@@ -465,15 +482,17 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         IFeature[] preparedTerrain = terrain.OrderBy(item => MapsuiStyleFactory.DrawingOrder(item.Kind))
             .Select(item => item.Feature).ToArray();
         return includeAnnotations && metresPerPixel <= MapsuiStyleFactory.CrossingSymbolMaxResolution
-            ? preparedTerrain.Concat(PrepareAnnotations(features, cancellationToken)).ToArray()
+            ? preparedTerrain.Concat(PrepareAnnotations(features, cancellationToken, annotationResolution: metresPerPixel > 0 ? metresPerPixel : null)).ToArray()
             : preparedTerrain;
     }
 
     internal static IFeature[] PrepareAnnotations(
-        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken)
+        IReadOnlyList<MapFeature> features, CancellationToken cancellationToken, DataPackageInfo? package = null,
+        IReadOnlyList<MetroStation>? stations = null, MRect? annotationExtent = null, double? annotationResolution = null)
     {
         MapFeature[] unique = features.DistinctBy(feature => feature.Id).OrderBy(feature => feature.Id).ToArray();
-        List<IFeature> annotations = [.. PrepareUnderpassMarkers(unique, cancellationToken)];
+        List<IFeature> annotations = [.. CityMapAnnotations.Stations(stations ?? []),
+            .. PrepareUnderpassMarkers(unique, cancellationToken)];
         WKBReader reader = new();
         MercatorTransformer transform = new();
         foreach (MapFeature bridge in unique.Where(feature => feature.Kind == TerrainKind.BridgeCandidate))
@@ -518,6 +537,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
                 new Offset(0, 0), double.MaxValue));
             annotations.Add(label);
         }
+        annotations.AddRange(CityMapAnnotations.Streets(unique, cancellationToken, annotationExtent, annotationResolution));
+        annotations.AddRange(ForestMapLabels.Prepare(unique, package, cancellationToken));
         for (int index = 0; index < annotations.Count; index++)
         {
             annotations[index][MapAnnotationLayer.OrderField] = index;
@@ -732,6 +753,7 @@ public sealed class MapsuiMapAdapter : IMapAdapter
         {
             _routes.Features = Array.Empty<IFeature>();
             _routeExtentShown = false;
+            _annotations.CoveredTop = 0;
         }
         else
         {
@@ -765,6 +787,37 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             _cameraWasUsed = true;
             _control.Map.Navigator.ZoomToBox(new MRect(west - padding, south - padding, east + padding, north + padding));
         }
+        _control.RefreshGraphics();
+    }
+
+    public void FitCrossingRoute(RouteAlternative route, double coveredTop)
+    {
+        Viewport viewport = _control.Map.Navigator.Viewport;
+        const double pinMargin = 18;
+        double height = viewport.Height - coveredTop;
+        if (viewport.Width <= pinMargin * 2 || height <= pinMargin * 2)
+        {
+            return;
+        }
+        // Measure in screen axes so the same fit works with a rotated map.
+        MPoint[] points = route.Geometry.Select(Project).Select(p => viewport.WorldToScreen(p.X, p.Y)).ToArray();
+        MRect box = new(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
+        double scale = Math.Max(box.Width / (viewport.Width - 2 * pinMargin), box.Height / (height - 2 * pinMargin));
+        if (scale <= 0)
+        {
+            return;
+        }
+        double availableWidth = viewport.Width;
+        double besideCard = availableWidth - ConceptualCrossingCardSymbol.SideClearancePixels;
+        if (route.ConceptualCrossings is { Count: 1 } && box.Width / scale + 2 * pinMargin <= besideCard)
+        {
+            availableWidth = besideCard;
+        }
+        MPoint middle = viewport.ScreenToWorld(box.Centroid.X, box.Centroid.Y);
+        Viewport centered = viewport with { CenterX = middle.X, CenterY = middle.Y, Resolution = viewport.Resolution * scale };
+        MPoint camera = centered.ScreenToWorld(viewport.Width - availableWidth / 2, height / 2);
+        _annotations.CoveredTop = coveredTop;
+        _control.Map.Navigator.CenterOnAndZoomTo(camera, centered.Resolution);
         _control.RefreshGraphics();
     }
 
@@ -1009,12 +1062,26 @@ public sealed class MapsuiMapAdapter : IMapAdapter
 
     private void OnViewportChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (_disposed)
+        {
+            return;
+        }
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnViewportChanged(sender, e));
+            return;
+        }
         Viewport viewport = _control.Map.Navigator.Viewport;
         if (!_initialized || viewport.Width <= 0 || viewport.Height <= 0)
         {
             return;
         }
 
+        // Mapsui's custom draw operation reads the live viewport on the render
+        // thread. Mark the whole map dirty in the same UI turn as its overlays.
+        // waiting for Mapsui's timer can repaint only a top overlay rectangle
+        // at the new angle while the rest of the saved frame keeps the old one.
+        _control.InvalidateVisual();
         MPoint screenCenter = viewport.WorldToScreen(viewport.CenterX, viewport.CenterY);
         MPoint screenNorth = viewport.WorldToScreen(
             viewport.CenterX,
@@ -1095,6 +1162,8 @@ public sealed class MapsuiMapAdapter : IMapAdapter
             return;
         }
         _disposed = true;
+        _searchFocusFailed.OnCompleted();
+        _searchFocusFailed.Dispose();
         _viewportChanged.OnCompleted();
         _pointAdded.OnCompleted();
         _pointMoved.OnCompleted();

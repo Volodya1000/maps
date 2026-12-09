@@ -57,14 +57,16 @@ public sealed class MapAnnotationRenderingTests
         using MemoryLayer labels = new() { Features = annotations, Style = null };
         using MemoryStream png = new MapRenderer().RenderToBitmapStream(viewport, [ground, labels], MapsuiStyleFactory.MapBackground);
         SaveEvidence($"proletarskaya-{rotation}.png", png.ToArray());
-        Assert.Equal(2, annotations.Sum(feature => feature.Styles.OfType<LabelStyle>().Count()));
+        IFeature[] crossings = annotations.Where(feature => feature.Styles.OfType<LabelStyle>()
+            .Any(label => AnnotationTexts.Contains(label.GetLabelText(feature), StringComparer.Ordinal))).ToArray();
+        Assert.Equal(2, crossings.Length);
         using SKBitmap composite = SKBitmap.Decode(png.ToArray());
         using SKBitmap terrain = Render(viewport, ground);
         SKColor[] compositePixels = composite.Pixels;
         SKColor[] terrainPixels = terrain.Pixels;
         Assert.True(terrainPixels.Any(pixel => pixel.Alpha > 200 && pixel != new SKColor(244, 242, 233)),
             "The raster baseline must contain real map geometry.");
-        foreach (IFeature annotation in annotations.Where(feature => feature.Styles.OfType<LabelStyle>().Any()))
+        foreach (IFeature annotation in crossings)
         {
             using MemoryLayer isolated = new() { Features = [annotation], Style = null };
             using SKBitmap mask = Render(viewport, isolated);

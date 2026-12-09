@@ -108,6 +108,14 @@ class AndroidSmokeTests(unittest.TestCase):
         for entry in report["launches"]:
             self.assertIn("region=belarus", entry["map_ready"])
             self.assertEqual("123", entry["pid"])
+            self.assertGreaterEqual(
+                entry["screenshot_capture_start_seconds"], entry["map_ready_seconds"]
+            )
+            self.assertGreaterEqual(
+                entry["screenshot_capture_end_seconds"],
+                entry["screenshot_capture_start_seconds"],
+            )
+            self.assertEqual(f"launch-{entry['attempt']}.png", entry["screenshot"])
             self.assertTrue(
                 (self.root / f"output/launch-{entry['attempt']}.png").is_file()
             )
@@ -227,3 +235,38 @@ class AndroidSmokeTests(unittest.TestCase):
         )
         self.assertEqual(self.report()["adb_failure"]["returncode"], 137)
         self.assertFalse(self.report()["success"])
+
+
+class StartupTimingTests(unittest.TestCase):
+    def test_extracts_stage_values_and_build_provenance(self):
+        logs = (
+            "12-08 I/DOTNET(123): CRP_STARTUP stage=dem elapsedMs=1250\n"
+            "12-08 I/DOTNET(123): CRP_GEODATA_VALIDATION stage=stream-sha256 elapsedMs=150.125 bytes=2620624896\n"
+            "12-08 I/DOTNET(123): CRP_GEODATA_VALIDATION stage=sqlite-integrity source=build-verified elapsedMs=0\n"
+        )
+        self.assertEqual(
+            [
+                dict(category="startup", stage="dem", source=None, elapsed_ms=1250),
+                dict(
+                    category="geodata_validation",
+                    stage="stream-sha256",
+                    source=None,
+                    elapsed_ms=150.125,
+                ),
+                dict(
+                    category="geodata_validation",
+                    stage="sqlite-integrity",
+                    source="build-verified",
+                    elapsed_ms=0,
+                ),
+            ],
+            android_smoke.startup_timings(logs),
+        )
+
+    def test_ignores_feature_marker_and_unrelated_log_lines(self):
+        self.assertEqual(
+            [],
+            android_smoke.startup_timings(
+                "CRP_OFFLINE_MAP_READY features=8\nSome elapsedMs=50\nCRP_STARTUP stage=dem pending"
+            ),
+        )

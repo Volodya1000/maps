@@ -1,0 +1,9 @@
+{
+  "samples": 100,
+  "median_ms": 17.2726,
+  "p95_ms": 19.3471,
+  "width": 390,
+  "height": 798,
+  "png_bytes": 61556,
+  "description": "Warm real map raster/vector render plus PNG encode, Linux/Skia, excludes Avalonia widget composition and native Android"
+}

@@ -1,13 +1,14 @@
+using CableRoutePlanner.Application;
+using CableRoutePlanner.Domain;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.LinearReferencing;
 using Mapsui;
+using Mapsui.Extensions;
 using Mapsui.Layers;
 using Mapsui.Rendering.Skia;
 using Mapsui.Styles;
 using SkiaSharp;
 using System.Collections.Concurrent;
-using CableRoutePlanner.Domain;
-using Mapsui.Extensions;
-using NetTopologySuite.Geometries;
-using NetTopologySuite.LinearReferencing;
 
 namespace CableRoutePlanner.UI.MapAdapters;
 
@@ -16,15 +17,17 @@ namespace CableRoutePlanner.UI.MapAdapters;
 // without refetching data or mutating the provider's cached features.
 internal sealed class MapAnnotationLayer : Layer
 {
-    private const double BackgroundPaddingPixels = 3;
-    private const double LabelSpacingPixels = 2;
+    // Mapsui draws three pixels of background. Keep two more pixels between labels.
+    internal const double LabelPaddingPixels = 5;
     internal const string OrderField = "map_annotation_order";
     internal const string LabelKeyField = "map_label_key";
     internal const string SymbolKeyField = "map_symbol_key";
+    internal const string SymbolRadiusPixelsField = "map_symbol_radius_pixels";
     internal const string CacheAnchorField = "map_label_cache_anchor";
-    private const string CollisionRadiusField = "map_annotation_collision_radius";
     private readonly ConcurrentDictionary<string, MPoint> _anchors = new(StringComparer.Ordinal);
     private IFeature[]? _features;
+
+    private const string CrossingCardField = "map_crossing_card";
     private IFeature[] _conceptualFeatures = [];
     private MPoint[] _conceptualAnchors = [];
     private static readonly Lazy<int> ConceptualSymbolId = new(() =>
@@ -41,19 +44,29 @@ internal sealed class MapAnnotationLayer : Layer
     private readonly Func<Viewport>? _viewport;
     private MPoint[] _waypoints = [];
 
+    internal double CoveredTop { get; set; }
+
+    internal Func<DataPackageInfo>? CurrentPackage { get; set; }
+    internal Func<double>? CurrentRotation { get; set; }
+
     public MapAnnotationLayer(Func<Viewport>? viewport = null) : base("Подписи и знаки карты")
     {
         _viewport = viewport;
         Style = null;
     }
 
-    public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution) =>
-        Layout(StableLabels(_conceptualFeatures.Concat(_features ?? base.GetFeatures(box, resolution))), resolution);
+    public override IEnumerable<IFeature> GetFeatures(MRect box, double resolution)
+    {
+        Viewport current = _viewport?.Invoke() ?? new Viewport { Rotation = CurrentRotation?.Invoke() ?? 0 };
+        Viewport viewport = current with { Resolution = resolution };
+        IEnumerable<IFeature> features = _conceptualFeatures.Concat(_features ?? base.GetFeatures(box, resolution));
+        return Layout(StableLabels(features, resolution, viewport.Rotation), viewport);
+    }
 
     internal void SetConceptualRoute(RouteAlternative? route)
     {
         _conceptualFeatures = route is { ConceptualCrossings.Count: > 0 } ? CrossingFeatures(route) : [];
-        _conceptualAnchors = _conceptualFeatures.Where(feature => feature[CollisionRadiusField] is double)
+        _conceptualAnchors = _conceptualFeatures.Where(feature => feature[CrossingCardField] is true)
             .Select(feature => feature.Extent!.Centroid).ToArray();
         DataHasChanged();
     }
@@ -79,7 +92,7 @@ internal sealed class MapAnnotationLayer : Layer
             });
             PointFeature card = new(anchor);
             card[OrderField] = -1;
-            card[CollisionRadiusField] = ConceptualCrossingCardSymbol.CollisionRadiusPixels;
+            card[CrossingCardField] = true;
             card.Styles.Add(ConceptualCrossingCardSymbol.CreateStyle());
             features.Add(marker);
             features.Add(card);
@@ -94,12 +107,17 @@ internal sealed class MapAnnotationLayer : Layer
         DataHasChanged();
     }
 
-    private IEnumerable<IFeature> StableLabels(IEnumerable<IFeature> features)
+    private IEnumerable<IFeature> StableLabels(IEnumerable<IFeature> features, double resolution, double rotation)
     {
         HashSet<string> keys = new(StringComparer.Ordinal);
         HashSet<string> symbolKeys = new(StringComparer.Ordinal);
         foreach (IFeature feature in features.OrderBy(feature => feature[OrderField] is int order ? order : int.MaxValue))
         {
+            if (feature[ForestMapLabels.PlacementField] is ForestMapLabels.Placement placement
+                && CurrentPackage is { } current && !ReferenceEquals(current(), placement.Package))
+            {
+                continue;
+            }
             if (feature.Extent is not { } extent)
             {
                 continue;
@@ -108,9 +126,9 @@ internal sealed class MapAnnotationLayer : Layer
             {
                 Styles = feature.Styles.Where(style => style is not LabelStyle).ToArray()
             };
-            if (feature[CollisionRadiusField] is double collisionRadius)
+            foreach (string field in feature.Fields)
             {
-                symbols[CollisionRadiusField] = collisionRadius;
+                symbols[field] = feature[field];
             }
             // Overlapping fetch completions can leave repeated objects in the Mapsui cache.
             if (symbols.Styles.Count > 0 && (feature[SymbolKeyField] is not string symbolKey || symbolKeys.Add(symbolKey)))
@@ -126,9 +144,9 @@ internal sealed class MapAnnotationLayer : Layer
                 }
                 // An expanding/rotating fetch may return another entrance first.
                 // Retain the network's original world anchor for this map session.
-                MPoint anchor = feature[CacheAnchorField] is true
-                    ? _anchors.GetOrAdd(key, extent.Centroid)
-                    : extent.Centroid;
+                MPoint anchor = feature[ForestMapLabels.PlacementField] is ForestMapLabels.Placement forest
+                    ? forest.SelectAnchor(resolution, rotation)
+                    : feature[CacheAnchorField] is true ? _anchors.GetOrAdd(key, extent.Centroid) : extent.Centroid;
                 PointFeature point = new(anchor) { Styles = new IStyle[] { label } };
                 foreach (string field in feature.Fields)
                 {
@@ -141,10 +159,14 @@ internal sealed class MapAnnotationLayer : Layer
 
     internal void SetWaypoints(IEnumerable<MPoint> points) => _waypoints = points.ToArray();
 
-    private IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, double resolution)
+    private IEnumerable<IFeature> Layout(IEnumerable<IFeature> features, Viewport viewport)
     {
-        Viewport viewport = (_viewport?.Invoke() ?? new Viewport()) with { Resolution = resolution };
-        MRect? screen = viewport.Width > 0 && viewport.Height > 0 ? new(0, 0, viewport.Width, viewport.Height) : null;
+        List<(MPoint Center, double Radius)> occupiedSymbols = [];
+        List<(MPoint Center, double Radius, double HalfWidth, double HalfHeight, bool Forest)> occupied = [];
+        Dictionary<(string? Text, string? Family, double Size, bool Bold, bool Italic), SKRect> measurements = [];
+        double resolution = viewport.Resolution;
+        double rotation = viewport.Rotation;
+        MRect? screen = viewport.Width > 0 && viewport.Height > 0 ? new(0, Math.Min(CoveredTop, viewport.Height), viewport.Width, viewport.Height) : null;
         List<MRect> protectedSymbols = [];
         if (_conceptualAnchors.Length > 0)
         {
@@ -158,7 +180,6 @@ internal sealed class MapAnnotationLayer : Layer
                     pin.X + pinRadiusPixels, pin.Y + pinRadiusPixels));
             }
         }
-        List<(MPoint Center, double Radius)> occupied = [];
         foreach (IFeature feature in features)
         {
             if (feature.Extent is not { } extent)
@@ -169,37 +190,66 @@ internal sealed class MapAnnotationLayer : Layer
             List<IStyle> styles = [];
             foreach (IStyle style in feature.Styles)
             {
-                double? collisionRadius = style switch
+                if (style is SymbolStyle && feature[CrossingCardField] is true)
                 {
-                    LabelStyle label when label.Enabled && label.CollisionDetection
-                        && resolution >= label.MinVisible && resolution <= label.MaxVisible => RadiusPixels(label, feature),
-                    SymbolStyle symbol when symbol.Enabled && feature[CollisionRadiusField] is double radius
-                        && resolution >= symbol.MinVisible && resolution <= symbol.MaxVisible => radius,
-                    _ => null
-                };
-                if (collisionRadius is not { } radiusPixels)
+                    MPoint pixel = viewport.WorldToScreen(anchor.X, anchor.Y);
+                    if (ConceptualCrossingCardSymbol.Place(pixel, screen, protectedSymbols) is { } card)
+                    {
+                        styles.Add(card);
+                    }
+                    continue;
+                }
+                if (style is SymbolStyle symbol && feature[SymbolRadiusPixelsField] is double symbolRadius
+                    && symbol.Enabled && resolution >= symbol.MinVisible && resolution <= symbol.MaxVisible)
+                {
+                    if (occupiedSymbols.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
+                        + Math.Pow(anchor.Y - other.Center.Y, 2)) < (symbolRadius + other.Radius) * resolution))
+                    {
+                        continue;
+                    }
+                    occupiedSymbols.Add((anchor, symbolRadius));
+                }
+                if (style is not LabelStyle label || !label.Enabled || !label.CollisionDetection
+                    || resolution < label.MinVisible || resolution > label.MaxVisible)
                 {
                     styles.Add(style);
                     continue;
                 }
-                IStyle visible = style;
-                if (style is SymbolStyle)
-                {
-                    MPoint pixel = viewport.WorldToScreen(anchor.X, anchor.Y);
-                    SymbolStyle? placed = ConceptualCrossingCardSymbol.Place(pixel, screen, protectedSymbols);
-                    if (placed is null)
-                    {
-                        continue;
-                    }
-                    visible = placed;
-                }
-                else if (occupied.Any(other => Math.Sqrt(Math.Pow(anchor.X - other.Center.X, 2)
-                    + Math.Pow(anchor.Y - other.Center.Y, 2)) < (radiusPixels + other.Radius) * resolution))
+                ForestMapLabels.Placement? placement = feature[ForestMapLabels.PlacementField] as ForestMapLabels.Placement;
+                if (placement is not null && !placement.Fits(anchor, resolution, rotation))
                 {
                     continue;
                 }
-                occupied.Add((anchor, radiusPixels));
-                styles.Add(visible);
+                MPoint screenAnchor = viewport.WorldToScreen(anchor.X, anchor.Y);
+                (MPoint center, double halfWidth, double halfHeight) = placement is null
+                    ? LabelFootprint(label, feature, screenAnchor, measurements)
+                    : (screenAnchor, placement.HalfWidthPixels, placement.HalfHeightPixels);
+                if (protectedSymbols.Count > 0)
+                {
+                    MRect labelBounds = new(center.X - halfWidth, center.Y - halfHeight, center.X + halfWidth, center.Y + halfHeight);
+                    if (protectedSymbols.Any(labelBounds.Intersects))
+                    {
+                        continue;
+                    }
+                }
+                double radius = Math.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight);
+                if (occupied.Any(other =>
+                {
+                    if (placement is null && !other.Forest)
+                    {
+                        return Math.Sqrt(Math.Pow(center.X - other.Center.X, 2) + Math.Pow(center.Y - other.Center.Y, 2))
+                            < radius + other.Radius;
+                    }
+                    // Forest captions use their real horizontal screen rectangle.
+                    // A nearby bridge above/below it need not hide a fitting caption.
+                    return Math.Abs(center.X - other.Center.X) < halfWidth + other.HalfWidth
+                        && Math.Abs(center.Y - other.Center.Y) < halfHeight + other.HalfHeight;
+                }))
+                {
+                    continue;
+                }
+                occupied.Add((center, radius, halfWidth, halfHeight, placement is not null));
+                styles.Add(style);
             }
             // Keep cached labels available for the next frame and zoom level.
             PointFeature copy = new(anchor) { Styles = styles };
@@ -211,19 +261,37 @@ internal sealed class MapAnnotationLayer : Layer
         }
     }
 
-    private static double RadiusPixels(LabelStyle label, IFeature feature)
+    private static (MPoint Center, double HalfWidth, double HalfHeight) LabelFootprint(LabelStyle label, IFeature feature, MPoint screenAnchor,
+        Dictionary<(string? Text, string? Family, double Size, bool Bold, bool Italic), SKRect> measurements)
     {
-        using SKTypeface typeface = LabelStyleRenderer.CreateTypeFace(label.Font);
-        using SKPaint paint = new() { Typeface = typeface, TextSize = (float)label.Font.Size };
-        SKRect bounds = new();
-        paint.MeasureText(label.GetLabelText(feature), ref bounds);
+        (string? Text, string? Family, double Size, bool Bold, bool Italic) key =
+            (label.GetLabelText(feature), label.Font.FontFamily, label.Font.Size, label.Font.Bold, label.Font.Italic);
+        if (!measurements.TryGetValue(key, out SKRect bounds))
+        {
+            using SKTypeface typeface = LabelStyleRenderer.CreateTypeFace(label.Font);
+            using SKPaint paint = new() { Typeface = typeface, TextSize = (float)label.Font.Size };
+            paint.MeasureText(key.Text, ref bounds);
+            measurements.Add(key, bounds);
+        }
         double offsetX = label.Offset.IsRelative ? bounds.Width * label.Offset.X : label.Offset.X;
         double offsetY = label.Offset.IsRelative ? bounds.Height * label.Offset.Y : label.Offset.Y;
-        double padding = BackgroundPaddingPixels + LabelSpacingPixels + (label.Halo?.Width ?? 0);
-        double halfWidth = bounds.Width / 2 + Math.Abs(offsetX) + padding;
-        double halfHeight = bounds.Height / 2 + Math.Abs(offsetY) + padding;
-        // Circumscribed circles prevent overlap at every angle without changing
-        // priority as the map rotates; close labels may be hidden conservatively.
-        return Math.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight);
+        double padding = LabelPaddingPixels + (label.Halo?.Width ?? 0);
+        double alignmentX = label.HorizontalAlignment switch
+        {
+            LabelStyle.HorizontalAlignmentEnum.Left => bounds.Width / 2,
+            LabelStyle.HorizontalAlignmentEnum.Right => -bounds.Width / 2,
+            _ => 0
+        };
+        double alignmentY = label.VerticalAlignment switch
+        {
+            LabelStyle.VerticalAlignmentEnum.Top => bounds.Height / 2,
+            LabelStyle.VerticalAlignmentEnum.Bottom => -bounds.Height / 2,
+            _ => 0
+        };
+        MPoint center = new(screenAnchor.X + offsetX + alignmentX, screenAnchor.Y + offsetY + alignmentY);
+        double halfWidth = bounds.Width / 2 + padding;
+        double halfHeight = bounds.Height / 2 + padding;
+        // Test the actual screen position, including side-aligned station names.
+        return (center, halfWidth, halfHeight);
     }
 }

@@ -128,6 +128,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
 
     public ITrackingViewModel? Tracking => _tracking;
 
+    public PlaceSearchViewModel Search { get; }
+
     public bool IsLocationSupported => _tracking?.IsLocationSupported == true;
 
     public string LocationCoverageStatus => _tracking?.CoverageStatus ?? "";
@@ -343,7 +345,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         IRouteCalculationService calculations,
         IClipboardService clipboard,
         ITrackingViewModel? tracking = null,
-        ISavedRouteStore? savedRoutes = null)
+        ISavedRouteStore? savedRoutes = null,
+        PlaceSearchViewModel? placeSearch = null)
     {
         HostScreen = screen;
         _session = session;
@@ -352,6 +355,7 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         _clipboard = clipboard;
         _tracking = tracking;
         _savedRoutes = savedRoutes;
+        Search = (placeSearch ?? new PlaceSearchViewModel(tracking: tracking)).DisposeWith(_lifetime);
         _routeVertices = new RouteVerticesTreeViewModel().DisposeWith(_lifetime);
         _canBuild = CreateCanBuildProperty();
         InitializeCommands();

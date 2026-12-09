@@ -13,10 +13,8 @@ internal static class ConceptualCrossingCardSymbol
     private const double MastRadiusPixels = 28;
     private const double TopOffsetPixels = MastRadiusPixels + 6;
     private const double CenterOffsetPixels = TopOffsetPixels + HeightPixels / 2;
+    internal const double SideClearancePixels = WidthPixels + TopOffsetPixels + 4;
     private static readonly Lazy<int> RegisteredBitmap = new(Register);
-
-    internal static double CollisionRadiusPixels { get; } = Math.Sqrt(
-        Math.Pow(WidthPixels / 2 + 2, 2) + Math.Pow(TopOffsetPixels + HeightPixels + 2, 2));
 
     internal static MRect MastBoundsAt(MPoint anchor) => new(
         anchor.X - MastRadiusPixels, anchor.Y - MastRadiusPixels,

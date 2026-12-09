@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using System.Reactive.Linq;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -20,6 +22,7 @@ namespace CableRoutePlanner.Tests;
 public sealed class ConceptualCrossingUiTests
 {
     [AvaloniaTheory]
+    [InlineData(366, 620)]
     [InlineData(412, 860)]
     [InlineData(1100, 780)]
     public async Task SelectedSyntheticProposalShowsDistinctMarkerLegendAndSeparateStatistics(int width, int height)
@@ -37,6 +40,12 @@ public sealed class ConceptualCrossingUiTests
         window.Show();
         try
         {
+            Border handle = view.FindControl<Border>("SheetHandleButton")!;
+            if (handle.IsVisible)
+            {
+                handle.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                HeadlessTouch.Present();
+            }
             await vm.BuildRoutes.Execute();
             await HeadlessTouch.UntilAsync(() => vm.HasRoute, "Proposal did not reach the shared map view.");
             Assert.True(vm.SelectedRoute!.IsConceptual);
@@ -58,9 +67,18 @@ public sealed class ConceptualCrossingUiTests
             Assert.DoesNotContain(cardText, text => text.Contains("Инженерная оценка и согласование", StringComparison.Ordinal));
             HeadlessTouch.Present();
             Layer annotations = Assert.Single(map.Map.Layers.OfType<Layer>());
-            Mapsui.IFeature[] markers = annotations.GetFeatures(map.Map.Navigator.Viewport.ToExtent(), 1).ToArray();
+            Viewport viewport = map.Map.Navigator.Viewport;
+            Mapsui.IFeature[] markers = annotations.GetFeatures(viewport.ToExtent(), viewport.Resolution).ToArray();
             Assert.Contains(markers, feature => feature.Styles.OfType<SymbolStyle>().Any(style => style.SymbolType == SymbolType.Image));
-            Assert.Single(Cards(markers));
+            IFeature card = Assert.Single(Cards(markers));
+            if (handle.IsVisible)
+            {
+                Border toolbar = view.GetVisualDescendants().OfType<Border>().Single(border => border.Classes.Contains("map-toolbar", StringComparer.Ordinal));
+                double toolbarBottom = toolbar.TranslatePoint(new Avalonia.Point(0, toolbar.Bounds.Height), map)!.Value.Y;
+                MPoint anchor = viewport.WorldToScreen(card.Extent!.Centroid.X, card.Extent.Centroid.Y);
+                double centerY = anchor.Y - Assert.Single(card.Styles.OfType<SymbolStyle>()).SymbolOffset.Y;
+                Assert.InRange(centerY - 30, toolbarBottom, viewport.Height - 60);
+            }
             Assert.DoesNotContain(markers, feature => feature.Styles.OfType<LabelStyle>()
                 .Any(label => label.GetLabelText(feature)?.StartsWith("Воздушный переход", StringComparison.Ordinal) == true));
             vm.SelectedRoute = null;

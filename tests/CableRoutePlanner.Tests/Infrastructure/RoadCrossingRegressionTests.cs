@@ -105,7 +105,7 @@ public sealed class RoadCrossingRegressionTests
         Assert.Equal(1, route.Metrics.RoadCrossings);
         Assert.Equal(surface == RoadSurface.Dirt ? 1 : 0, route.Metrics.DirectDirtCrossings);
         Assert.Equal(surface == RoadSurface.Sand ? 1 : 0, route.Metrics.DirectSandCrossings);
-        string label = surface == RoadSurface.Dirt ? "Напрямую через грунт: 1" : "Напрямую через песок: 1";
+        string label = surface == RoadSurface.Dirt ? "Напрямую через грунт: 1" : "Напрямую через песчаную дорогу: 1";
         Assert.Contains(label, RouteMetricsFormatter.Format(route, TestData.Options), StringComparison.Ordinal);
 
         using TemporaryDirectory folder = new();

@@ -14,7 +14,9 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
+from address_index import AddressImport, create_index, finalize_index, index_version
 from feature_classification import APPROVED_CROSSING_KIND, GAS_CROSSING_KIND, classify
+from forest_attributes import add_forest_attributes, create_forest_attributes
 from pipeline_crossings import pipeline_road_candidates
 from road_attributes import create_table as create_road_attributes
 from road_attributes import store as store_road_attributes
@@ -78,6 +80,11 @@ def main():
         ap.error("Source checksum mismatch")
     raw = gzip.decompress(source_bytes) if args.osm.suffix == ".gz" else source_bytes
     root = ET.fromstring(raw)
+    source_tags = {
+        f"{element.tag}/{element.attrib['id']}": tags(element)
+        for element in root
+        if element.tag in ("way", "relation")
+    }
     nodes = {
         e.attrib["id"]: (float(e.attrib["lon"]), float(e.attrib["lat"]))
         for e in root.findall("node")
@@ -195,6 +202,7 @@ def main():
         name TEXT NOT NULL, approval_id TEXT, source_id TEXT NOT NULL);
         CREATE VIRTUAL TABLE feature_index USING rtree(id,minx,maxx,miny,maxy);""")
     create_road_attributes(con)
+    create_forest_attributes(con)
     counts = Counter()
     for kind, g, name, approval, source_id in features:
         if not g.intersects(extent):
@@ -216,6 +224,7 @@ def main():
         if source_way is not None:
             store_road_attributes(con, cur.lastrowid, kind, source_id, tags(source_way))
         west, south, east, north = g.bounds
+        add_forest_attributes(con, cur.lastrowid, kind, source_tags.get(source_id, {}))
         con.execute(
             "INSERT INTO feature_index VALUES(?,?,?,?,?)",
             (cur.lastrowid, west, east, south, north),
@@ -233,12 +242,18 @@ def main():
             (row, west, east, south, north),
         )
         counts[GAS_CROSSING_KIND] += 1
+    create_index(con)
+    address_import = AddressImport(con, extent)
+    address_import.apply_bounded_xml(root)
+    finalize_index(con)
+    search_version = index_version(con)
     con.commit()
     con.execute("VACUUM")
     con.close()
     manifest = dict(
         schema_version=1,
         road_attributes_version=1,
+        forest_attributes_version=1,
         region_id="minsk-drozdy-novinki",
         coordinate_system="EPSG:4326",
         bounds=args.bounds,
@@ -272,6 +287,8 @@ def main():
             "No elevation or landcover completeness claim",
         ],
     )
+    if search_version is not None:
+        manifest["search_index_version"] = search_version
     (args.output / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

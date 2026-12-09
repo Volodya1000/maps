@@ -25,6 +25,11 @@ public partial class ShellView : ReactiveUserControl<ShellViewModel>
             }
             async void BackRequested(object? sender, RoutedEventArgs e)
             {
+                if (vm.TryClosePlaceSearch())
+                {
+                    e.Handled = true;
+                    return;
+                }
                 if (((ICommand)vm.Back).CanExecute(null))
                 {
                     e.Handled = true;
