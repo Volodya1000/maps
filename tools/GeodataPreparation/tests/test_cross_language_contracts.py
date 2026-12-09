@@ -408,6 +408,24 @@ class CrossLanguageContracts(unittest.TestCase):
     def test_incomplete_surface_search_reports_a_resource_limit_in_real_entrypoint(
         self,
     ):
+        result = self.surface_search_with_dense_road(54.0018)
+        self.assertEqual(result["status"], "resource_limit")
+        self.assertEqual(result["alternatives"], [])
+        self.assertTrue(result["error"]["searchWasIncomplete"])
+
+    def test_distant_geometry_does_not_exhaust_local_surface_search_in_real_entrypoint(
+        self,
+    ):
+        result = self.surface_search_with_dense_road(54.004)
+        self.assertEqual(result["status"], "conceptual_only")
+        self.assertEqual(result["ordinaryAlternativeCount"], 0)
+        self.assertEqual(result["conceptualAlternativeCount"], 1)
+        self.assertEqual(len(result["alternatives"]), 1)
+        self.assertEqual(
+            result["alternatives"][0]["metrics"]["ProposedOverheadCrossings"], 1
+        )
+
+    def surface_search_with_dense_road(self, latitude):
         document = ET.parse(ROOT / "samples/synthetic-enclosed-forest.osm")
         root = document.getroot()
         road = ET.SubElement(root, "way", id="20", version="1")
@@ -420,7 +438,9 @@ class CrossLanguageContracts(unittest.TestCase):
                 id=ident,
                 version="1",
                 lon=str(27.001 + index / 3000000),
-                lat=str(54.004 + index % 2 / 100000),
+                # Keep the same source complexity inside or outside the local
+                # route area; only nearby geometry should exhaust its budget.
+                lat=str(latitude + index % 2 / 100000),
             )
             ET.SubElement(road, "nd", ref=ident)
         source = self.folder / "bounded-surface.osm"
@@ -452,10 +472,7 @@ class CrossLanguageContracts(unittest.TestCase):
         run(
             "dotnet", str(VERIFY), "--crossing", str(package), str(request), str(output)
         )
-        result = json.loads(output.read_text(encoding="utf-8"))
-        self.assertEqual(result["status"], "resource_limit")
-        self.assertEqual(result["alternatives"], [])
-        self.assertTrue(result["error"]["searchWasIncomplete"])
+        return json.loads(output.read_text(encoding="utf-8"))
 
     @staticmethod
     def attest_synthetic_rectangle(package):
