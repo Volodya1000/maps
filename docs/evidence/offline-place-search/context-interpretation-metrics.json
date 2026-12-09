@@ -1,0 +1,915 @@
+{
+  "baseline_commit": "92386f00490bc36dcd77bc1348dd036e639a8bf1",
+  "after_source_sha256": {
+    "src/CableRoutePlanner.Persistence/SqlitePlaceSearch.cs": "7110902d22b22edbed1abc8e3e3dc32dd5cd696b00eabc743a433647a4559434",
+    "src/CableRoutePlanner.Persistence/SqlitePlaceSearch.Interpretation.cs": "cf22d71dd9c52d778c2ed02f2595afc7dbd008f1b377c3c474513e6394d0cc4b"
+  },
+  "uninstrumented_reader_dll_sha256": {
+    "before": "b5aa29f0d6b5a82e8d543a5f59c3b2425a550e0cbb2fdcfed165b51ab7fcb6ca",
+    "after": "12249aecc9d6e513f59222b0850f377ea8b85e8884a4e9c2dca9613e02d2736a"
+  },
+  "acceptance": {
+    "generated_matrix_uncrowded": 96,
+    "generated_matrix_crowded": 96,
+    "generated_mixed_controls": 12,
+    "additional_generated_missing_parent_methods": 2,
+    "baseline_lost_crowded_cases": 28,
+    "current_matrix_failures": 0,
+    "latency_queries_per_case": 41,
+    "latency_cases_per_variant": 20,
+    "work_queries_per_variant": 204
+  },
+  "bounds": {
+    "query_characters": 160,
+    "query_occurrences": 12,
+    "matching_masks": 4096,
+    "own_name_keys": 4095,
+    "parameter_batch": 400,
+    "admitted_candidates": 100,
+    "visible_results": 20,
+    "exact_street_reservation": 20
+  },
+  "work_aggregate": {
+    "before": {
+      "uncrowded": {
+        "queries": 102,
+        "callbacks_min": 1532,
+        "callbacks_median": 3418.0,
+        "callbacks_max": 7525
+      },
+      "crowded": {
+        "queries": 102,
+        "callbacks_min": 4186,
+        "callbacks_median": 54783.0,
+        "callbacks_max": 82358
+      }
+    },
+    "after": {
+      "uncrowded": {
+        "queries": 102,
+        "callbacks_min": 1568,
+        "callbacks_median": 3617.0,
+        "callbacks_max": 7599
+      },
+      "crowded": {
+        "queries": 102,
+        "callbacks_min": 4222,
+        "callbacks_median": 56346.5,
+        "callbacks_max": 82968
+      }
+    }
+  },
+  "actual_protected_query_plans": [
+    {
+      "kind": "street",
+      "sql_sha256": "325bbca7affd9681f2d6b701868893815886e9d8eff5ee14100af83133810c41",
+      "steps": [
+        "SEARCH seed USING PRIMARY KEY (token=?)",
+        "CORRELATED SCALAR SUBQUERY 1",
+        "SEARCH term USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "CORRELATED SCALAR SUBQUERY 2",
+        "SEARCH term USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "CORRELATED SCALAR SUBQUERY 3",
+        "SEARCH term USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "CORRELATED SCALAR SUBQUERY 4",
+        "SEARCH term USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "CORRELATED SCALAR SUBQUERY 5",
+        "SEARCH own USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "SEARCH place USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 6",
+        "SEARCH own USING COVERING INDEX search_tokens_by_place (place_id=? AND token>? AND token<?)",
+        "CORRELATED SCALAR SUBQUERY 10",
+        "SEARCH locality_seed USING PRIMARY KEY (token=?)",
+        "SEARCH locality USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 7",
+        "SEARCH other_locality_seed USING PRIMARY KEY (token=?)",
+        "SEARCH other_locality USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 8",
+        "SEARCH own USING COVERING INDEX search_tokens_by_place (place_id=? AND token>? AND token<?)",
+        "CORRELATED SCALAR SUBQUERY 9",
+        "SEARCH own USING COVERING INDEX search_tokens_by_place (place_id=? AND token>? AND token<?)"
+      ]
+    },
+    {
+      "kind": "address",
+      "sql_sha256": "a1aca88bf1f5390f90147debfc99ab8322e4d7e4adfaa969903af81cf7bd85ff",
+      "steps": [
+        "SEARCH seed USING PRIMARY KEY (token=?)",
+        "CORRELATED SCALAR SUBQUERY 1",
+        "SEARCH term USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "CORRELATED SCALAR SUBQUERY 2",
+        "SEARCH term USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "CORRELATED SCALAR SUBQUERY 3",
+        "SEARCH term USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "CORRELATED SCALAR SUBQUERY 4",
+        "SEARCH term USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "SEARCH place USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 12",
+        "SEARCH street_seed USING PRIMARY KEY (token=?)",
+        "SEARCH street USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 5",
+        "SEARCH matching_name USING COVERING INDEX search_tokens_by_place (place_id=? AND token>? AND token<?)",
+        "CORRELATED SCALAR SUBQUERY 6",
+        "SEARCH own USING COVERING INDEX search_tokens_by_place (place_id=? AND token>? AND token<?)",
+        "CORRELATED SCALAR SUBQUERY 11",
+        "SEARCH locality_seed USING PRIMARY KEY (token=?)",
+        "SEARCH locality USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 7",
+        "SEARCH locality_alias USING COVERING INDEX search_tokens_by_place (place_id=? AND token=?)",
+        "CORRELATED SCALAR SUBQUERY 8",
+        "SEARCH other_locality_seed USING PRIMARY KEY (token=?)",
+        "SEARCH other_locality USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 9",
+        "SEARCH own USING COVERING INDEX search_tokens_by_place (place_id=? AND token>? AND token<?)",
+        "CORRELATED SCALAR SUBQUERY 10",
+        "SEARCH own USING COVERING INDEX search_tokens_by_place (place_id=? AND token>? AND token<?)",
+        "CORRELATED SCALAR SUBQUERY 15",
+        "SEARCH locality_seed USING PRIMARY KEY (token=?)",
+        "SEARCH locality USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 13",
+        "SEARCH other_locality_seed USING PRIMARY KEY (token=?)",
+        "SEARCH other_locality USING INTEGER PRIMARY KEY (rowid=?)",
+        "CORRELATED SCALAR SUBQUERY 14",
+        "SEARCH own USING COVERING INDEX search_tokens_by_place (place_id=? AND token>? AND token<?)"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "crowded": false,
+      "query": "Городок 8 Марта 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 2,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 67.454,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.7291,
+        "warmP95Milliseconds": 4.942,
+        "allocatedBytes": 38226344,
+        "peakWorkingSetBytes": 64589824,
+        "vm_progress_callbacks_interval_1": 3711,
+        "native_work_query": "Городок 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "node/1010",
+          "way/2200",
+          "way/2210",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "52d9fc241e36ea50800f82b465acbd2ce1903cdb9fdf64f1f9871b6e57b9e166"
+      },
+      "after": {
+        "firstSearchMilliseconds": 72.2642,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.3538,
+        "warmP95Milliseconds": 6.8722,
+        "allocatedBytes": 54646800,
+        "peakWorkingSetBytes": 64811008,
+        "vm_progress_callbacks_interval_1": 4432,
+        "native_work_query": "Городок 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "node/1010",
+          "way/2200",
+          "way/2210",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "52d9fc241e36ea50800f82b465acbd2ce1903cdb9fdf64f1f9871b6e57b9e166"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "Гарадок Северный 8 Марта 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 1,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 62.3979,
+        "warmCount": 40,
+        "warmP50Milliseconds": 2.8665,
+        "warmP95Milliseconds": 3.2284,
+        "allocatedBytes": 24106608,
+        "peakWorkingSetBytes": 65024000,
+        "vm_progress_callbacks_interval_1": 3359,
+        "native_work_query": "Гарадок Северный 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "497e19d45569fe2398bcced81c07310dea5aa090bb28a690b2fcd0cbd288a909"
+      },
+      "after": {
+        "firstSearchMilliseconds": 64.6126,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.2892,
+        "warmP95Milliseconds": 3.8875,
+        "allocatedBytes": 28150856,
+        "peakWorkingSetBytes": 64942080,
+        "vm_progress_callbacks_interval_1": 3623,
+        "native_work_query": "Гарадок Северный 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "497e19d45569fe2398bcced81c07310dea5aa090bb28a690b2fcd0cbd288a909"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "Северный 8 Марта Гарадок 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 1,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 75.0332,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.0719,
+        "warmP95Milliseconds": 4.1093,
+        "allocatedBytes": 24106608,
+        "peakWorkingSetBytes": 64577536,
+        "vm_progress_callbacks_interval_1": 3088,
+        "native_work_query": "Северный 8 Марта Гарадок 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "497e19d45569fe2398bcced81c07310dea5aa090bb28a690b2fcd0cbd288a909"
+      },
+      "after": {
+        "firstSearchMilliseconds": 66.9629,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.3312,
+        "warmP95Milliseconds": 4.5378,
+        "allocatedBytes": 28150856,
+        "peakWorkingSetBytes": 64778240,
+        "vm_progress_callbacks_interval_1": 3352,
+        "native_work_query": "Северный 8 Марта Гарадок 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "497e19d45569fe2398bcced81c07310dea5aa090bb28a690b2fcd0cbd288a909"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "Гарадок Центр Северный 8 Марта 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 1,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 70.8232,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.1592,
+        "warmP95Milliseconds": 3.7732,
+        "allocatedBytes": 25399912,
+        "peakWorkingSetBytes": 64880640,
+        "vm_progress_callbacks_interval_1": 4124,
+        "native_work_query": "Гарадок Центр Северный 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "497e19d45569fe2398bcced81c07310dea5aa090bb28a690b2fcd0cbd288a909"
+      },
+      "after": {
+        "firstSearchMilliseconds": 67.2268,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.5126,
+        "warmP95Milliseconds": 3.9902,
+        "allocatedBytes": 29782328,
+        "peakWorkingSetBytes": 64585728,
+        "vm_progress_callbacks_interval_1": 4362,
+        "native_work_query": "Гарадок Центр Северный 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "497e19d45569fe2398bcced81c07310dea5aa090bb28a690b2fcd0cbd288a909"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "Городок Северный Лесная 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 1,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 64.9445,
+        "warmCount": 40,
+        "warmP50Milliseconds": 2.6113,
+        "warmP95Milliseconds": 3.1194,
+        "allocatedBytes": 20351176,
+        "peakWorkingSetBytes": 64753664,
+        "vm_progress_callbacks_interval_1": 2671,
+        "native_work_query": "Городок Северный Лесная 8",
+        "first_five_source_ids": [
+          "node/1001"
+        ],
+        "all_source_ids_sha256": "0881e0fddf038be727ebdcb36499923fc4f9c7fd5ad2bb6389d263863a9ee135"
+      },
+      "after": {
+        "firstSearchMilliseconds": 61.1261,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.4028,
+        "warmP95Milliseconds": 1.7531,
+        "allocatedBytes": 6116952,
+        "peakWorkingSetBytes": 53395456,
+        "vm_progress_callbacks_interval_1": 2195,
+        "native_work_query": "Городок Северный Лесная 8",
+        "first_five_source_ids": [
+          "node/1001"
+        ],
+        "all_source_ids_sha256": "0881e0fddf038be727ebdcb36499923fc4f9c7fd5ad2bb6389d263863a9ee135"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "Гарадок Северный Лясная 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 1,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 201.6702,
+        "warmCount": 40,
+        "warmP50Milliseconds": 2.8715,
+        "warmP95Milliseconds": 3.7007,
+        "allocatedBytes": 19722712,
+        "peakWorkingSetBytes": 64978944,
+        "vm_progress_callbacks_interval_1": 2681,
+        "native_work_query": "Гарадок Северный Лясная 8",
+        "first_five_source_ids": [
+          "node/1001"
+        ],
+        "all_source_ids_sha256": "0881e0fddf038be727ebdcb36499923fc4f9c7fd5ad2bb6389d263863a9ee135"
+      },
+      "after": {
+        "firstSearchMilliseconds": 63.6326,
+        "warmCount": 40,
+        "warmP50Milliseconds": 2.4618,
+        "warmP95Milliseconds": 3.3021,
+        "allocatedBytes": 17105632,
+        "peakWorkingSetBytes": 64749568,
+        "vm_progress_callbacks_interval_1": 2594,
+        "native_work_query": "Гарадок Северный Лясная 8",
+        "first_five_source_ids": [
+          "node/1001"
+        ],
+        "all_source_ids_sha256": "0881e0fddf038be727ebdcb36499923fc4f9c7fd5ad2bb6389d263863a9ee135"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "Гарадок Северный 8 Марта",
+      "typed_intersection_cardinality_before_proof_or_limit": 1,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 67.3368,
+        "warmCount": 40,
+        "warmP50Milliseconds": 2.8801,
+        "warmP95Milliseconds": 3.3787,
+        "allocatedBytes": 23683520,
+        "peakWorkingSetBytes": 64442368,
+        "vm_progress_callbacks_interval_1": 3359,
+        "native_work_query": "Гарадок Северный 8 Марта",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "way/2000"
+        ],
+        "all_source_ids_sha256": "497e19d45569fe2398bcced81c07310dea5aa090bb28a690b2fcd0cbd288a909"
+      },
+      "after": {
+        "firstSearchMilliseconds": 70.2538,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.9661,
+        "warmP95Milliseconds": 5.3004,
+        "allocatedBytes": 38293200,
+        "peakWorkingSetBytes": 64671744,
+        "vm_progress_callbacks_interval_1": 4052,
+        "native_work_query": "Гарадок Северный 8 Марта",
+        "first_five_source_ids": [
+          "way/2000",
+          "way/2200",
+          "node/1000"
+        ],
+        "all_source_ids_sha256": "052d1322b7732d75897d2b88cecedbd458f2e7e6448b704c76c07cf683e1a033"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "Гарадок Центр Западный 8 Марта 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 0,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 60.941,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.2039,
+        "warmP95Milliseconds": 3.703,
+        "allocatedBytes": 19179960,
+        "peakWorkingSetBytes": 63926272,
+        "vm_progress_callbacks_interval_1": 7045,
+        "native_work_query": "Гарадок Центр Западный 8 Марта 8",
+        "first_five_source_ids": [],
+        "all_source_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "after": {
+        "firstSearchMilliseconds": 53.4179,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.4925,
+        "warmP95Milliseconds": 4.9693,
+        "allocatedBytes": 19916792,
+        "peakWorkingSetBytes": 64655360,
+        "vm_progress_callbacks_interval_1": 7119,
+        "native_work_query": "Гарадок Центр Западный 8 Марта 8",
+        "first_five_source_ids": [],
+        "all_source_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "Гарадок Северный Лесн 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 0,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 64.3552,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.3302,
+        "warmP95Milliseconds": 1.6253,
+        "allocatedBytes": 5323760,
+        "peakWorkingSetBytes": 52727808,
+        "vm_progress_callbacks_interval_1": 1985,
+        "native_work_query": "Гарадок Северный Лесн 8",
+        "first_five_source_ids": [
+          "node/1001"
+        ],
+        "all_source_ids_sha256": "0881e0fddf038be727ebdcb36499923fc4f9c7fd5ad2bb6389d263863a9ee135"
+      },
+      "after": {
+        "firstSearchMilliseconds": 53.4648,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.3715,
+        "warmP95Milliseconds": 1.6976,
+        "allocatedBytes": 5797328,
+        "peakWorkingSetBytes": 53104640,
+        "vm_progress_callbacks_interval_1": 2059,
+        "native_work_query": "Гарадок Северный Лесн 8",
+        "first_five_source_ids": [
+          "node/1001"
+        ],
+        "all_source_ids_sha256": "0881e0fddf038be727ebdcb36499923fc4f9c7fd5ad2bb6389d263863a9ee135"
+      }
+    },
+    {
+      "crowded": false,
+      "query": "8",
+      "typed_intersection_cardinality_before_proof_or_limit": 4,
+      "dataset_sha256": "3687ac08751b86c4a3de8a6131843087dc824df9d84b2386f8b333554f197f74",
+      "before": {
+        "firstSearchMilliseconds": 53.5625,
+        "warmCount": 40,
+        "warmP50Milliseconds": 0.8097,
+        "warmP95Milliseconds": 1.0171,
+        "allocatedBytes": 2830744,
+        "peakWorkingSetBytes": 49483776,
+        "vm_progress_callbacks_interval_1": 1532,
+        "native_work_query": "8",
+        "first_five_source_ids": [
+          "node/1000",
+          "node/1010",
+          "node/1001",
+          "node/1011",
+          "way/2200"
+        ],
+        "all_source_ids_sha256": "ac94376d18e9b650834c4ef26a3fa60f2d454d1f11d7c43a5f5cb2597cec34c4"
+      },
+      "after": {
+        "firstSearchMilliseconds": 51.7306,
+        "warmCount": 40,
+        "warmP50Milliseconds": 0.9452,
+        "warmP95Milliseconds": 1.1775,
+        "allocatedBytes": 3496192,
+        "peakWorkingSetBytes": 50847744,
+        "vm_progress_callbacks_interval_1": 1568,
+        "native_work_query": "8",
+        "first_five_source_ids": [
+          "node/1000",
+          "node/1010",
+          "node/1001",
+          "node/1011",
+          "way/2200"
+        ],
+        "all_source_ids_sha256": "ac94376d18e9b650834c4ef26a3fa60f2d454d1f11d7c43a5f5cb2597cec34c4"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Городок 8 Марта 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 212,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 117.5652,
+        "warmCount": 40,
+        "warmP50Milliseconds": 52.7157,
+        "warmP95Milliseconds": 72.829,
+        "allocatedBytes": 703723136,
+        "peakWorkingSetBytes": 72658944,
+        "vm_progress_callbacks_interval_1": 57777,
+        "native_work_query": "Городок 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "node/1010",
+          "way/2200",
+          "way/2210",
+          "node/1"
+        ],
+        "all_source_ids_sha256": "cfa6ed3dfaf754a3f30dd2a4793581617fc977eab6ce908e2cb5b5a5925f3e9b"
+      },
+      "after": {
+        "firstSearchMilliseconds": 111.0985,
+        "warmCount": 40,
+        "warmP50Milliseconds": 48.7558,
+        "warmP95Milliseconds": 66.5818,
+        "allocatedBytes": 601407448,
+        "peakWorkingSetBytes": 72585216,
+        "vm_progress_callbacks_interval_1": 61753,
+        "native_work_query": "Городок 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "node/1010",
+          "way/2200",
+          "way/2210",
+          "node/1"
+        ],
+        "all_source_ids_sha256": "cfa6ed3dfaf754a3f30dd2a4793581617fc977eab6ce908e2cb5b5a5925f3e9b"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Гарадок Северный 8 Марта 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 106,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 98.5489,
+        "warmCount": 40,
+        "warmP50Milliseconds": 33.3261,
+        "warmP95Milliseconds": 39.4167,
+        "allocatedBytes": 361521160,
+        "peakWorkingSetBytes": 71626752,
+        "vm_progress_callbacks_interval_1": 40213,
+        "native_work_query": "Гарадок Северный 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1",
+          "node/2",
+          "node/3",
+          "node/4",
+          "node/5"
+        ],
+        "all_source_ids_sha256": "94bff46a44845ec8725839bf8594311f6156c61856b71831156c72ef44b43a88"
+      },
+      "after": {
+        "firstSearchMilliseconds": 85.7027,
+        "warmCount": 40,
+        "warmP50Milliseconds": 24.4415,
+        "warmP95Milliseconds": 43.3198,
+        "allocatedBytes": 304905872,
+        "peakWorkingSetBytes": 70266880,
+        "vm_progress_callbacks_interval_1": 43151,
+        "native_work_query": "Гарадок Северный 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "node/1",
+          "node/2",
+          "node/3"
+        ],
+        "all_source_ids_sha256": "514019e426e663de50bd82a202a490e42572a43e22bb9c2bd4a8327f657e61d2"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Северный 8 Марта Гарадок 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 106,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 89.5264,
+        "warmCount": 40,
+        "warmP50Milliseconds": 31.1396,
+        "warmP95Milliseconds": 38.6925,
+        "allocatedBytes": 361525592,
+        "peakWorkingSetBytes": 70320128,
+        "vm_progress_callbacks_interval_1": 36027,
+        "native_work_query": "Северный 8 Марта Гарадок 8",
+        "first_five_source_ids": [
+          "node/1",
+          "node/2",
+          "node/3",
+          "node/4",
+          "node/5"
+        ],
+        "all_source_ids_sha256": "94bff46a44845ec8725839bf8594311f6156c61856b71831156c72ef44b43a88"
+      },
+      "after": {
+        "firstSearchMilliseconds": 89.1686,
+        "warmCount": 40,
+        "warmP50Milliseconds": 31.7433,
+        "warmP95Milliseconds": 39.8299,
+        "allocatedBytes": 304882688,
+        "peakWorkingSetBytes": 71000064,
+        "vm_progress_callbacks_interval_1": 38965,
+        "native_work_query": "Северный 8 Марта Гарадок 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "node/1",
+          "node/2",
+          "node/3"
+        ],
+        "all_source_ids_sha256": "514019e426e663de50bd82a202a490e42572a43e22bb9c2bd4a8327f657e61d2"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Гарадок Центр Северный 8 Марта 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 106,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 126.6752,
+        "warmCount": 40,
+        "warmP50Milliseconds": 36.838,
+        "warmP95Milliseconds": 53.8138,
+        "allocatedBytes": 362708304,
+        "peakWorkingSetBytes": 71172096,
+        "vm_progress_callbacks_interval_1": 47362,
+        "native_work_query": "Гарадок Центр Северный 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1",
+          "node/2",
+          "node/3",
+          "node/4",
+          "node/5"
+        ],
+        "all_source_ids_sha256": "94bff46a44845ec8725839bf8594311f6156c61856b71831156c72ef44b43a88"
+      },
+      "after": {
+        "firstSearchMilliseconds": 93.0909,
+        "warmCount": 40,
+        "warmP50Milliseconds": 32.722,
+        "warmP95Milliseconds": 45.4257,
+        "allocatedBytes": 306422568,
+        "peakWorkingSetBytes": 71483392,
+        "vm_progress_callbacks_interval_1": 50274,
+        "native_work_query": "Гарадок Центр Северный 8 Марта 8",
+        "first_five_source_ids": [
+          "node/1000",
+          "way/2200",
+          "node/1",
+          "node/2",
+          "node/3"
+        ],
+        "all_source_ids_sha256": "514019e426e663de50bd82a202a490e42572a43e22bb9c2bd4a8327f657e61d2"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Городок Северный Лесная 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 106,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 106.5739,
+        "warmCount": 40,
+        "warmP50Milliseconds": 35.5005,
+        "warmP95Milliseconds": 47.3413,
+        "allocatedBytes": 353941536,
+        "peakWorkingSetBytes": 70541312,
+        "vm_progress_callbacks_interval_1": 42593,
+        "native_work_query": "Городок Северный Лесная 8",
+        "first_five_source_ids": [
+          "node/201",
+          "node/202",
+          "node/203",
+          "node/204",
+          "node/205"
+        ],
+        "all_source_ids_sha256": "17be93a692497a94cdada3fad38ce17ba61fddb537b474e7921ef38fea92af23"
+      },
+      "after": {
+        "firstSearchMilliseconds": 96.1009,
+        "warmCount": 40,
+        "warmP50Milliseconds": 29.6659,
+        "warmP95Milliseconds": 40.4148,
+        "allocatedBytes": 279069448,
+        "peakWorkingSetBytes": 70770688,
+        "vm_progress_callbacks_interval_1": 43678,
+        "native_work_query": "Городок Северный Лесная 8",
+        "first_five_source_ids": [
+          "node/1001",
+          "node/201",
+          "node/202",
+          "node/203",
+          "node/204"
+        ],
+        "all_source_ids_sha256": "f99daffb2ac9082a5d360a081a4662c184a0f1a5280a5c5fe5218ae2717a8b2d"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Гарадок Северный Лясная 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 1,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 67.9644,
+        "warmCount": 40,
+        "warmP50Milliseconds": 4.1361,
+        "warmP95Milliseconds": 22.6657,
+        "allocatedBytes": 19760864,
+        "peakWorkingSetBytes": 66465792,
+        "vm_progress_callbacks_interval_1": 57071,
+        "native_work_query": "Гарадок Северный Лясная 8",
+        "first_five_source_ids": [
+          "node/1001"
+        ],
+        "all_source_ids_sha256": "0881e0fddf038be727ebdcb36499923fc4f9c7fd5ad2bb6389d263863a9ee135"
+      },
+      "after": {
+        "firstSearchMilliseconds": 66.5204,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.6595,
+        "warmP95Milliseconds": 7.5465,
+        "allocatedBytes": 17105032,
+        "peakWorkingSetBytes": 65728512,
+        "vm_progress_callbacks_interval_1": 57824,
+        "native_work_query": "Гарадок Северный Лясная 8",
+        "first_five_source_ids": [
+          "node/1001"
+        ],
+        "all_source_ids_sha256": "0881e0fddf038be727ebdcb36499923fc4f9c7fd5ad2bb6389d263863a9ee135"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Гарадок Северный 8 Марта",
+      "typed_intersection_cardinality_before_proof_or_limit": 106,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 123.7341,
+        "warmCount": 40,
+        "warmP50Milliseconds": 36.0338,
+        "warmP95Milliseconds": 49.6575,
+        "allocatedBytes": 360994408,
+        "peakWorkingSetBytes": 71151616,
+        "vm_progress_callbacks_interval_1": 40213,
+        "native_work_query": "Гарадок Северный 8 Марта",
+        "first_five_source_ids": [
+          "node/1",
+          "node/2",
+          "node/3",
+          "node/4",
+          "node/5"
+        ],
+        "all_source_ids_sha256": "94bff46a44845ec8725839bf8594311f6156c61856b71831156c72ef44b43a88"
+      },
+      "after": {
+        "firstSearchMilliseconds": 96.5949,
+        "warmCount": 40,
+        "warmP50Milliseconds": 32.5454,
+        "warmP95Milliseconds": 37.4,
+        "allocatedBytes": 314938248,
+        "peakWorkingSetBytes": 70479872,
+        "vm_progress_callbacks_interval_1": 43019,
+        "native_work_query": "Гарадок Северный 8 Марта",
+        "first_five_source_ids": [
+          "way/2000",
+          "node/1",
+          "node/2",
+          "node/3",
+          "node/4"
+        ],
+        "all_source_ids_sha256": "fb6de6f6259bc8c63d3bdbf5b7e21134dd9ba097b05257219846feb634b44754"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Гарадок Центр Западный 8 Марта 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 0,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 292.5517,
+        "warmCount": 40,
+        "warmP50Milliseconds": 4.9252,
+        "warmP95Milliseconds": 7.1784,
+        "allocatedBytes": 19180952,
+        "peakWorkingSetBytes": 65359872,
+        "vm_progress_callbacks_interval_1": 72985,
+        "native_work_query": "Гарадок Центр Западный 8 Марта 8",
+        "first_five_source_ids": [],
+        "all_source_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "after": {
+        "firstSearchMilliseconds": 58.2402,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.112,
+        "warmP95Milliseconds": 6.7805,
+        "allocatedBytes": 19899224,
+        "peakWorkingSetBytes": 65167360,
+        "vm_progress_callbacks_interval_1": 73059,
+        "native_work_query": "Гарадок Центр Западный 8 Марта 8",
+        "first_five_source_ids": [],
+        "all_source_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "Гарадок Северный Лесн 8",
+      "typed_intersection_cardinality_before_proof_or_limit": 0,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 54.2204,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.1117,
+        "warmP95Milliseconds": 4.2344,
+        "allocatedBytes": 10760928,
+        "peakWorkingSetBytes": 57974784,
+        "vm_progress_callbacks_interval_1": 43035,
+        "native_work_query": "Гарадок Северный Лесн 8",
+        "first_five_source_ids": [
+          "node/201",
+          "node/202",
+          "node/203",
+          "node/204",
+          "node/205"
+        ],
+        "all_source_ids_sha256": "17be93a692497a94cdada3fad38ce17ba61fddb537b474e7921ef38fea92af23"
+      },
+      "after": {
+        "firstSearchMilliseconds": 58.2842,
+        "warmCount": 40,
+        "warmP50Milliseconds": 3.3971,
+        "warmP95Milliseconds": 4.0551,
+        "allocatedBytes": 11231792,
+        "peakWorkingSetBytes": 58494976,
+        "vm_progress_callbacks_interval_1": 43109,
+        "native_work_query": "Гарадок Северный Лесн 8",
+        "first_five_source_ids": [
+          "node/201",
+          "node/202",
+          "node/203",
+          "node/204",
+          "node/205"
+        ],
+        "all_source_ids_sha256": "17be93a692497a94cdada3fad38ce17ba61fddb537b474e7921ef38fea92af23"
+      }
+    },
+    {
+      "crowded": true,
+      "query": "8",
+      "typed_intersection_cardinality_before_proof_or_limit": 424,
+      "dataset_sha256": "baee3dcf7dc57d24c1a12341bdb08a1eb7bd2f9d75d29847d3ae01caa3468e7b",
+      "before": {
+        "firstSearchMilliseconds": 50.107,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.2774,
+        "warmP95Milliseconds": 2.1567,
+        "allocatedBytes": 7715728,
+        "peakWorkingSetBytes": 54693888,
+        "vm_progress_callbacks_interval_1": 4186,
+        "native_work_query": "8",
+        "first_five_source_ids": [
+          "node/1",
+          "node/2",
+          "node/3",
+          "node/4",
+          "node/5"
+        ],
+        "all_source_ids_sha256": "94bff46a44845ec8725839bf8594311f6156c61856b71831156c72ef44b43a88"
+      },
+      "after": {
+        "firstSearchMilliseconds": 59.6675,
+        "warmCount": 40,
+        "warmP50Milliseconds": 1.2839,
+        "warmP95Milliseconds": 1.8785,
+        "allocatedBytes": 8367960,
+        "peakWorkingSetBytes": 55345152,
+        "vm_progress_callbacks_interval_1": 4222,
+        "native_work_query": "8",
+        "first_five_source_ids": [
+          "node/1",
+          "node/2",
+          "node/3",
+          "node/4",
+          "node/5"
+        ],
+        "all_source_ids_sha256": "94bff46a44845ec8725839bf8594311f6156c61856b71831156c72ef44b43a88"
+      }
+    }
+  ],
+  "method": [
+    "Same byte-identical synthetic SQLite packages, ordinary shipped Verify reader for latency; alternating before/after per query;41 repetitions,40 warm. No concurrent build/test launched during final-bound timing series. OS cache/JIT not controlled.",
+    "Native work uses separate diagnostic copies of the same reader sources. Progress interval changed1000 to1 and callback increments one counter before the original cancellation check. No product code instrumentation or diagnostic time used as latency. Callback count is SQLite VM-work proxy, not exact posting-row visits or managed normalization cost.",
+    "Typed intersection cardinality is independently counted over existing token PK/reverse index BEFORE semantic proof and LIMIT; it is potential posting population, not a claim that every one was actually visited.",
+    "Actual protected EXPLAIN uses cloned bound commands on the live registered-function diagnostic connection, after normal proof-function registration. No TEMP B-TREE in either protected plan; typed/own-name/reverse/alternative-witness indexes retained.",
+    "Before and after return DIFFERENT correct/incorrect outputs for known regression cases; these are cost observations, not an equal-correctness optimization claim. Allocations include report projections.",
+    "Maximum reported callback work is not a country bound. No physical Android, Windows runtime, country budget or device-latency acceptance follows. Size recipe and storage budget are unchanged."
+  ]
+}

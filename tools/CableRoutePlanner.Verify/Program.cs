@@ -42,6 +42,14 @@ if (args.Length == 3 && args[0] == "--inspect-features")
     return 0;
 }
 
+if (args.Length == 4 && args[0] == "--inspect-place-search")
+{
+    using ServiceProvider provider = CreateServices(args[1], Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
+    await CableRoutePlanner.Verify.PlaceSearchInspection.RunAsync(
+        provider.GetRequiredService<IPlaceSearch>(), args[2], args[3]);
+    return 0;
+}
+
 if (args.Length == 4 && args[0] == "--crossing")
 {
     return await CableRoutePlanner.Verify.CrossingPilot.RunAsync(args[1], args[2], args[3]);

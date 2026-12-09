@@ -40,6 +40,19 @@ internal sealed class HeadlessTouch(Window window) : IDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
+    public void Pinch(Control control, double scale)
+    {
+        Point center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height * 0.8), window)
+            ?? throw new InvalidOperationException("The pinch target must be attached to the window.");
+        double distance = Math.Min(control.Bounds.Width, control.Bounds.Height) * 0.16;
+        Send(RawPointerEventType.TouchBegin, new(center.X - distance, center.Y), 1);
+        Send(RawPointerEventType.TouchBegin, new(center.X + distance, center.Y), 2);
+        Send(RawPointerEventType.TouchUpdate, new(center.X - distance * scale, center.Y), 1);
+        Send(RawPointerEventType.TouchUpdate, new(center.X + distance * scale, center.Y), 2);
+        Send(RawPointerEventType.TouchEnd, new(center.X - distance * scale, center.Y), 1);
+        Send(RawPointerEventType.TouchEnd, new(center.X + distance * scale, center.Y), 2);
+    }
+
     public static async Task UntilAsync(Func<bool> ready, string message)
     {
         Stopwatch timer = Stopwatch.StartNew();

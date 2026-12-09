@@ -119,6 +119,7 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         MapViewModel? viewModel = ViewModel;
         BottomSheetLayout layout = BottomSheetLayout.Create(Bounds.Width, Bounds.Height, _sheet.IsExpanded);
         bool narrow = layout.IsNarrow;
+        MapOverlay.SetZoomButtonsVisible(!narrow && !OperatingSystem.IsAndroid());
         PointEditorScroll.VerticalScrollBarVisibility = narrow
             ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
             : Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;

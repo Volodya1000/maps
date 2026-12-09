@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Input.Raw;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.Persistence;
@@ -55,7 +54,7 @@ public sealed class ForestLabelWiderZoomTests
                 double resolution = 0.5971642834779323 * Math.Pow(2, step);
                 await HeadlessTouch.UntilAsync(() => step == 4 ? map.Map.Navigator.Viewport.Resolution > 5
                     : Math.Abs(map.Map.Navigator.Viewport.Resolution - resolution) < 0.001,
-                    "The ordinary zoom-out button did not reach its next map scale.");
+                    "The zoom-out gesture or button did not reach its next map scale.");
                 // Desktop reaches the existing package-fit camera limit on the
                 // last click. Both viewports must reach beyond label visibility.
                 if (step == 4)
@@ -85,14 +84,14 @@ public sealed class ForestLabelWiderZoomTests
                 {
                     break;
                 }
-                Point target = await touch.TargetAsync(zoomOut);
                 if (touchInput)
                 {
-                    touch.Send(RawPointerEventType.TouchBegin, target);
-                    touch.Send(RawPointerEventType.TouchEnd, target);
+                    Assert.False(zoomOut.IsEffectivelyVisible);
+                    touch.Pinch(map, 0.5);
                 }
                 else
                 {
+                    Point target = await touch.TargetAsync(zoomOut);
                     window.MouseDown(target, MouseButton.Left);
                     window.MouseUp(target, MouseButton.Left);
                 }

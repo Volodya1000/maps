@@ -35,6 +35,7 @@ public static class PresentationServiceCollectionExtensions
             provider.GetRequiredService<IPlanningSession>(),
             provider.GetRequiredService<ISettingsStore>(),
             () => provider.GetRequiredService<IGeodataRepository>().Info.Bounds));
+        services.AddSingleton<PlaceSearchViewModel>();
         services.AddSingleton<MapViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<SavedRoutesViewModel>();

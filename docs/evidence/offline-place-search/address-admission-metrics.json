@@ -1,0 +1,377 @@
+{
+  "base_head": "d0e79671f7708712848ee8306f73e5a9d2ffccdf",
+  "reader_source_sha256": "886353bce8251aebfa9ae6b928fb163088e49f804e10454f36c5bf72af3a3964",
+  "earlier_same_number_houses": 105,
+  "mapped_longer_streets": 105,
+  "queries_per_case": 41,
+  "warm_per_case": 40,
+  "cases": [
+    {
+      "case": "literal-False-alias-False-exact",
+      "query": "Минск 8 Марта 8",
+      "expected_first": "node/1000",
+      "package_sha256": "7ccc50a0e673c3d07919626e3c95c0cf1424156cb96ae59a0ba24a74a6e23587",
+      "measurements": {
+        "firstSearchMilliseconds": 67.6401,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.258,
+        "warmP95Milliseconds": 6.3842,
+        "allocatedBytes": 60939112,
+        "peakWorkingSetBytes": 65257472
+      }
+    },
+    {
+      "case": "literal-False-alias-False-reordered",
+      "query": "8 Минск Марта 8",
+      "expected_first": "node/1000",
+      "package_sha256": "7ccc50a0e673c3d07919626e3c95c0cf1424156cb96ae59a0ba24a74a6e23587",
+      "measurements": {
+        "firstSearchMilliseconds": 64.2188,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.5937,
+        "warmP95Milliseconds": 6.591,
+        "allocatedBytes": 60941816,
+        "peakWorkingSetBytes": 64868352
+      }
+    },
+    {
+      "case": "literal-False-alias-False-street",
+      "query": "Минск 8 Марта",
+      "expected_first": "way/2000",
+      "package_sha256": "7ccc50a0e673c3d07919626e3c95c0cf1424156cb96ae59a0ba24a74a6e23587",
+      "measurements": {
+        "firstSearchMilliseconds": 65.4042,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.3603,
+        "warmP95Milliseconds": 6.7026,
+        "allocatedBytes": 62852408,
+        "peakWorkingSetBytes": 64946176
+      }
+    },
+    {
+      "case": "literal-False-alias-True-exact",
+      "query": "Минск 8 Марта 8",
+      "expected_first": "node/1000",
+      "package_sha256": "947aca06fd63833aef9f8a39d7d65926683bbe30a782ca763774aa4a57528db1",
+      "measurements": {
+        "firstSearchMilliseconds": 62.4124,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.5794,
+        "warmP95Milliseconds": 16.151,
+        "allocatedBytes": 64481360,
+        "peakWorkingSetBytes": 66932736
+      }
+    },
+    {
+      "case": "literal-False-alias-True-reordered",
+      "query": "8 Минск Марта 8",
+      "expected_first": "node/1000",
+      "package_sha256": "947aca06fd63833aef9f8a39d7d65926683bbe30a782ca763774aa4a57528db1",
+      "measurements": {
+        "firstSearchMilliseconds": 66.5732,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.7581,
+        "warmP95Milliseconds": 6.8346,
+        "allocatedBytes": 64480760,
+        "peakWorkingSetBytes": 64905216
+      }
+    },
+    {
+      "case": "literal-False-alias-True-street",
+      "query": "Минск 8 Марта",
+      "expected_first": "way/2000",
+      "package_sha256": "947aca06fd63833aef9f8a39d7d65926683bbe30a782ca763774aa4a57528db1",
+      "measurements": {
+        "firstSearchMilliseconds": 67.2751,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.753,
+        "warmP95Milliseconds": 7.1349,
+        "allocatedBytes": 64373504,
+        "peakWorkingSetBytes": 64827392
+      }
+    },
+    {
+      "case": "literal-True-alias-False-exact",
+      "query": "Минск 8 Марта 8",
+      "expected_first": "node/1000",
+      "package_sha256": "2a2accff1301a691b19244d15d9b71f7b2111d759c7de3ddf99000fcd60ea114",
+      "measurements": {
+        "firstSearchMilliseconds": 70.1219,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.5373,
+        "warmP95Milliseconds": 8.1485,
+        "allocatedBytes": 61568072,
+        "peakWorkingSetBytes": 65052672
+      }
+    },
+    {
+      "case": "literal-True-alias-False-reordered",
+      "query": "8 Минск Марта 8",
+      "expected_first": "node/1000",
+      "package_sha256": "2a2accff1301a691b19244d15d9b71f7b2111d759c7de3ddf99000fcd60ea114",
+      "measurements": {
+        "firstSearchMilliseconds": 69.4403,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.7597,
+        "warmP95Milliseconds": 7.4646,
+        "allocatedBytes": 61578176,
+        "peakWorkingSetBytes": 65056768
+      }
+    },
+    {
+      "case": "literal-True-alias-False-street",
+      "query": "Минск 8 Марта",
+      "expected_first": "way/2000",
+      "package_sha256": "2a2accff1301a691b19244d15d9b71f7b2111d759c7de3ddf99000fcd60ea114",
+      "measurements": {
+        "firstSearchMilliseconds": 63.3759,
+        "warmCount": 40,
+        "warmP50Milliseconds": 6.0366,
+        "warmP95Milliseconds": 20.9209,
+        "allocatedBytes": 64271152,
+        "peakWorkingSetBytes": 69390336
+      }
+    },
+    {
+      "case": "literal-True-alias-True-exact",
+      "query": "Минск 8 Марта 8",
+      "expected_first": "node/1000",
+      "package_sha256": "e0cce2480798d6e8ea0a96ac3287be8dba2c8b3d5dcd2bedb0333075b30e7dd1",
+      "measurements": {
+        "firstSearchMilliseconds": 69.0881,
+        "warmCount": 40,
+        "warmP50Milliseconds": 6.0064,
+        "warmP95Milliseconds": 7.1409,
+        "allocatedBytes": 65121184,
+        "peakWorkingSetBytes": 65032192
+      }
+    },
+    {
+      "case": "literal-True-alias-True-reordered",
+      "query": "8 Минск Марта 8",
+      "expected_first": "node/1000",
+      "package_sha256": "e0cce2480798d6e8ea0a96ac3287be8dba2c8b3d5dcd2bedb0333075b30e7dd1",
+      "measurements": {
+        "firstSearchMilliseconds": 65.7769,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.6341,
+        "warmP95Milliseconds": 9.1222,
+        "allocatedBytes": 65120560,
+        "peakWorkingSetBytes": 65126400
+      }
+    },
+    {
+      "case": "literal-True-alias-True-street",
+      "query": "Минск 8 Марта",
+      "expected_first": "way/2000",
+      "package_sha256": "e0cce2480798d6e8ea0a96ac3287be8dba2c8b3d5dcd2bedb0333075b30e7dd1",
+      "measurements": {
+        "firstSearchMilliseconds": 68.1962,
+        "warmCount": 40,
+        "warmP50Milliseconds": 5.7745,
+        "warmP95Milliseconds": 6.8098,
+        "allocatedBytes": 64957992,
+        "peakWorkingSetBytes": 64765952
+      }
+    }
+  ],
+  "limitations": [
+    "ordinary synthetic fixtures only",
+    "Linux shipped reader, not Android or country",
+    "first query includes JIT; OS cache uncontrolled",
+    "allocations include report projections",
+    "SQLite visits are not capped at100; admitted pool100/results20 remain bounded"
+  ],
+  "same_proof_prototype_before_name_key_guard": {
+    "reader_source_sha256": "f8ef83030d9c84ffdb523bc1b9198e0aa39d6c9e50bdd9539ea529d44eedffec",
+    "cases": [
+      {
+        "case": "literal-False-alias-False-exact",
+        "query": "Минск 8 Марта 8",
+        "expected_first": "node/1000",
+        "package_sha256": "7ccc50a0e673c3d07919626e3c95c0cf1424156cb96ae59a0ba24a74a6e23587",
+        "measurements": {
+          "firstSearchMilliseconds": 107.3975,
+          "warmCount": 40,
+          "warmP50Milliseconds": 32.8094,
+          "warmP95Milliseconds": 44.5887,
+          "allocatedBytes": 334865696,
+          "peakWorkingSetBytes": 70770688
+        }
+      },
+      {
+        "case": "literal-False-alias-False-reordered",
+        "query": "8 Минск Марта 8",
+        "expected_first": "node/1000",
+        "package_sha256": "7ccc50a0e673c3d07919626e3c95c0cf1424156cb96ae59a0ba24a74a6e23587",
+        "measurements": {
+          "firstSearchMilliseconds": 89.4635,
+          "warmCount": 40,
+          "warmP50Milliseconds": 33.211,
+          "warmP95Milliseconds": 38.8518,
+          "allocatedBytes": 334894608,
+          "peakWorkingSetBytes": 71548928
+        }
+      },
+      {
+        "case": "literal-False-alias-False-street",
+        "query": "Минск 8 Марта",
+        "expected_first": "way/2000",
+        "package_sha256": "7ccc50a0e673c3d07919626e3c95c0cf1424156cb96ae59a0ba24a74a6e23587",
+        "measurements": {
+          "firstSearchMilliseconds": 92.338,
+          "warmCount": 40,
+          "warmP50Milliseconds": 33.081,
+          "warmP95Milliseconds": 37.4405,
+          "allocatedBytes": 337054200,
+          "peakWorkingSetBytes": 71659520
+        }
+      },
+      {
+        "case": "literal-False-alias-True-exact",
+        "query": "Минск 8 Марта 8",
+        "expected_first": "node/1000",
+        "package_sha256": "947aca06fd63833aef9f8a39d7d65926683bbe30a782ca763774aa4a57528db1",
+        "measurements": {
+          "firstSearchMilliseconds": 92.0707,
+          "warmCount": 40,
+          "warmP50Milliseconds": 32.7038,
+          "warmP95Milliseconds": 38.3974,
+          "allocatedBytes": 338733424,
+          "peakWorkingSetBytes": 71274496
+        }
+      },
+      {
+        "case": "literal-False-alias-True-reordered",
+        "query": "8 Минск Марта 8",
+        "expected_first": "node/1000",
+        "package_sha256": "947aca06fd63833aef9f8a39d7d65926683bbe30a782ca763774aa4a57528db1",
+        "measurements": {
+          "firstSearchMilliseconds": 92.9202,
+          "warmCount": 40,
+          "warmP50Milliseconds": 32.3935,
+          "warmP95Milliseconds": 34.9056,
+          "allocatedBytes": 338729512,
+          "peakWorkingSetBytes": 71180288
+        }
+      },
+      {
+        "case": "literal-False-alias-True-street",
+        "query": "Минск 8 Марта",
+        "expected_first": "way/2000",
+        "package_sha256": "947aca06fd63833aef9f8a39d7d65926683bbe30a782ca763774aa4a57528db1",
+        "measurements": {
+          "firstSearchMilliseconds": 93.1323,
+          "warmCount": 40,
+          "warmP50Milliseconds": 32.5191,
+          "warmP95Milliseconds": 40.8905,
+          "allocatedBytes": 338795768,
+          "peakWorkingSetBytes": 70897664
+        }
+      },
+      {
+        "case": "literal-True-alias-False-exact",
+        "query": "Минск 8 Марта 8",
+        "expected_first": "node/1000",
+        "package_sha256": "2a2accff1301a691b19244d15d9b71f7b2111d759c7de3ddf99000fcd60ea114",
+        "measurements": {
+          "firstSearchMilliseconds": 81.7956,
+          "warmCount": 40,
+          "warmP50Milliseconds": 29.9166,
+          "warmP95Milliseconds": 35.7482,
+          "allocatedBytes": 335503984,
+          "peakWorkingSetBytes": 70836224
+        }
+      },
+      {
+        "case": "literal-True-alias-False-reordered",
+        "query": "8 Минск Марта 8",
+        "expected_first": "node/1000",
+        "package_sha256": "2a2accff1301a691b19244d15d9b71f7b2111d759c7de3ddf99000fcd60ea114",
+        "measurements": {
+          "firstSearchMilliseconds": 86.2516,
+          "warmCount": 40,
+          "warmP50Milliseconds": 31.2196,
+          "warmP95Milliseconds": 34.7878,
+          "allocatedBytes": 335503984,
+          "peakWorkingSetBytes": 70529024
+        }
+      },
+      {
+        "case": "literal-True-alias-False-street",
+        "query": "Минск 8 Марта",
+        "expected_first": "way/2000",
+        "package_sha256": "2a2accff1301a691b19244d15d9b71f7b2111d759c7de3ddf99000fcd60ea114",
+        "measurements": {
+          "firstSearchMilliseconds": 94.0874,
+          "warmCount": 40,
+          "warmP50Milliseconds": 33.8227,
+          "warmP95Milliseconds": 39.1285,
+          "allocatedBytes": 338382904,
+          "peakWorkingSetBytes": 71835648
+        }
+      },
+      {
+        "case": "literal-True-alias-True-exact",
+        "query": "Минск 8 Марта 8",
+        "expected_first": "node/1000",
+        "package_sha256": "e0cce2480798d6e8ea0a96ac3287be8dba2c8b3d5dcd2bedb0333075b30e7dd1",
+        "measurements": {
+          "firstSearchMilliseconds": 82.5973,
+          "warmCount": 40,
+          "warmP50Milliseconds": 32.8574,
+          "warmP95Milliseconds": 45.4026,
+          "allocatedBytes": 339369312,
+          "peakWorkingSetBytes": 70668288
+        }
+      },
+      {
+        "case": "literal-True-alias-True-reordered",
+        "query": "8 Минск Марта 8",
+        "expected_first": "node/1000",
+        "package_sha256": "e0cce2480798d6e8ea0a96ac3287be8dba2c8b3d5dcd2bedb0333075b30e7dd1",
+        "measurements": {
+          "firstSearchMilliseconds": 83.6682,
+          "warmCount": 40,
+          "warmP50Milliseconds": 32.0557,
+          "warmP95Milliseconds": 38.0614,
+          "allocatedBytes": 339368224,
+          "peakWorkingSetBytes": 71016448
+        }
+      },
+      {
+        "case": "literal-True-alias-True-street",
+        "query": "Минск 8 Марта",
+        "expected_first": "way/2000",
+        "package_sha256": "e0cce2480798d6e8ea0a96ac3287be8dba2c8b3d5dcd2bedb0333075b30e7dd1",
+        "measurements": {
+          "firstSearchMilliseconds": 95.3694,
+          "warmCount": 40,
+          "warmP50Milliseconds": 32.4659,
+          "warmP95Milliseconds": 39.8067,
+          "allocatedBytes": 339380592,
+          "peakWorkingSetBytes": 71475200
+        }
+      }
+    ],
+    "comparison": "Intermediate unshipped complete-proof implementation; same fixture DB SHA values and expected results. Not the incorrect released d0e output and not a national baseline."
+  },
+  "bounds": {
+    "query_length": 160,
+    "query_tokens": 12,
+    "query_own_name_keys_maximum": 4095,
+    "keys_per_batch": 400,
+    "admitted_candidates": 100,
+    "returned_results": 20,
+    "exact_street_slots_maximum": 20,
+    "sqlite_postings_visited": "not capped at100; indexed witnesses stream and predicates run before LIMIT"
+  },
+  "full_proof": "One complete mapped street name/alias, a compatible complete locality/context, and exactly one actual house number before typed-seed LIMIT. Primary name does not require Street row. Alias proof uses canonical Street own-name and independent primary-locality/Settlement witnesses; conflicting known parents are rejected as whole components. Only this lane receives ExactAddress tier.",
+  "unchanged": [
+    "index v1/schema",
+    "generator and package recipe",
+    "query/candidate/result caps",
+    "geometry/final-focus/GPS",
+    "published country artifacts and credentials"
+  ]
+}
