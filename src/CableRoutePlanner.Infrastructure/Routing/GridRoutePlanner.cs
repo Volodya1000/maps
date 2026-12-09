@@ -187,7 +187,8 @@ public sealed class GridRoutePlanner(
             mesh.Portals.Count, attempt.Number);
         RoutingLog.SearchAttemptLog(logger, calculationId, attempt.Number, GridSearchGraph.ConnectionRadiusCells, attempt.SurfaceRecovery);
         SurfaceDetourSearch? surface = attempt.SurfaceRecovery
-            ? new(evaluator, new Envelope(mesh.Minimum, maximum), options.MaxNodes) : null;
+            ? SurfaceDetourSearch.ForRoute(evaluator, new Envelope(mesh.Minimum, maximum), options.MaxNodes,
+                points.Select(projection.Forward), ct) : null;
         RouteGeometryBuilder geometryBuilder = new(pathfinder, mesh, evaluator, projection, postProcessor,
             logger, calculationId, surface);
 

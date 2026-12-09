@@ -341,7 +341,7 @@ public sealed class ConceptualCrossingTests
     public async Task IncompleteSurfaceExplorationCannotPublishAProposal()
     {
         (double X, double Y)[] vertices = Enumerable.Range(0, 4500)
-            .Select(index => (100d + index / 30d, 400d + index % 2)).ToArray();
+            .Select(index => (100d + index / 30d, 200d + index % 2)).ToArray();
         GridRoutePlanner planner = new(Repository(Ring(), TestData.Line(4, TerrainKind.Road, vertices)),
             new GridGenerator(), new ExhaustedPathfinder(), NullLogger<GridRoutePlanner>.Instance);
         PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(
@@ -357,7 +357,7 @@ public sealed class ConceptualCrossingTests
             (143, 143), (143.5, 143), (143.5, 143.5), (143, 143.5), (143, 143)) with
         { RoadAttributes = Ring().RoadAttributes };
         (double X, double Y)[] vertices = Enumerable.Range(0, 4500)
-            .Select(index => (100d + index / 30d, 400d + index % 2)).ToArray();
+            .Select(index => (100d + index / 30d, 200d + index % 2)).ToArray();
         GridRoutePlanner planner = new(Repository(ring, TestData.Line(4, TerrainKind.Road, vertices)),
             new GridGenerator(), new AStarGridPathfinder(), NullLogger<GridRoutePlanner>.Instance);
         PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(

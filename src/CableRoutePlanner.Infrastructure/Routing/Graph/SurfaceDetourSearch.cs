@@ -35,6 +35,39 @@ internal sealed class SurfaceDetourSearch(TerrainEvaluator evaluator, Envelope b
     public int InputVertexCount { get; private set; }
     public bool ResourceLimited { get; private set; }
 
+    internal static SurfaceDetourSearch ForRoute(TerrainEvaluator terrain, Envelope loaded, int maximumNodes,
+        IEnumerable<Coordinate> points, CancellationToken ct)
+    {
+        // Choose the graph's space before exploration. Reuse the full area's
+        // preparation when it fits, preserving distant ordinary detours.
+        SurfaceDetourSearch full = new(terrain, loaded, maximumNodes);
+        Geometry? prepared = full.PrepareFreeSpace(ct);
+        if (full.ResourceLimited)
+        {
+            return new(terrain, LocalBounds(points, loaded), maximumNodes);
+        }
+        full._freeSpace = prepared;
+        full._preparationAttempted = true;
+        return full;
+    }
+
+    private static bool IsSurfaceObstacle(TerrainObstacle obstacle) => obstacle.Kind == TerrainKind.Road
+        || TerrainTraversalPolicy.For(obstacle.Kind) == TerrainTraversalRule.Blocked;
+
+    private static Envelope LocalBounds(IEnumerable<Coordinate> points, Envelope loaded)
+    {
+        Envelope local = new();
+        foreach (Coordinate point in points)
+        {
+            local.ExpandToInclude(point);
+        }
+        // Keep a full route-span margin for surface detours. The ordinary grid
+        // still searches the entire loaded area, with its existing expansions.
+        double margin = Math.Max(Math.Max(local.Width, local.Height), PreparedTerrainData.BridgeCorridorToleranceMetres);
+        local.ExpandBy(margin);
+        return local.Intersection(loaded);
+    }
+
     public List<Coordinate>? FindPath(Coordinate start, Coordinate end, CostProfile profile,
         IGridPathfinder pathfinder, CancellationToken ct)
     {
@@ -101,7 +134,7 @@ internal sealed class SurfaceDetourSearch(TerrainEvaluator evaluator, Envelope b
         foreach (TerrainObstacle obstacle in evaluator.Terrain.Index.Query(bounds).OrderBy(obstacle => obstacle.Id))
         {
             ct.ThrowIfCancellationRequested();
-            if (obstacle.Kind != TerrainKind.Road && TerrainTraversalPolicy.For(obstacle.Kind) != TerrainTraversalRule.Blocked)
+            if (!IsSurfaceObstacle(obstacle))
             {
                 continue;
             }

@@ -11,6 +11,33 @@ namespace CableRoutePlanner.Tests;
 public sealed class OverheadFallbackTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SparseSearchBudgetCountsLocalGeometryAndPreservesIncompleteSearch(bool nearby)
+    {
+        Coordinate[] vertices = Enumerable.Range(0, 110000).Select(index =>
+        {
+            GeoCoordinate point = TestData.P(nearby ? 100 : 350,
+                (nearby ? 200 : 500) + index * 0.00001);
+            return new Coordinate(point.Longitude, point.Latitude);
+        }).ToArray();
+        MapFeature distant = Road(2, 350) with { Wkb = new LineString(vertices).AsBinary() };
+        Task<IReadOnlyList<RouteAlternative>> build = ConceptualCrossingTests.Planner(Road(1, 220), distant).PlanAsync(
+            [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default);
+        if (nearby)
+        {
+            PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => build);
+            Assert.True(error.SearchWasIncomplete);
+        }
+        else
+        {
+            RouteAlternative route = Assert.Single(await build);
+            Assert.True(route.IsConceptual);
+            Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        }
+    }
+
+    [Theory]
     [InlineData(10)]
     [InlineData(25)]
     public async Task DecemberNineScreenshotWaypointsBuildOverheadRoute(double cellSize)

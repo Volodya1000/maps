@@ -192,7 +192,7 @@ internal sealed class EnclosedRoadProposal
         IGridPathfinder pathfinder, CancellationToken ct)
     {
         List<Coordinate> route = [line.GetCoordinateN(0)];
-        SurfaceDetourSearch surface = new(evaluator, loaded, options.MaxNodes);
+        SurfaceDetourSearch surface = SurfaceDetourSearch.ForRoute(evaluator, loaded, options.MaxNodes, line.Coordinates, ct);
         RouteGeometryPostProcessor postProcessor = new(evaluator, evaluator.Terrain, loaded);
         for (int vertex = 1; vertex < line.NumPoints; vertex++)
         {
