@@ -1,10 +1,13 @@
+test_acquisition_union_does_not_double_count_or_invent_missing_dates (test_study.StudyTests.test_acquisition_union_does_not_double_count_or_invent_missing_dates) ... ok
 test_all_local_formats_roundtrip_with_network_disabled (test_study.StudyTests.test_all_local_formats_roundtrip_with_network_disabled) ... ok
 test_all_missing_has_no_fabricated_statistics (test_study.StudyTests.test_all_missing_has_no_fabricated_statistics) ... ok
+test_benchmark_rss_excludes_parent_memory_high_water_mark (test_study.StudyTests.test_benchmark_rss_excludes_parent_memory_high_water_mark) ... ok
 test_bitpacking_non_multiple_byte_and_every_symbol (test_study.StudyTests.test_bitpacking_non_multiple_byte_and_every_symbol) ... ok
 test_bounded_offline_tile_read_preserves_unknown_and_sparse_default (test_study.StudyTests.test_bounded_offline_tile_read_preserves_unknown_and_sparse_default) ... ok
 test_cli_on_local_tiff_and_source_mask (test_study.StudyTests.test_cli_on_local_tiff_and_source_mask) ... ok
 test_config_rejects_inconsistent_or_nonfinite_parameters (test_study.StudyTests.test_config_rejects_inconsistent_or_nonfinite_parameters) ... ok
 test_enclosed_gap_and_censored_exterior (test_study.StudyTests.test_enclosed_gap_and_censored_exterior) ... ok
+test_local_catalog_finds_only_matching_grid_and_preserves_georeference (test_study.StudyTests.test_local_catalog_finds_only_matching_grid_and_preserves_georeference) ... ok
 test_missing_dense_tile_is_rejected_sparse_unknown_is_preserved (test_study.StudyTests.test_missing_dense_tile_is_rejected_sparse_unknown_is_preserved) ... ok
 test_resampled_height_preserves_nodata_instead_of_fabricating_zero (test_study.StudyTests.test_resampled_height_preserves_nodata_instead_of_fabricating_zero) ... ok
 test_storage_fidelity_detects_lost_small_crown_and_boundary (test_study.StudyTests.test_storage_fidelity_detects_lost_small_crown_and_boundary) ... ok
@@ -13,6 +16,6 @@ test_twenty_meter_window_keeps_native_grid (test_study.StudyTests.test_twenty_me
 test_valid_zero_is_open_missing_is_unknown (test_study.StudyTests.test_valid_zero_is_open_missing_is_unknown) ... ok
 
 ----------------------------------------------------------------------
-Ran 13 tests in 1.212s
+Ran 16 tests in 2.417s
 
 OK

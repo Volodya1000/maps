@@ -10,6 +10,7 @@ import json
 import urllib.request
 from pathlib import Path
 
+from analysis import ATTRIBUTION
 from prepare import BASE, PREFIX, listing
 from pyproj import Transformer
 from shapely.geometry import mapping, shape
@@ -67,6 +68,7 @@ def audit(root):
             "subfolders": subfolders,
         }
     result = {
+        "attribution": ATTRIBUTION,
         "indexed_tiles": len(features),
         "head_ok": sum(r.get("status") == 200 for r in results),
         "whole_intersecting_cogs_bytes": sum(r.get("bytes", 0) for r in results),

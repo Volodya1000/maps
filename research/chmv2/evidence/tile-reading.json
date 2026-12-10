@@ -1,0 +1,46 @@
+[
+  {
+    "sample": "central_dense",
+    "format": "tiled",
+    "read": "one 256x256 local tile; fresh executable; VmHWM; 7 repeats; OS cache uncontrolled",
+    "first_ms": 0.8868739998888486,
+    "median_ms": 0.42894600005638495,
+    "peak_rss_bytes": 98545664,
+    "checksum_sum": 130912,
+    "pixels": 65536,
+    "attribution": "Meta and World Resources Institute (WRI), 2026, CHMv2; CC BY 4.0; source imagery for CHM \u00a9 2016 Vantor. Derived analysis; registry accessed 2026-12-10. https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+  },
+  {
+    "sample": "central_dense",
+    "format": "sparse",
+    "read": "one 256x256 local tile; fresh executable; VmHWM; 7 repeats; OS cache uncontrolled",
+    "first_ms": 0.9725820000312524,
+    "median_ms": 0.4005939999842667,
+    "peak_rss_bytes": 99807232,
+    "checksum_sum": 130912,
+    "pixels": 65536,
+    "attribution": "Meta and World Resources Institute (WRI), 2026, CHMv2; CC BY 4.0; source imagery for CHM \u00a9 2016 Vantor. Derived analysis; registry accessed 2026-12-10. https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+  },
+  {
+    "sample": "central_open",
+    "format": "tiled",
+    "read": "one 256x256 local tile; fresh executable; VmHWM; 7 repeats; OS cache uncontrolled",
+    "first_ms": 0.867907000156265,
+    "median_ms": 0.3759269998226955,
+    "peak_rss_bytes": 97497088,
+    "checksum_sum": 15819,
+    "pixels": 65536,
+    "attribution": "Meta and World Resources Institute (WRI), 2026, CHMv2; CC BY 4.0; source imagery for CHM \u00a9 2016 Vantor. Derived analysis; registry accessed 2026-12-10. https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+  },
+  {
+    "sample": "central_open",
+    "format": "sparse",
+    "read": "one 256x256 local tile; fresh executable; VmHWM; 7 repeats; OS cache uncontrolled",
+    "first_ms": 0.9088480001082644,
+    "median_ms": 0.37279299999681825,
+    "peak_rss_bytes": 98832384,
+    "checksum_sum": 15819,
+    "pixels": 65536,
+    "attribution": "Meta and World Resources Institute (WRI), 2026, CHMv2; CC BY 4.0; source imagery for CHM \u00a9 2016 Vantor. Derived analysis; registry accessed 2026-12-10. https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+  }
+]

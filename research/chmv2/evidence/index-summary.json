@@ -1,0 +1,12 @@
+{
+  "index_bytes": 58856501,
+  "index_sha256": "3f3d102d4a4d2d221125744c9c081b2420ce1cf1322e08c568ebf48678e84c2e",
+  "index_crs": null,
+  "index_features": 213109,
+  "belarus_intersecting_tiles": 446,
+  "boundary_source": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson",
+  "boundary_sha256": "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255",
+  "boundary_area_km2": 207499.41767192603,
+  "index_covered_fraction": 0.9999999999999974,
+  "attribution": "Meta and World Resources Institute (WRI), 2026, CHMv2; CC BY 4.0; source imagery for CHM \u00a9 2016 Vantor. Derived analysis; registry accessed 2026-12-10. https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+}

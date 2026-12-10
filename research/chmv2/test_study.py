@@ -96,6 +96,9 @@ class StudyTests(unittest.TestCase):
             unpack(b"", values.shape)
         with self.assertRaises(ValueError):
             pack(np.array([[4]], dtype=np.uint8))
+        for value in (0.5, float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                pack(np.array([[value]]))
         binary = values % 2
         np.testing.assert_array_equal(unpack(pack(binary, 1), binary.shape, 1), binary)
 
@@ -218,6 +221,92 @@ class StudyTests(unittest.TestCase):
             self.assertIn("CC BY 4.0", result["attribution"])
             with self.assertRaises(FileNotFoundError):
                 load_local("https://example.invalid/data.tif")
+
+    def test_acquisition_union_does_not_double_count_or_invent_missing_dates(self):
+        from inspect_sources import acquisition_summary
+        from shapely.geometry import box, mapping
+
+        def feature(bounds, value):
+            return {
+                "geometry": mapping(box(*bounds)),
+                "properties": {"acq_date": value},
+            }
+
+        features = [
+            feature((0, 0, 5, 10), "2016-09-10"),
+            feature((0, 0, 5, 10), "2019-09-26"),
+            feature((5, 0, 10, 10), "20190926"),
+        ]
+        result = acquisition_summary(features, box(0, 0, 10, 10), lambda x, y: (x, y))
+        self.assertEqual(result["dated_area_fraction"], 0.5)
+        self.assertEqual(result["undated_area_fraction"], 0.5)
+        self.assertEqual(result["dates"], ["2016-09-10", "2019-09-26"])
+        self.assertEqual(result["unknown_date_intersections"], 1)
+
+    def test_local_catalog_finds_only_matching_grid_and_preserves_georeference(self):
+        from catalog import build, lookup
+        from pyproj import Transformer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prepared, results = root / "prepared", root / "results"
+            prepared.mkdir()
+            results.mkdir()
+            (prepared / "provenance.json").write_text(
+                json.dumps({"samples": [{"name": "fixture"}]})
+            )
+            for step in (1, 2, 5, 10, 20):
+                directory = results / f"fixture_{step}m"
+                directory.mkdir()
+                with rasterio.open(
+                    directory / "height_raw.tif",
+                    "w",
+                    driver="GTiff",
+                    count=1,
+                    width=10,
+                    height=10,
+                    dtype="uint8",
+                    crs="EPSG:32635",
+                    transform=Affine(step, 0, 500000, 0, -step, 5900000),
+                ) as dst:
+                    dst.write(np.zeros((10, 10), dtype=np.uint8), 1)
+            path = build(prepared, results)
+            lon, lat = Transformer.from_crs(32635, 4326, always_xy=True).transform(
+                500005, 5899995
+            )
+            with patch.object(
+                socket, "socket", side_effect=AssertionError("network disabled")
+            ):
+                found = lookup(path, lon, lat, 5)
+                self.assertEqual(len(found), 1)
+                self.assertEqual(found[0][0], "fixture_5m")
+                self.assertEqual(found[0][1], "EPSG:32635")
+                self.assertEqual(json.loads(found[0][2])[0], 5)
+                self.assertEqual(lookup(path, 0, 0, 5), [])
+
+    @unittest.skipUnless(Path("/proc/self/status").is_file(), "Linux RSS contract")
+    def test_benchmark_rss_excludes_parent_memory_high_water_mark(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "small.bin"
+            write_packed(path, np.zeros((10, 10), dtype=np.uint8))
+            script = """
+import subprocess, sys
+reservation = bytearray(256 * 2**20)
+print(subprocess.check_output([sys.executable, sys.argv[1], sys.argv[2]], text=True))
+"""
+            result = subprocess.check_output(
+                [
+                    sys.executable,
+                    "-c",
+                    script,
+                    str(Path(__file__).with_name("benchmark.py")),
+                    str(path),
+                ],
+                text=True,
+            )
+            measured = json.loads(result)
+            self.assertEqual(measured["pixels"], 100)
+            self.assertLess(measured["peak_rss_bytes"], 256 * 2**20)
 
 
 if __name__ == "__main__":

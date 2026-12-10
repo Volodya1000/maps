@@ -188,7 +188,12 @@ def run_sample(path, out, config):
                     // 8
                     if semantic != "height"
                     else expected.size,
-                    "represented_area_m2": expected.size * step**2,
+                    # Use the same native footprint for every format and step.
+                    # UTM bounding rectangles include rotated exterior corners.
+                    "represented_area_m2": native_area,
+                    "output_rectangle_area_m2": expected.size * step**2,
+                    "output_valid_fraction": float((v >= config.minimum_valid).mean()),
+                    "attribution": ATTRIBUTION,
                     **bench,
                 }
             )
@@ -199,6 +204,7 @@ def run_sample(path, out, config):
             step_m=step,
             sample=path.stem,
             native_area_m2=native_area,
+            attribution=ATTRIBUTION,
             class_agreement_native=float(
                 (restored_classes[valid] == native_classes[valid]).mean()
             ),
@@ -272,7 +278,7 @@ def main():
         "cpu": platform.processor(),
         "cpu_count": os.cpu_count(),
         "rasterio_gdal": rasterio.__gdal_version__,
-        "measurement": "fresh process RSS includes imports; 7 warm full reads; OS page cache uncontrolled; no phone/Win7",
+        "measurement": "fresh executable Linux VmHWM includes imports; 7 warm full reads; OS page cache uncontrolled; no phone/Win7",
     }
     for name, data in (
         ("statistics.json", stats),

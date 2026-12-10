@@ -1,0 +1,2 @@
+14409 socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_IP) = 3
+14409 +++ exited with 0 +++

@@ -1,4 +1,4 @@
-# CHMv2: изолированный аналитический прототип
+# CHMv2: воспроизводимое исследование опубликованных данных
 
 [Русский отчёт](REPORT.ru.md) · [Атрибуция](ATTRIBUTION.md).
 Прототип не импортируется продуктом. Нет GUI, маршрутов, слоя стоимости,
@@ -12,12 +12,17 @@ Python 3.12 и uv; команды из корня репозитория:
 ```sh
 uv sync --project research/chmv2 --locked
 uv run --project research/chmv2 --locked python -m unittest discover -s research/chmv2 -v
-# Только подготовка требует сети. Загружает 3 исходных COG, индекс и границу.
+# Только подготовка и HEAD-аудит требуют сети.
+# Загружает 3 исходных COG, 3 GeoJSON acq_date, индекс и границу.
 uv run --project research/chmv2 --locked python research/chmv2/prepare.py research/chmv2/work/source
 uv run --project research/chmv2 --locked python research/chmv2/audit.py research/chmv2/work/source
 # С этого места нужны только локальные файлы; команды не обращаются к сети.
+uv run --project research/chmv2 --locked python research/chmv2/inspect_sources.py research/chmv2/work/source research/chmv2/work/source-inspection.json
 uv run --project research/chmv2 --locked python research/chmv2/analysis.py research/chmv2/work/source/central_dense.tif research/chmv2/work/single.json
 uv run --project research/chmv2 --locked python research/chmv2/experiment.py research/chmv2/work/source research/chmv2/work/results
+uv run --project research/chmv2 --locked python research/chmv2/catalog.py build research/chmv2/work/source research/chmv2/work/results
+uv run --project research/chmv2 --locked python research/chmv2/summarize.py research/chmv2/work/results --country-km2 207499.41767192603
+uv run --project research/chmv2 --locked python research/chmv2/publish_evidence.py research/chmv2/work/source research/chmv2/work/results research/chmv2/evidence
 ```
 
 Для машины без сети перенесите уже установленное окружение и локальный GeoTIFF;
@@ -26,6 +31,12 @@ uv run --project research/chmv2 --locked python research/chmv2/experiment.py res
 продукта. `analysis.py` отвергает URL вместо локального файла. Для подтверждения
 запустите его под `strace -f -e trace=network` (локальные AF_UNIX обращения системных
 библиотек не являются внешними сетевыми обращениями).
+
+При read-only домашнем каталоге задайте `UV_CACHE_DIR`, `MPLCONFIGDIR` в доступном
+каталоге. Для точного повторения сохраните `work/source/provenance.json`, исходники
+и SHA-256. Индекс и Natural Earth по URL могут обновляться; публичные агрегаты
+фиксируют хеши именно этого запуска. `inspect_sources.py` читает COG блоками и
+пересекает реальные полигоны дат с окнами; не подставляет время объекта вместо даты.
 
 Параметры в `config.json`: высота ≥2 м, классы доли <0,3 / [0,3;0,7) / ≥0,7,
 неизвестно при доле валидных пикселей <0,8. Нулевые валидные пиксели входят в
@@ -60,6 +71,26 @@ uv run --project research/chmv2 --locked python research/chmv2/experiment.py res
 импорты. ОС-кеш не сбрасывается, это не измерение cold storage, телефона или Win7.
 Размеры файлов включают заголовки, атрибуцию, SQLite-страницы и краевые тайлы.
 Малые образцы завышают долю служебных байтов; страна требует индекса и запаса.
+Плотность байтов делится на одну исходную площадь образца на всех шагах, включая
+накладные расходы UTM bounding rectangle. Размер прямоугольника и доля валидного
+выхода записываются отдельно. Край обрезан до целых ячеек (менее одного шага с
+юга/востока); точное совпадение площади покрытых пикселей между шагами не предполагается.
+
+`catalog.py build` создаёт локальный SQLite RTree с CRS, affine, размерами и
+директориями сеток. `catalog.py query <catalog> <lon> <lat> <step>` возвращает
+кандидатов по прямоугольнику; валидность конкретной ячейки проверяется при чтении.
+Каталог остаётся в `work/`. Файл читается через `storage.read_any`, ограниченный
+тайл — `storage.read_tile`; пользовательский замер:
+
+```sh
+research/chmv2/.venv/bin/python research/chmv2/benchmark.py research/chmv2/work/results/central_dense_1m/tiled.sqlite --tile 256 256
+```
+
+`summarize.py` добавляет измеренную плотность байтов каталога (включая страницы и
+RTree), затем сценарный запас 10%. Все 55 вариантов — альтернативы хранения,
+их размеры не складываются. Масштабирование малых целевых образцов не является
+доверительным интервалом, сборкой страны или измерением APK. Состав территорий
+и измеренные служебные байты доступны в `storage.csv`.
 
 Качество шага: binary IoU, edge F1 с допуском один исходный пиксель, доля обнаруженных
 компонентов крон ≤25 м² (хотя бы один восстановленный пиксель), согласие класса с
@@ -69,3 +100,14 @@ uv run --project research/chmv2 --locked python research/chmv2/experiment.py res
 Перед публикацией: переносить только JSON/CSV статистики и PNG без координат из
 `work/results`, не растры/SQLite/векторы или provenance с точными окнами. Все
 производные несут атрибуцию CC BY 4.0; см. `ATTRIBUTION.md`.
+
+Повторные замеры чтения без повторной подготовки/кодирования:
+
+```sh
+research/chmv2/.venv/bin/python research/chmv2/refresh_benchmarks.py research/chmv2/work/results
+```
+
+Peak RSS измеряется через Linux `VmHWM`. `ru_maxrss` не используется: он может
+сохранять пик памяти родителя после fork/exec. Регрессионный тест запускает
+benchmark из процесса с 256 MiB зарезервированной памяти и проверяет изоляцию.
+Числа памяти относятся к чтению; пик подготовки/кодирования не измерялся.

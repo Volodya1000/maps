@@ -21,6 +21,8 @@ def pack(values, bits=2):
     if (
         bits not in (1, 2)
         or values.ndim != 2
+        or not np.all(np.isfinite(values))
+        or np.any(values != np.floor(values))
         or np.any(values < 0)
         or np.any(values >= (1 << bits))
     ):

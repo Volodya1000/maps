@@ -18,27 +18,30 @@ def summarize(results, country_area_m2, baseline):
     for row in rows:
         groups[(int(row["step_m"]), row["format"])].append(row)
     apk = baseline["apk_bytes_from_smoke_log"]
+    grids = {(r["sample"], r["step_m"]): float(r["represented_area_m2"]) for r in rows}
+    catalog_density = (results / "catalog.sqlite").stat().st_size / sum(grids.values())
     lines = [
         "# Измеренные размеры и условная оценка страны",
         "",
-        "Оценка = min/max байт на м² среди целевых образцов × площадь × 1,10.",
-        "10% — явный запас на индексы/упаковку; это сценарий, не доверительный интервал.",
-        "Гипотетическая прибавка несжатого готового слоя к контрольному комплекту; размер APK не измерен.",
+        "Оценка = (min/max байт на м² образцов + измеренные байты каталога на м²) × площадь × 1,10.",
+        f"Каталог: {catalog_density:.9f} байт/м²; условно {catalog_density * country_area_m2 / 1e6:.2f} MB на страну до запаса.",
+        "10% — дополнительный сценарный запас на упаковку/края; это не доверительный интервал.",
+        "Гипотетическая прибавка готового слоя к контрольному комплекту; размер APK не измерен.",
         "",
-        "| Шаг, м | Формат | Образцы, байты min–max | чтение ms min–max | RSS MiB min–max | страна GiB min–max | прирост к контролю % |",
-        "|---|---|---:|---:|---:|---:|---:|",
+        "| Шаг, м | Формат | Образцы, байты min–max | чтение ms min–max | RSS MiB min–max | страна GiB min–max | прибавка GB min–max | прирост к контролю % | контроль + слой GB |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for (step, kind), group in sorted(groups.items()):
         density = [int(r["bytes"]) / float(r["represented_area_m2"]) for r in group]
         lo, hi = (
-            min(density) * country_area_m2 * 1.1,
-            max(density) * country_area_m2 * 1.1,
+            (min(density) + catalog_density) * country_area_m2 * 1.1,
+            (max(density) + catalog_density) * country_area_m2 * 1.1,
         )
         sizes = [int(r["bytes"]) for r in group]
         times = [float(r["median_ms"]) for r in group]
         rss = [int(r["peak_rss_bytes"]) / 2**20 for r in group]
         lines.append(
-            f"| {step} | {kind} | {min(sizes):,}–{max(sizes):,} | {min(times):.2f}–{max(times):.2f} | {min(rss):.1f}–{max(rss):.1f} | {lo / 2**30:.3f}–{hi / 2**30:.3f} | +{100 * lo / apk:.1f}–{100 * hi / apk:.1f}% |"
+            f"| {step} | {kind} | {min(sizes):,}–{max(sizes):,} | {min(times):.2f}–{max(times):.2f} | {min(rss):.1f}–{max(rss):.1f} | {lo / 2**30:.3f}–{hi / 2**30:.3f} | {lo / 1e9:.3f}–{hi / 1e9:.3f} | +{100 * lo / apk:.1f}–{100 * hi / apk:.1f}% | {(apk + lo) / 1e9:.3f}–{(apk + hi) / 1e9:.3f} |"
         )
     lines += ["", ATTRIBUTION, ""]
     return "\n".join(lines)

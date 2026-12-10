@@ -131,6 +131,7 @@ def prepare(root):
         )
         tile = feature["properties"]["tile"]
         path = fetch(BASE + PREFIX + f"chm/{tile}.tif", root / f"{tile}.tif")
+        fetch(BASE + PREFIX + f"metadata/{tile}.geojson", root / f"{tile}.geojson")
         print(f"downloaded {region}: {tile}, {path.stat().st_size} bytes", flush=True)
         with rasterio.open(path) as src:
             evidence["tiles"].append(

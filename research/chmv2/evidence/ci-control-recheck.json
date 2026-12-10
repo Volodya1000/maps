@@ -1,0 +1,72 @@
+{
+  "checked_at_utc": "2026-12-10",
+  "run_id": 48089723153,
+  "run_conclusion": "success",
+  "run_head_sha": "112f2a90fd8033236de587e35f4727eb053cbfe7",
+  "artifact": {
+    "id": 16181374123,
+    "node_id": "MDg6QXJ0aWZhY3QxNjE4MTM3NDEyMw==",
+    "name": "CableRoutePlanner-PR-87-Belarus.apk",
+    "size_in_bytes": 1861398660,
+    "url": "https://api.github.com/repos/Volodya1000/maps/actions/artifacts/16181374123",
+    "archive_download_url": "https://api.github.com/repos/Volodya1000/maps/actions/artifacts/16181374123/zip",
+    "expired": false,
+    "digest": "sha256:9f6054e68fb2cbef5e4e288c027b0e0c2b0bc1df950afda793462984fb931ccb",
+    "created_at": "2026-12-08T15:35:38Z",
+    "updated_at": "2026-12-08T15:35:38Z",
+    "expires_at": "2027-03-08T15:07:48Z",
+    "workflow_run": {
+      "id": 48089723153,
+      "repository_id": 1431080389,
+      "head_repository_id": 1431080389,
+      "head_branch": "perf/first-install-streaming",
+      "head_sha": "112f2a90fd8033236de587e35f4727eb053cbfe7"
+    }
+  },
+  "current_main_sha": "3c02284cb9d401adeed721045c3480cbdb636576",
+  "main_success_run_id": 48336231822,
+  "main_artifacts": [
+    {
+      "id": 16302930014,
+      "name": "desktop-Linux",
+      "bytes": 1755227
+    },
+    {
+      "id": 16302381182,
+      "name": "desktop-Windows",
+      "bytes": 50913813
+    },
+    {
+      "id": 16302368614,
+      "name": "CableRoutePlanner-CI-Minsk.apk",
+      "bytes": 70498523
+    },
+    {
+      "id": 16302056509,
+      "name": "terrain-spike-evidence",
+      "bytes": 345364
+    },
+    {
+      "id": 16301082767,
+      "name": "android-startup-evidence",
+      "bytes": 7193580
+    }
+  ],
+  "newer_unmerged_full_country_build": {
+    "run_id": 48593377414,
+    "artifact_id": 16433390016,
+    "branch": "codex/post-demo-road-crossings",
+    "bytes": 2144372061,
+    "reason_not_control": "Different unmerged product changes; retained prior full-country control for comparison."
+  },
+  "verified_log_excerpts": [
+    "2026-12-08T15:30:54.5921577Z   \"apk_bytes\": 1861398660,",
+    "2026-12-08T15:35:22.1186154Z {\"package\": \"by.cablerouteplanner.preview.pr87.r48089723153a1\", \"sha256\": \"9f6054e68fb2cbef5e4e288c027b0e0c2b0bc1df950afda793462984fb931ccb\", \"apk_bytes\": 1861398660, \"install_seconds\": 59.0190505060001, \"launches\": [{\"attempt\": 1, \"pid\": \"3746\", \"resumed\": [\"topResumedActivity=ActivityRecord{4f2fbcb u0 by.cablerouteplanner.preview.pr87.r48089723153a1/crc64d67142fd98c2df9d.MainActivity t8}\", \"ResumedActivity: ActivityRecord{4f2fbcb u0 by.cablerouteplanner.preview.pr87.r48089723153a1/crc64d67142fd98c2df9d.MainActivity t8}\"], \"map_ready\": \"I/DOTNET  ( 3746): CRP_OFFLINE_MAP_READY region=belarus features=9763 mode=raster-tiles\", \"activity_start_seconds\": 11.687201406999975, \"map_ready_seconds\": 104.61319837999997, \"startup_timings\": [{\"category\": \"startup\", \"stage\": \"dem\", \"source\": null, \"elapsed_ms\": 24875.0}, {\"category\": \"geodata_validation\", \"stage\": \"stream-sha256\", \"source\": null, \"elapsed_ms\": 20969.957}, {\"category\": \"geodata_validation\", \"stage\": \"extract-write-sha256\", \"source\": null, \"elapsed_ms\": 67751.744}, {\"category\": \"geodata_validation\", \"stage\": \"sqlite-integrity\", \"source\": \"build-verified\", \"elapsed_ms\": 0.0}, {\"category\": \"startup\", \"stage\": \"geodata-install\", \"source\": null, \"elapsed_ms\": 68092.0}, {\"category\": \"startup\", \"stage\": \"data-total\", \"source\": null, \"elapsed_ms\": 92985.0}, {\"category\": \"startup\", \"stage\": \"repository\", \"source\": null, \"elapsed_ms\": 57.0}, {\"category\": \"startup\", \"stage\": \"shell\", \"source\": null, \"elapsed_ms\": 230.0}, {\"category\": \"startup\", \"stage\": \"first-map-features\", \"source\": null, \"elapsed_ms\": 1787.0}], \"screenshot\": \"launch-1.png\", \"screenshot_capture_start_seconds\": 108.50930024899992, \"screenshot_capture_end_seconds\": 109.03896994299998}, {\"attempt\": 2, \"pid\": \"4987\", \"resumed\": [\"topResumedActivity=ActivityRecord{56e7b02 u0 by.cablerouteplanner.preview.pr87.r48089723153a1/crc64d67142fd98c2df9d.MainActivity t9}\", \"ResumedActivity: ActivityRecord{56e7b02 u0 by.cablerouteplanner.preview.pr87.r48089723153a1/crc64d67142fd98c2df9d.MainActivity t9}\"], \"map_ready\": \"I/DOTNET  ( 4987): CRP_OFFLINE_MAP_READY region=belarus features=9 mode=raster-tiles\", \"activity_start_seconds\": 3.633031439000092, \"map_ready_seconds\": 6.801676849000046, \"startup_timings\": [{\"category\": \"startup\", \"stage\": \"dem\", \"source\": null, \"elapsed_ms\": 1489.0}, {\"category\": \"startup\", \"stage\": \"geodata-install\", \"source\": null, \"elapsed_ms\": 148.0}, {\"category\": \"startup\", \"stage\": \"data-total\", \"source\": null, \"elapsed_ms\": 1641.0}, {\"category\": \"startup\", \"stage\": \"repository\", \"source\": null, \"elapsed_ms\": 69.0}, {\"category\": \"startup\", \"stage\": \"shell\", \"source\": null, \"elapsed_ms\": 224.0}, {\"category\": \"startup\", \"stage\": \"first-map-features\", \"source\": null, \"elapsed_ms\": 177.0}], \"screenshot\": \"launch-2.png\", \"screenshot_capture_start_seconds\": 8.883431845000018, \"screenshot_capture_end_seconds\": 9.048844793000058}], \"success\": true, \"android_release\": \"15\", \"abi\": \"x86_64\", \"activity\": \"by.cablerouteplanner.preview.pr87.r48089723153a1/crc64d67142fd98c2df9d.MainActivity\"}",
+    "2026-12-08T15:35:24.5478398Z SHA256 digest of uploaded artifact is 93844fe08212d725813b02235bab3e7de85f19af74275880c84528376fd95675",
+    "2026-12-08T15:35:38.1639605Z Uploaded bytes 1861398660",
+    "2026-12-08T15:35:38.1953021Z SHA256 digest of uploaded artifact is 9f6054e68fb2cbef5e4e288c027b0e0c2b0bc1df950afda793462984fb931ccb",
+    "2026-12-08T15:35:38.5991816Z Artifact artifact has been successfully uploaded! Final size is 1861398660 bytes. Artifact ID is 16181374123",
+    "2026-12-08T15:35:39.2020189Z SHA256 digest of uploaded artifact is 520074b3aaae05970e2430756b75f77001a5d2cf2212ec0f4369a8c8b8632b01"
+  ],
+  "scope": "REST metadata and retained CI log only. No APK download, installation, rebuild or device measurement in this study."
+}
