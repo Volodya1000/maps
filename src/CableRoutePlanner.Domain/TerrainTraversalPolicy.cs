@@ -17,9 +17,17 @@ public static class TerrainTraversalPolicy
 
     /// <summary>Removes only this road's crossing prohibition. Other obstacles and coverage remain independent.</summary>
     public static bool AllowsDirectRoadCrossing(RoadSurface surface, double angleDegrees, bool sideToSide) =>
-        surface is RoadSurface.Dirt or RoadSurface.Sand && sideToSide
+        surface is RoadSurface.Dirt or RoadSurface.Sand && AllowsTransverseRoadContact(angleDegrees, sideToSide);
+
+    /// <summary>Shared software geometry invariant for new and persisted road contacts.</summary>
+    public static bool AllowsTransverseRoadContact(double angleDegrees, bool sideToSide) =>
+        sideToSide
         && double.IsFinite(angleDegrees)
         && angleDegrees is >= DirectRoadCrossingMinimumAngleDegrees and <= 90;
+
+    /// <summary>A model overhead crossing has no ground-surface or vehicle-lane restrictions.</summary>
+    public static bool AllowsOverheadRoadContact(double angleDegrees, bool sideToSide) =>
+        sideToSide && double.IsFinite(angleDegrees) && angleDegrees is > 0 and <= 90;
 
     /// <summary>Candidate evidence permits geometric routing, not engineering approval.</summary>
     public static bool AllowsRoadCrossing(bool hasBridgeCandidate, bool hasGasCandidate) =>

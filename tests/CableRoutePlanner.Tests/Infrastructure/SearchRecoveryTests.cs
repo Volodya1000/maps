@@ -9,7 +9,7 @@ namespace CableRoutePlanner.Tests;
 public sealed class SearchRecoveryTests
 {
     [Fact]
-    public async Task RecoveryCannotCrossAForbiddenRoadSpanningEverySearchArea()
+    public async Task ExhaustedGroundRecoveryAllowsSeparateOverheadAcrossASpanningRoad()
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (175, -20_000), (175, 20_000));
         GeoCoordinate southwest = TestData.P(-6_000, -6_000);
@@ -24,13 +24,14 @@ public sealed class SearchRecoveryTests
         GridRoutePlanner planner = new(data, new GridGenerator(), new AStarGridPathfinder(), logger);
         RoutingOptions options = new(200, 2_000);
 
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(
             [TestData.P(50, 150), TestData.P(300, 150)], options, default));
 
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
-        Assert.NotEmpty(error.SearchFailures);
-        Assert.All(error.SearchFailures, failure =>
-            Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, failure.Error.Reason));
+        Assert.True(route.IsConceptual);
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        Assert.Equal(EnclosureReason.RoadAfterConventionalSearch, Assert.Single(route.ConceptualCrossings!).Witness.Reason);
+        Assert.Contains(logger.Events, entry => entry.Event.Id == 4
+            && Equals(entry.Fields["Reason"], PlanningErrorReason.NoRouteInSearchArea));
         Assert.Contains(logger.Events, entry => entry.Event.Id == 8
             && Assert.IsType<bool>(entry.Fields["SurfaceRecovery"]));
         RoutingLogEntry[] surface = logger.Events.Where(entry => entry.Event.Id == 9).ToArray();
@@ -44,7 +45,7 @@ public sealed class SearchRecoveryTests
     }
 
     [Fact]
-    public async Task ProvenRouteLengthLimitRetainsStructuredProofWithoutRecovery()
+    public async Task ProvenRouteLengthLimitRetainsStructuredProofAcrossRecovery()
     {
         GeoCoordinate[] points = [TestData.P(50, 150), TestData.P(300, 150)];
         RoutingOptions options = TestData.Options with { MaxRouteLengthMetres = 100 };
@@ -65,7 +66,8 @@ public sealed class SearchRecoveryTests
             Assert.Equal(error.ActualRouteLengthMetres, failure.Error.ActualRouteLengthMetres);
             Assert.Equal(options.MaxRouteLengthMetres, failure.Error.MaximumRouteLengthMetres);
         });
-        AssertPrimaryAttemptOnly(logger);
+        Assert.Contains(logger.Events, entry => entry.Event.Id == 8
+            && Assert.IsType<bool>(entry.Fields["SurfaceRecovery"]));
         Assert.DoesNotContain(logger.Events, entry => entry.Event.Id is 2 or 3);
     }
 

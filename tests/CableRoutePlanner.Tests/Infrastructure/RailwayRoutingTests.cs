@@ -100,7 +100,7 @@ public sealed class RailwayRoutingTests
     }
 
     [Fact]
-    public async Task TrackDoesNotOpenRoadOrLakeInFullRoute()
+    public async Task TrackDoesNotReplaceRoadOverheadPermissionOrOpenALake()
     {
         MapFeature track = TestData.Line(1, Railway, (100, -20), (100, 700));
         GeoCoordinate[] endpoints = [TestData.P(50, 150), TestData.P(250, 150)];
@@ -108,8 +108,10 @@ public sealed class RailwayRoutingTests
 
         MapFeature road = TestData.Line(2, TerrainKind.Road, (150, -20), (150, 700));
         MapFeature lake = TestData.Polygon(3, TerrainKind.Lake, 149, -20, 151, 700);
-        await Assert.ThrowsAsync<PlanningException>(() =>
-            TestData.Planner(track, road).PlanAsync(endpoints, TestData.Options, default));
+        RouteAlternative route = Assert.Single(await TestData.Planner(track, road).PlanAsync(endpoints, TestData.Options, default));
+        Assert.True(route.IsConceptual);
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        Assert.Equal(2, Assert.Single(route.ConceptualCrossings!).Witness.RoadId);
         await Assert.ThrowsAsync<PlanningException>(() =>
             TestData.Planner(track, lake).PlanAsync(endpoints, TestData.Options, default));
     }

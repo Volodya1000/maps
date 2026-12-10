@@ -53,7 +53,7 @@ public sealed class RoutingLogTests
         foreach (ProfileSearchFailure failure in error.SearchFailures)
         {
             RoutingLogEntry entry = Assert.Single(logger.Events, entry => entry.Event.Id == 4
-                && Equals(entry.Fields["Profile"], failure.Profile));
+                && Equals(entry.Fields["Profile"], failure.Profile) && ReferenceEquals(entry.Error, failure.Error));
             Assert.Equal("ProfileUnavailableLog", entry.Event.Name);
             Assert.Equal(LogLevel.Information, entry.Level);
             Assert.Equal(failure.Error.Reason, entry.Fields["Reason"]);

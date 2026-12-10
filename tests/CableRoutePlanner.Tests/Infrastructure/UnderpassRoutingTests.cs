@@ -26,13 +26,12 @@ public sealed class UnderpassRoutingTests
         IRoutePlanner planner = TestData.Planner(road, lower, upper, branch);
         GeoCoordinate[] points = [TestData.P(160, 120), TestData.P(200, 190)];
         RoutingOptions options = TestData.Options with { AllowExperimentalPedestrianUnderpasses = true };
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(points, options, default));
         if (!connected)
         {
-            PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points, options, default));
-            Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+            AssertOverheadWithoutUnderpass(route);
             return;
         }
-        RouteAlternative route = Assert.Single(await planner.PlanAsync(points, options, default));
         Assert.Single(route.UnderpassPassages!);
         Assert.Single(route.RoadCrossingEvents!);
         Assert.Contains(route.Geometry, point => point.DistanceTo(TestData.P(160, 150)) < 1);
@@ -44,9 +43,9 @@ public sealed class UnderpassRoutingTests
         MapFeature road = TestData.Line(1, TerrainKind.Road, (-500, 150), (1000, 150));
         MapFeature tunnel = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (160, 130), (160, 170)) with
         { UnderpassRoadIds = new long[] { 1 }, UnderpassTopology = new(2, [10, 11], []) };
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => TestData.Planner(road, tunnel).PlanAsync(
+        RouteAlternative overhead = Assert.Single(await TestData.Planner(road, tunnel).PlanAsync(
             [TestData.P(160, 140), TestData.P(160, 160)], TestData.Options with { AllowExperimentalPedestrianUnderpasses = true }, default));
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        AssertOverheadWithoutUnderpass(overhead);
     }
 
     [Theory]
@@ -95,9 +94,9 @@ public sealed class UnderpassRoutingTests
         Geometry path = new LineString(route.Geometry.Select(point => new Coordinate(point.Longitude, point.Latitude)).ToArray());
         WKBReader reader = new();
         Assert.All(features.Where(feature => feature.Kind == TerrainKind.Building), building => Assert.False(path.Intersects(reader.Read(building.Wkb))));
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points,
+        RouteAlternative overhead = Assert.Single(await planner.PlanAsync(points,
             options with { AllowExperimentalPedestrianUnderpasses = false }, default));
-        Assert.Contains(error.Reason, new[] { PlanningErrorReason.NoRouteInSearchArea, PlanningErrorReason.RouteLengthLimitExceeded });
+        AssertOverheadWithoutUnderpass(overhead);
     }
 
     [Fact]
@@ -131,14 +130,14 @@ public sealed class UnderpassRoutingTests
     }
 
     [Fact]
-    public async Task PortalConnectsTwoPointsOnlyWhenEnabled()
+    public async Task PortalIsUsedWhenEnabledAndOverheadIsOfferedWhenDisabled()
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 150), (700, 150));
         MapFeature tunnel = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (163, 130), (163, 170)) with { UnderpassRoadIds = new long[] { 1 } };
         IRoutePlanner planner = TestData.Planner(road, tunnel);
         GeoCoordinate[] points = [TestData.P(40, 100), TestData.P(280, 200)];
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points, TestData.Options, default));
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        RouteAlternative overhead = Assert.Single(await planner.PlanAsync(points, TestData.Options, default));
+        AssertOverheadWithoutUnderpass(overhead);
         IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(points, TestData.Options with { AllowExperimentalPedestrianUnderpasses = true }, default);
         RouteAlternative route = Assert.Single(routes);
         Assert.Contains(route.RoadContacts!, contact => contact.Geometry.Any(point => point.DistanceTo(TestData.P(163, 150)) < 2));
@@ -146,6 +145,17 @@ public sealed class UnderpassRoutingTests
         RoadCrossingEvent crossing = Assert.Single(route.RoadCrossingEvents!);
         Assert.Equal(1, crossing.RoadId);
         Assert.Equal(RoadCrossingKind.PedestrianUnderpass, crossing.Kind);
+    }
+
+    internal static void AssertOverheadWithoutUnderpass(RouteAlternative route)
+    {
+        Assert.True(route.IsConceptual);
+        Assert.All(route.ConceptualCrossings!, crossing =>
+            Assert.Equal(EnclosureReason.RoadAfterConventionalSearch, crossing.Witness.Reason));
+        Assert.Contains(route.RoadCrossingEvents!, crossing => crossing.Kind == RoadCrossingKind.ConceptualOverhead);
+        Assert.DoesNotContain(route.RoadCrossingEvents!, crossing => crossing.Kind == RoadCrossingKind.PedestrianUnderpass);
+        Assert.Empty(route.UnderpassCandidateIds!);
+        Assert.Empty(route.UnderpassPassages!);
     }
 
     [Fact]
@@ -204,7 +214,7 @@ public sealed class UnderpassRoutingTests
     }
 
     [Fact]
-    public async Task UnderpassWithoutClearEntranceDoesNotCreateARoute()
+    public async Task BlockedUnderpassEntranceDoesNotAuthorizeUndergroundTraversal()
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 150), (700, 150));
         MapFeature tunnel = TestData.Line(2, TerrainKind.PedestrianUnderpassCandidate, (163, 130), (163, 175))
@@ -212,12 +222,15 @@ public sealed class UnderpassRoutingTests
         { UnderpassRoadIds = new long[] { 1 } };
         MapFeature building = TestData.Polygon(3, TerrainKind.Building, 150, 151, 170, 185);
 
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() =>
-            TestData.Planner(road, tunnel, building).PlanAsync(
+        RouteAlternative route = Assert.Single(await TestData.Planner(road, tunnel, building).PlanAsync(
                 [TestData.P(40, 100), TestData.P(280, 200)],
                 TestData.Options with { AllowExperimentalPedestrianUnderpasses = true }, default));
-
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        Assert.True(route.IsConceptual);
+        Assert.Empty(route.UnderpassCandidateIds!);
+        Assert.Empty(route.UnderpassPassages!);
+        LineString path = new(route.Geometry.Select(point => new Coordinate(point.Longitude, point.Latitude)).ToArray());
+        Assert.False(path.Intersects(new WKBReader().Read(building.Wkb)));
+        route.ValidateConceptualCrossings();
     }
 
     [Theory]

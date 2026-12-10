@@ -55,7 +55,9 @@ internal static class CrossingPilot
             IReadOnlyList<RouteAlternative> routes = await session.BuildAsync(options, default);
             result = new
             {
-                status = "success",
+                status = routes.All(route => route.IsConceptual) ? "conceptual_only" : "success",
+                ordinaryAlternativeCount = routes.Count(route => !route.IsConceptual),
+                conceptualAlternativeCount = routes.Count(route => route.IsConceptual),
                 elapsedMilliseconds = timer.ElapsedMilliseconds,
                 peakWorkingSetBytes = process.PeakWorkingSet64,
                 alternatives = routes.Select(route => new
@@ -67,7 +69,8 @@ internal static class CrossingPilot
                     gasCandidateIds = route.GasPipelineCandidateIds,
                     underpassCandidateIds = route.UnderpassCandidateIds,
                     roadCrossingEvents = route.RoadCrossingEvents,
-                    underpassPassages = route.UnderpassPassages
+                    underpassPassages = route.UnderpassPassages,
+                    conceptualCrossings = route.ConceptualCrossings
                 }),
                 error = (object?)null,
                 diagnostics = includeDiagnostics ? diagnostics.Capture() : null
@@ -75,7 +78,7 @@ internal static class CrossingPilot
         }
         catch (PlanningException error)
         {
-            string status = error.Reason switch
+            string status = error.SearchWasIncomplete ? "resource_limit" : error.Reason switch
             {
                 PlanningErrorReason.PointOutsidePackage or PlanningErrorReason.BlockedTerrain => "invalid_input",
                 PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.NoRouteInSearchArea
@@ -93,6 +96,7 @@ internal static class CrossingPilot
                 error = new
                 {
                     reason = error.Reason.ToString(),
+                    searchWasIncomplete = error.SearchWasIncomplete,
                     terrainKind = error.TerrainKind?.ToString(),
                     searchFailures = error.SearchFailures.Select(failure => new
                     {

@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import TypedDict
 
 TAG_KEYS = (
+    "highway",
     "surface",
     "lanes",
     "lanes:forward",
@@ -36,7 +37,8 @@ class RoadAttributes(TypedDict):
 
 
 def normalize(tags: Mapping[str, str]) -> RoadAttributes:
-    conflicts: list[str] = []
+    conditional_keys = sorted(key for key in tags if key.endswith(":conditional"))
+    conflicts: list[str] = conditional_keys.copy()
     value = tags.get("surface", "").strip().lower()
     surface = {
         "ground": "Dirt",
@@ -106,7 +108,8 @@ def normalize(tags: Mapping[str, str]) -> RoadAttributes:
         lanes_backward=backward,
         lanes_centre=centre,
         conflicts=conflicts,
-        source_tags={key: tags[key] for key in TAG_KEYS if key in tags},
+        source_tags={key: tags[key] for key in TAG_KEYS if key in tags}
+        | {key: tags[key] for key in conditional_keys},
     )
 
 

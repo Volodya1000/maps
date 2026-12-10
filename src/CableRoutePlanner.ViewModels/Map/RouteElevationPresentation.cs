@@ -7,7 +7,7 @@ public sealed record RouteElevationPresentation
     private RouteElevationPresentation(RouteAlternative route)
     {
         RouteId = route.Id;
-        RouteName = $"Вариант «{route.Name}»";
+        RouteName = route.IsConceptual ? "" : $"Вариант «{route.Name}»";
         Profile = route.ElevationProfile;
         if (Profile is null)
         {

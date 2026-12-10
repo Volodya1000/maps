@@ -51,18 +51,21 @@ public sealed class GasPipelineRoutingTests : ReactiveTestScope
     }
 
     [Fact]
-    public async Task PreferenceFallsBackToGroundRouteWhenNoGasCandidateIsReachable()
+    public async Task PreferenceFallsBackToProposedOverheadWhenNoGasCandidateIsReachable()
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (-100, 150), (700, 150));
         MapFeature candidate = TestData.Line(2, TerrainKind.GasPipelineCrossingCandidate,
             (100, 138), (100, 150), (100, 162));
         MapFeature building = TestData.Polygon(3, TerrainKind.Building, 90, 130, 110, 170);
 
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => TestData.Planner(road, candidate, building).PlanAsync(
+        RouteAlternative route = Assert.Single(await TestData.Planner(road, candidate, building).PlanAsync(
             [TestData.P(230, 100), TestData.P(280, 200)],
             TestData.Options with { PreferOverheadGasCrossings = true }, CancellationToken.None));
 
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        Assert.True(route.IsConceptual);
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        Assert.Empty(route.GasPipelineCandidateIds!);
+        Assert.Equal(0, route.Metrics.PotentialGasPipelineCrossings);
     }
 
     [Fact]

@@ -150,14 +150,17 @@ public sealed class RoadCrossingRegressionTests
     [InlineData(RoadSurface.Unknown)]
     [InlineData(RoadSurface.Other)]
     [InlineData(RoadSurface.Conflict)]
-    public async Task UnverifiedRingRetainsItsNoRouteOutcomeWithOptionalFlagsDisabled(RoadSurface surface)
+    public async Task UnverifiedRingOffersOverheadWithOptionalFlagsDisabled(RoadSurface surface)
     {
         MapFeature ring = WithSurface(TestData.Line(1, TerrainKind.Road,
             (60, 60), (220, 60), (220, 220), (60, 220), (60, 60)), surface);
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => TestData.Planner(ring).PlanAsync(
+        RouteAlternative route = Assert.Single(await TestData.Planner(ring).PlanAsync(
             [TestData.P(140, 140), TestData.P(300, 140)],
             TestData.Options with { PreferOverheadGasCrossings = false, AllowExperimentalPedestrianUnderpasses = false }, default));
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        Assert.True(route.IsConceptual);
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        Assert.Equal(0, route.Metrics.ApprovedWaterCrossings);
+        Assert.Equal(RoadCrossingKind.ConceptualOverhead, Assert.Single(route.RoadCrossingEvents!).Kind);
     }
 
     [Theory]

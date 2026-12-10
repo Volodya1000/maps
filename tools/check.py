@@ -153,6 +153,8 @@ def desktop() -> None:
     )
     # A failed collector must never reuse an older successful coverage report.
     results_directory = f"artifacts/tests/{uuid.uuid4().hex}"
+    # Use the shared 600-second command budget for the whole instrumented suite;
+    # the 30-second blame timeout below still detects an individual hung test.
     run(
         dotnet,
         "test",
@@ -170,7 +172,6 @@ def desktop() -> None:
         "--collect:XPlat Code Coverage",
         "--settings",
         "coverage.runsettings",
-        timeout=180,
         env=dotnet_env,
     )
     run(sys.executable, "tools/check_coverage.py", results_directory)

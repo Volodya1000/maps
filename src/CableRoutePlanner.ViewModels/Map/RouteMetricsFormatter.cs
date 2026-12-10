@@ -5,12 +5,14 @@ namespace CableRoutePlanner.ViewModels;
 
 public static class RouteMetricsFormatter
 {
+    internal const string ConceptualCrossingLabel = "Воздушный переход (две мачты по 9 м)";
+
     public static string Format(RouteAlternative route, RoutingOptions options)
     {
         RouteMetrics metrics = route.Metrics;
         List<string> lines = [];
         AddLengthLines(lines, route);
-        string cableBasis = metrics.SurfaceLengthMetres.HasValue ? "по поверхности" : "2D";
+        string cableBasis = metrics.SurfaceLengthMetres.HasValue ? "по поверхности" : "по горизонтали";
         lines.Add($"Кабель с запасом {options.ReserveFraction:P0}: "
             + $"{metrics.CableLengthMetres(options.ReserveFraction):N0} м ({cableBasis})");
         lines.AddRange(
@@ -19,13 +21,18 @@ public static class RouteMetricsFormatter
             $"Пересечения дорог: {route.RoadCrossingEvents?.Count ?? metrics.RoadCrossings}",
             $"Пересечений железнодорожных путей: {metrics.RailwayCrossings}",
             $"Разрешённых водных переходов: {metrics.ApprovedWaterCrossings}",
-            $"Переходов по мостам: {metrics.PotentialBridgeCrossings}",
-            $"Кандидатов по газопроводам: {metrics.PotentialGasPipelineCrossings}",
-            $"Взвешенная стоимость: {metrics.WeightedCost:N0} усл. м"
+            $"Переходов по мостам: {metrics.PotentialBridgeCrossings}"
         ]);
+        if (metrics.ProposedOverheadCrossings is int proposed && proposed > 0)
+        {
+            lines.Add($"{ConceptualCrossingLabel} × {proposed}");
+        }
+        lines.Add($"Кандидатов по газопроводам: {metrics.PotentialGasPipelineCrossings}");
+        lines.Add($"Взвешенная стоимость: {metrics.WeightedCost:N0} усл. м");
         if (route.RoadCrossingEvents is not null)
         {
-            foreach (IGrouping<RoadCrossingKind, RoadCrossingEvent> crossings in route.RoadCrossingEvents.GroupBy(crossing => crossing.Kind))
+            foreach (IGrouping<RoadCrossingKind, RoadCrossingEvent> crossings in route.RoadCrossingEvents
+                .Where(crossing => crossing.Kind != RoadCrossingKind.ConceptualOverhead).GroupBy(crossing => crossing.Kind))
             {
                 string name = crossings.Key switch
                 {
@@ -48,13 +55,13 @@ public static class RouteMetricsFormatter
     internal static string FormatChoiceLength(RouteAlternative route) =>
         route.Metrics.SurfaceLengthMetres is { } surface
             ? $"По поверхности: {surface:N0} м"
-            : $"Длина 2D: {route.Metrics.LengthMetres:N0} м";
+            : $"Длина: {route.Metrics.LengthMetres:N0} м";
 
     private static void AddLengthLines(List<string> lines, RouteAlternative route)
     {
         if (route.ElevationProfile is not { } profile)
         {
-            lines.Add($"Горизонтальная длина (2D): {route.Metrics.LengthMetres:N0} м");
+            lines.Add($"Горизонтальная длина: {route.Metrics.LengthMetres:N0} м");
             return;
         }
 
@@ -73,7 +80,7 @@ public static class RouteMetricsFormatter
 
         if (!route.Metrics.SurfaceLengthMetres.HasValue)
         {
-            lines.Add($"Длина для запаса (2D): {route.Metrics.LengthMetres:N1} м");
+            lines.Add($"Длина для запаса: {route.Metrics.LengthMetres:N1} м");
         }
 
         if (!profile.IsCableLengthApplicable && profile.HasCompleteCoverage)

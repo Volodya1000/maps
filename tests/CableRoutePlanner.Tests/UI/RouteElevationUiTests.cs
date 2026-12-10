@@ -31,7 +31,8 @@ public sealed class RouteElevationUiTests
         Assert.Contains("Профиль высот", visibleText);
         Assert.Contains("Вариант «Тестовый коридор»", visibleText);
         Assert.Contains("Данные высот недоступны.", visibleText);
-        Assert.Contains("м (2D)", fixture.ViewModel.MetricsText, StringComparison.Ordinal);
+        Assert.Contains("м (по горизонтали)", fixture.ViewModel.MetricsText, StringComparison.Ordinal);
+        Assert.DoesNotContain("2D", fixture.ViewModel.MetricsText, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -218,8 +219,9 @@ public sealed class RouteElevationUiTests
         string fallback = RouteMetricsFormatter.Format(transition, new RoutingOptions(ReserveFraction: 0.2));
         Assert.DoesNotContain("Горизонталь WGS84", fallback, StringComparison.Ordinal);
         Assert.Contains($"По поверхности: {surface:N1} м", fallback, StringComparison.Ordinal);
-        Assert.Contains($"Кабель с запасом {0.2:P0}: {105 * 1.2:N0} м (2D)", fallback, StringComparison.Ordinal);
-        Assert.Contains($"Длина для запаса (2D): {105:N1} м", fallback, StringComparison.Ordinal);
+        Assert.Contains($"Кабель с запасом {0.2:P0}: {105 * 1.2:N0} м (по горизонтали)", fallback, StringComparison.Ordinal);
+        Assert.Contains($"Длина для запаса: {105:N1} м", fallback, StringComparison.Ordinal);
+        Assert.DoesNotContain("2D", fallback, StringComparison.Ordinal);
         Assert.Contains("Высоты переходов", fallback, StringComparison.Ordinal);
     }
 

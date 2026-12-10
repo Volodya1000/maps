@@ -130,13 +130,16 @@ public sealed class PortalEndpointRegressionTests
         IRoutePlanner planner = TestData.Planner(features);
         if (!entrance)
         {
-            PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(points, options, default));
-            // Recovery can connect the endpoint to its finer surface grid, but
-            // a mapped interior tunnel node still does not authorize entry.
-            Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
-            Assert.Equal(CostProfile.Defaults.Count, error.SearchFailures.Count);
-            Assert.All(error.SearchFailures, failure =>
-                Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, failure.Error.Reason));
+            RouteAlternative aerial = Assert.Single(await planner.PlanAsync(points, options, default));
+            // An independent aerial route may leave the corridor above ground.
+            // The unconfirmed tunnel endpoint still grants no underground entry.
+            Assert.True(aerial.IsConceptual);
+            Assert.Empty(aerial.UnderpassCandidateIds!);
+            Assert.Empty(aerial.UnderpassPassages!);
+            LineString path = new(aerial.Geometry.Select(point => new Coordinate(point.Longitude, point.Latitude)).ToArray());
+            Assert.All(features.Where(feature => feature.Kind == TerrainKind.Building),
+                building => Assert.False(path.Intersects(new WKBReader().Read(building.Wkb))));
+            aerial.ValidateConceptualCrossings();
             return;
         }
 

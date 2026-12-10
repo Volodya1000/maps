@@ -49,6 +49,8 @@ public interface IMapAdapter : IDisposable
 
     void SetRoutes(IReadOnlyList<RouteAlternative> routes, Guid? selectedId);
 
+    void FitCrossingRoute(RouteAlternative route, double coveredTop);
+
     void SetElevationCursor(GeoCoordinate? coordinate);
 
     void SetSearchResult(PlaceSearchResult? result) { }

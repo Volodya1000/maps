@@ -12,7 +12,8 @@ public sealed record RouteMetrics(
     int PotentialGasPipelineCrossings = 0,
     int RailwayCrossings = 0,
     int? DirectDirtCrossings = null,
-    int? DirectSandCrossings = null)
+    int? DirectSandCrossings = null,
+    int? ProposedOverheadCrossings = null)
 {
     private readonly double? _legacyAscentMetres = AscentMetres;
 

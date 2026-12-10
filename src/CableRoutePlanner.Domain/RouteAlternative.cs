@@ -10,8 +10,47 @@ public sealed record RouteAlternative(
     IReadOnlyList<long>? GasPipelineCandidateIds = null,
     IReadOnlyList<long>? UnderpassCandidateIds = null,
     IReadOnlyList<RoadCrossingEvent>? RoadCrossingEvents = null,
-    IReadOnlyList<UnderpassPassage>? UnderpassPassages = null)
+    IReadOnlyList<UnderpassPassage>? UnderpassPassages = null,
+    IReadOnlyList<ConceptualRoadCrossing>? ConceptualCrossings = null)
 {
+    public bool IsConceptual => ConceptualCrossings is { Count: > 0 };
+
+    public void ValidateConceptualCrossings()
+    {
+        int count = ConceptualCrossings?.Count ?? 0;
+        RoadCrossingEvent[] events = RoadCrossingEvents?.Where(crossing => crossing.Kind == RoadCrossingKind.ConceptualOverhead).ToArray() ?? [];
+        bool generalFallback = ConceptualCrossings?.All(crossing => crossing?.Witness?.Reason == EnclosureReason.RoadAfterConventionalSearch) == true;
+        if (count != events.Length || count != (Metrics.ProposedOverheadCrossings ?? 0)
+            || events.Distinct().Count() != count
+            || count > 0 && (Metrics.ApprovedWaterCrossings != 0
+                || !generalFallback && (Metrics.PotentialBridgeCrossings != 0 || Metrics.PotentialGasPipelineCrossings != 0
+                    || UnderpassCandidateIds is { Count: > 0 })))
+        {
+            throw new ArgumentException($"RouteAlternative.ConceptualCrossings.Count={count}, Events={events.Length}, Metrics.ProposedOverheadCrossings={Metrics.ProposedOverheadCrossings}: expected matching distinct contacts and counts.");
+        }
+        HashSet<RoadCrossingEvent> unmatched = [.. events];
+        foreach (ConceptualRoadCrossing crossing in ConceptualCrossings ?? [])
+        {
+            if (crossing?.Witness is not { } witness
+                || !(witness.Reason == EnclosureReason.ClosedRoadBoundaryWithoutPermittedExits
+                    && ConceptualCrossingPolicy.IsEligibleRoad(witness.Attributes)
+                    || witness.Reason == EnclosureReason.LocalRoadAfterConventionalSearch
+                    && ConceptualCrossingPolicy.IsEligibleLocalRoad(witness.Attributes)
+                    || witness.Reason == EnclosureReason.RoadAfterConventionalSearch && witness.Attributes is not null)
+                || string.IsNullOrWhiteSpace(witness.SourceId)
+                || !string.Equals(witness.SourceId, witness.Attributes.SourceId, StringComparison.Ordinal)
+                || witness.Boundary is null
+                || !unmatched.Remove(new(witness.RoadId, RoadCrossingKind.ConceptualOverhead, crossing.Location)))
+            {
+                throw new ArgumentException($"RouteAlternative.ConceptualCrossings: route {Id} requires matching explicit road evidence, reason and contact.");
+            }
+            // Validate the persisted closed boundary without claiming fresh data or engineering approval.
+            if (!ConceptualCrossingPolicy.MatchesSavedGeometry(crossing, Geometry))
+            {
+                throw new ArgumentException($"RouteAlternative.ConceptualCrossings: route {Id} must cross the witnessed boundary once at the claimed location.");
+            }
+        }
+    }
     // Allow floating-point round-off when interpolating latitude and wrapped longitude.
     private const double InterpolationToleranceDegrees = 1e-12;
 
@@ -111,5 +150,6 @@ public sealed record RouteAlternative(
         && GasPipelineCandidateIds is not { Count: > 0 }
         && UnderpassCandidateIds is not { Count: > 0 }
         && UnderpassPassages is not { Count: > 0 }
+        && !IsConceptual
         && RoadCrossingEvents?.Any(crossing => crossing.Kind is not (RoadCrossingKind.DirectDirt or RoadCrossingKind.DirectSand)) != true;
 }
