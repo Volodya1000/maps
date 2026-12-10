@@ -49,6 +49,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
 
     private const double MapReloadResolutionRatio = 1.25;
     private readonly MapControl _control;
+    private readonly Dispatcher _dispatcher;
     private readonly GeoBounds _bounds;
 
     private readonly MemoryLayer _base;
@@ -161,6 +162,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
+        _dispatcher = Dispatcher.UIThread;
         _geodata = geodata;
         _bounds = bounds;
         _annotations = new(() => control.Map.Navigator.Viewport)
@@ -268,7 +270,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         }
 
         _fitQueued = true;
-        Dispatcher.UIThread.Post(() =>
+        _dispatcher.Post(() =>
         {
             _fitQueued = false;
             if (_disposed)
@@ -351,13 +353,15 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
                 _control.RefreshGraphics();
             }
 
-            if (Dispatcher.UIThread.CheckAccess())
+            // A closed or superseded map must not schedule work on a later UI session.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_dispatcher.CheckAccess())
             {
                 Publish();
             }
             else
             {
-                await Dispatcher.UIThread.InvokeAsync(Publish);
+                await _dispatcher.InvokeAsync(Publish, default, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1058,9 +1062,9 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         {
             return;
         }
-        if (!Dispatcher.UIThread.CheckAccess())
+        if (!_dispatcher.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => OnViewportChanged(sender, e));
+            _dispatcher.Post(() => OnViewportChanged(sender, e));
             return;
         }
         Viewport viewport = _control.Map.Navigator.Viewport;

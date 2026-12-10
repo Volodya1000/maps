@@ -56,6 +56,21 @@ public sealed class MapPerformanceTests
         adapter.Dispose();
     }
     [AvaloniaFact]
+    public async Task SupersededDirectFeaturePreparationCannotRestoreOldMapFeatures()
+    {
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, new(27, 54, 27.006, 54.006));
+        MemoryLayer layer = Assert.Single(control.Map.Layers.OfType<MemoryLayer>(), item => item.Name == "Офлайн OSM");
+        MapFeature road = TestData.Line(1, TerrainKind.Road, (100, 20), (100, 250));
+
+        Task previous = adapter.SetFeaturesAsync([road]);
+        await adapter.SetFeaturesAsync([]);
+        await previous;
+
+        Assert.Empty(layer.Features);
+    }
+
+    [AvaloniaFact]
     public async Task RepeatedTerrainReusesStylesWithoutMergingGeometryOrSettlementNames()
     {
         MapFeature[] roads = Enumerable.Range(1, 20).Select(id =>

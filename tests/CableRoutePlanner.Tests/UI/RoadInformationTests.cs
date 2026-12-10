@@ -88,6 +88,7 @@ public sealed class RoadInformationTests
             new PlanningSession(TestData.Planner(), TestData.AllowAllValidator),
             new MapAreaLoader(new MemoryData()), new MemorySettings(), new MemoryClipboard());
         MapView view = new((control, bounds) => new MapsuiMapAdapter(control, bounds)) { ViewModel = vm };
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
         Window window = new() { Content = view, Width = 1200, Height = 800 };
         window.Show();
         try
@@ -130,24 +131,30 @@ public sealed class RoadInformationTests
         using var control = new Mapsui.UI.Avalonia.MapControl();
         Window window = new() { Content = control, Width = 900, Height = 600 };
         window.Show();
-        using MapsuiMapAdapter adapter = new(control, vm.DataInfo.Bounds);
-        using CompositeDisposable bindings = new();
-        MapGestureBindings.Bind(vm, adapter, bindings);
-        adapter.InitializeViewport();
-        await adapter.SetFeaturesAsync([road]);
-        adapter.SetAddMode(false);
-        HeadlessTouch.Present();
-        NetTopologySuite.Geometries.Coordinate centre = MapsuiMapAdapter.Project(TestData.P(100, 140));
-        control.Map.Navigator.CenterOnAndZoomTo(new MPoint(centre.X, centre.Y), 1);
-        HeadlessTouch.Present();
-        MPoint pixel = control.Map.Navigator.Viewport.WorldToScreen(centre.X, centre.Y);
-        using HeadlessTouch touch = new(window);
-        touch.Send(RawPointerEventType.TouchBegin, new(pixel.X, pixel.Y));
-        touch.Send(RawPointerEventType.TouchEnd, new(pixel.X, pixel.Y));
-        await HeadlessTouch.UntilAsync(() => string.Equals(vm.RoadInformation, expected, StringComparison.Ordinal), "Road card was not updated.");
-        Assert.Empty(vm.Points);
-        Assert.Equal(expected, vm.RoadInformation);
-        Assert.Equal(surface != RoadSurface.Unknown, vm.HasRoadInformation);
-        window.Close();
+        try
+        {
+            using MapsuiMapAdapter adapter = new(control, vm.DataInfo.Bounds);
+            using CompositeDisposable bindings = new();
+            MapGestureBindings.Bind(vm, adapter, bindings);
+            adapter.InitializeViewport();
+            await adapter.SetFeaturesAsync([road]);
+            adapter.SetAddMode(false);
+            HeadlessTouch.Present();
+            NetTopologySuite.Geometries.Coordinate centre = MapsuiMapAdapter.Project(TestData.P(100, 140));
+            control.Map.Navigator.CenterOnAndZoomTo(new MPoint(centre.X, centre.Y), 1);
+            HeadlessTouch.Present();
+            MPoint pixel = control.Map.Navigator.Viewport.WorldToScreen(centre.X, centre.Y);
+            using HeadlessTouch touch = new(window);
+            touch.Send(RawPointerEventType.TouchBegin, new(pixel.X, pixel.Y));
+            touch.Send(RawPointerEventType.TouchEnd, new(pixel.X, pixel.Y));
+            await HeadlessTouch.UntilAsync(() => string.Equals(vm.RoadInformation, expected, StringComparison.Ordinal), "Road card was not updated.");
+            Assert.Empty(vm.Points);
+            Assert.Equal(expected, vm.RoadInformation);
+            Assert.Equal(surface != RoadSurface.Unknown, vm.HasRoadInformation);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 }
