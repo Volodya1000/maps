@@ -1,0 +1,17 @@
+{
+  "checked_at_utc": "2026-12-10",
+  "registry_url": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+  "paper_url": "https://arxiv.org/abs/2603.06382v1",
+  "official_notebook_url": "https://github.com/facebookresearch/dinov3/blob/main/notebooks/chmv2_dataset_exploration.ipynb",
+  "notebook_blob_sha_from_github": "6365243ebe63c281b57e53172f6e6e92fa0458da",
+  "source_scope": "Published documentation and notebook only; S3 objects not read yet",
+  "documented_index_name": "tiles.geojson",
+  "documented_index_id_property": "tile",
+  "documented_raster_key": "chm/<tile>.tif",
+  "documented_crs_not_locally_verified": "EPSG:3857",
+  "documented_dimensions_not_locally_verified": [32768, 32768],
+  "observation_date_of_samples": null,
+  "date_note": "Release, article submission and S3 modification time are not image acquisition dates",
+  "license_registry": "CC BY 4.0",
+  "license_paper_discrepancy": "Section 3 instead refers to DINOv3 license; see ATTRIBUTION.md"
+}

@@ -1,0 +1,45 @@
+2026-12-10, Linux x86_64 Cloud; base main 3c02284cb9d401adeed721045c3480cbdb636576.
+No real CHMv2 raster read yet: network settings request pending_confirmation.
+No CHMv2 empirical metrics or screenshots are asserted here.
+
+PASS uv sync --locked (root); pre-commit/pre-push hooks installed.
+PASS uv sync --project research/chmv2 --locked (isolated dependencies).
+PASS uv run --project research/chmv2 --locked python -m unittest discover -s research/chmv2 -v
+  13 tests; synthetic edge contracts only; no downloads.
+PASS experiment.py /tmp/chmv2-smoke /tmp/chmv2-smoke/results
+  Synthetic CLI smoke; 5 steps x 11 formats = 55 exact storage roundtrips.
+  Output bytes/timing and synthetic PNG deliberately not published as CHMv2 evidence.
+PASS strace -f -e trace=network .../python analysis.py local-test.tif out.json
+  No network syscalls; process/thread exit records only.
+PASS uv run --locked python tools/check.py lint
+  Ruff, formatting, mypy, project boundaries, SDK sln, actionlint, YAML/JSON/TOML,
+  146 tooling tests. SDK 8.0.427, Go 1.23.4, task-local caches.
+PASS uv run --locked python tools/check.py desktop
+  Release 0 errors; 1305/1305 tests.
+  Coverage: line 95.5% (minimum 85%); branch 88.9% (minimum 80%).
+  Linux Verify network audit: destinations [], non_loopback_calls [].
+PASS git diff --check
+PASS product/build isolation against origin/main: no src, tools, tests, samples,
+  data, .github, root dependency/SDK/project configuration changes.
+
+Environment repairs, without changing product:
+  Default UV cache was read-only; moved cache to /tmp.
+  .NET SDK absent; installed exact global.json SDK 8.0.427 in /tmp.
+  Sandbox .NET first-run mutex failed; normal required verification ran with
+  command approval outside sandbox. No repository quality setting was weakened.
+  /usr/bin/go was a different program; installed official Go 1.23.4 in /tmp.
+
+NOT VERIFIED real S3 index/headers/bytes/validity/observation dates or experiments.
+NOT VERIFIED independent imagery/ALS agreement or complete Belarus pixel coverage.
+NOT VERIFIED Android/Win7/phone runtime; those builds and GUI are unchanged.
+CI full-APK baseline evidence is in ci-baseline.json (metadata + job log).
+
+Full all-files hooks were also attempted (broader than this PR's changed paths):
+  data command PASS.
+  desktop command PASS again; all-files wrapper reported concurrent research
+  file edits while it was running. Final staged-path hooks run on commit.
+  terrain NOT VERIFIED: Playwright Chromium download denied by host policy,
+  HTTP 403 Domain forbidden from cdn.playwright.dev / playwright.download.prss.microsoft.com.
+  all-files pre-push Android NOT VERIFIED: Android SDK API/build-tools 34.0.0,
+  JDK 17 and .NET Android workload unavailable. Android files are not changed.
+  No hook, analyzer, quality gate or platform setting was disabled.

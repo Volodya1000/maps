@@ -1,0 +1,18 @@
+{
+  "checked_at_utc": "2026-12-10",
+  "repository": "Volodya1000/maps",
+  "current_main_sha": "3c02284cb9d401adeed721045c3480cbdb636576",
+  "full_build_run_id": 48089723153,
+  "full_build_commit": "112f2a90fd8033236de587e35f4727eb053cbfe7",
+  "full_build_conclusion": "success",
+  "artifact_id": 16181374123,
+  "artifact_name": "CableRoutePlanner-PR-87-Belarus.apk",
+  "artifact_size_in_bytes": 1861398660,
+  "apk_bytes_from_smoke_log": 1861398660,
+  "sha256_from_smoke_and_upload_log": "9f6054e68fb2cbef5e4e288c027b0e0c2b0bc1df950afda793462984fb931ccb",
+  "job_id": 147571704185,
+  "artifact_expired_at_check": false,
+  "run_url": "https://github.com/Volodya1000/maps/actions/runs/48089723153",
+  "artifact_url": "https://github.com/Volodya1000/maps/actions/runs/48089723153/artifacts/16181374123",
+  "verification_scope": "GitHub artifact REST metadata and successful job log with APK byte count/digest; APK binary not downloaded or installed in this study. Baseline is a prior full-country build, not a measurement of current main APK."
+}
