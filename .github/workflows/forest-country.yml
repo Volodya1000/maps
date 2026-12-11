@@ -52,6 +52,7 @@ jobs:
             git diff --quiet "$sha" "$PR_HEAD" -- \
               research/chmv2/country research/chmv2/prepare.py research/chmv2/config.json \
               research/chmv2/forest_package.py research/chmv2/forest_polygons.py \
+              research/chmv2/evidence/object-audit.json research/chmv2/ATTRIBUTION.md \
               research/chmv2/pyproject.toml research/chmv2/uv.lock \
               tools/GeodataPreparation .github/actions/country-data || continue
             diff -q <(recipe "$sha") <(recipe "$PR_HEAD") >/dev/null || continue
