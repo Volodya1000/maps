@@ -31,6 +31,11 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     private readonly Subject<double> _northIndicatorRotationChanged = new();
     private readonly Subject<int> _routeVertexSelected = new();
     private readonly Subject<MapViewportState> _viewportStateChanged = new();
+    private readonly Subject<(GeoCoordinate Coordinate, double Resolution)> _roadTapped = new();
+    private readonly IGeodataRepository? _geodata;
+    private IReadOnlyList<MapFeature> _inspectionFeatures = [];
+    private const double RoadHitRadiusPixels = 12;
+    private const double MaximumRoadHitRadiusMercatorMetres = 1000;
 
     public IObservable<(GeoBounds Bounds, double Resolution)> ViewportChangedStream => _viewportChanged.AsObservable();
     public IObservable<GeoCoordinate> PointAddedStream => _pointAdded.AsObservable();
@@ -39,10 +44,12 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     public IObservable<double> NorthIndicatorRotationChangedStream => _northIndicatorRotationChanged.AsObservable();
     public IObservable<int> RouteVertexSelectedStream => _routeVertexSelected.AsObservable();
     public IObservable<MapViewportState> ViewportStateChangedStream => _viewportStateChanged.AsObservable();
+    public IObservable<(GeoCoordinate Coordinate, double Resolution)> RoadTappedStream => _roadTapped.AsObservable();
     private const double MapReloadDistanceViewportFraction = 0.25;
 
     private const double MapReloadResolutionRatio = 1.25;
     private readonly MapControl _control;
+    private readonly Dispatcher _dispatcher;
     private readonly GeoBounds _bounds;
 
     private readonly MemoryLayer _base;
@@ -155,11 +162,12 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
     {
         _control = control;
+        _dispatcher = Dispatcher.UIThread;
+        _geodata = geodata;
         _bounds = bounds;
-        _annotations = new()
+        _annotations = new(() => control.Map.Navigator.Viewport)
         {
-            CurrentPackage = geodata is null ? null : () => geodata.Info,
-            CurrentRotation = () => _control.Map.Navigator.Viewport.Rotation
+            CurrentPackage = geodata is null ? null : () => geodata.Info
         };
         _base = new MemoryLayer("Офлайн OSM")
         {
@@ -189,8 +197,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             }
             _annotations.DataSource = new MapAnnotationFeatureProvider(geodata);
         }
-        control.Map.Layers.Add(_annotations);
         control.Map.Layers.Add(_routes);
+        control.Map.Layers.Add(_annotations);
         control.Map.Layers.Add(_progress);
         control.Map.Layers.Add(_roadContacts);
         control.Map.Layers.Add(_routeVertices);
@@ -219,7 +227,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             RenderPoints,
             number => { _routeVertexSelected.OnNext(number); RouteVertexSelected?.Invoke(number); },
             UserUsedCamera,
-            SetRotation);
+            SetRotation,
+            coordinate => _roadTapped.OnNext((coordinate, _control.Map.Navigator.Viewport.Resolution)));
         control.Map.Navigator.CenterOnAndZoomTo(new MPoint(x, y), 7);
         control.AddHandler(
             Avalonia.Input.InputElement.PointerPressedEvent,
@@ -261,7 +270,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         }
 
         _fitQueued = true;
-        Dispatcher.UIThread.Post(() =>
+        _dispatcher.Post(() =>
         {
             _fitQueued = false;
             if (_disposed)
@@ -323,6 +332,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         previous.Dispose();
         CancellationToken cancellationToken = current.Token;
         MapFeature[] snapshot = features.ToArray();
+        _inspectionFeatures = snapshot;
         double metresPerPixel = _control.Map.Navigator.Viewport.Resolution;
         try
         {
@@ -343,19 +353,44 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
                 _control.RefreshGraphics();
             }
 
-            if (Dispatcher.UIThread.CheckAccess())
+            // A closed or superseded map must not schedule work on a later UI session.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_dispatcher.CheckAccess())
             {
                 Publish();
             }
             else
             {
-                await Dispatcher.UIThread.InvokeAsync(Publish);
+                await _dispatcher.InvokeAsync(Publish, default, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // A newer viewport or disposal replaced this preparation.
         }
+    }
+
+    public async Task<MapFeature?> FindRoadAsync(GeoCoordinate coordinate, double resolution, CancellationToken cancellationToken)
+    {
+        double radius = Math.Min(resolution * RoadHitRadiusPixels, MaximumRoadHitRadiusMercatorMetres);
+        Coordinate centre = Project(coordinate);
+        IReadOnlyList<MapFeature> features = _inspectionFeatures;
+        if (_geodata is not null)
+        {
+            (double west, double south) = SphericalMercator.ToLonLat(centre.X - radius, centre.Y - radius);
+            (double east, double north) = SphericalMercator.ToLonLat(centre.X + radius, centre.Y + radius);
+            // Inspect source geometry and attributes, never display LOD or raster features.
+            features = await _geodata.QueryAsync(new(west, south, east, north), cancellationToken).ConfigureAwait(false);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        WKBReader reader = new();
+        MercatorTransformer projection = new();
+        NetTopologySuite.Geometries.Point point = new(centre);
+        return features.Where(feature => feature.Kind is TerrainKind.Road or TerrainKind.BridgeCandidate)
+            .Select(feature => (Feature: feature, Distance: projection.Transform(reader.Read(feature.Wkb)).Distance(point)))
+            .Where(hit => hit.Distance <= radius)
+            .OrderBy(hit => hit.Distance).ThenBy(hit => hit.Feature.Id)
+            .Select(hit => hit.Feature).FirstOrDefault();
     }
 
     internal static IFeature[] PrepareFeatures(
@@ -628,6 +663,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     public void SetPoints(IReadOnlyList<WaypointRow> points)
     {
         _waypoints = points.ToArray();
+        _annotations.SetWaypoints(_waypoints.Select(point => Project(point.Coordinate)).Select(c => new MPoint(c.X, c.Y)));
         RenderPoints(_waypoints);
     }
 
@@ -723,6 +759,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         // The active alternative is the only solid route. Rendering all alternatives as solid
         // overlapping polylines made a selection look unchanged on a small phone screen.
         RouteAlternative? selected = routes.FirstOrDefault(route => route.Id == selectedId);
+        _annotations.SetConceptualRoute(selected);
         if (selected is null)
         {
             _routes.Features = Array.Empty<IFeature>();
@@ -732,7 +769,11 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         {
             var feature = new GeometryFeature(new LineString(selected.Geometry.Select(Project).ToArray()));
             feature["route_id"] = selected.Id.ToString();
-            feature.Styles.Add(new VectorStyle { Line = new Pen(new Color(26, 111, 210), 6) });
+            feature.Styles.Add(new VectorStyle
+            {
+                Line = selected.IsConceptual ? new Pen(new Color(101, 64, 127), 5) { PenStyle = PenStyle.Dash }
+                    : new Pen(new Color(26, 111, 210), 6)
+            });
             _routes.Features = new[]
             {
                 feature
@@ -748,12 +789,38 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             double east = coordinates.Max(point => point.X);
             double south = coordinates.Min(point => point.Y);
             double north = coordinates.Max(point => point.Y);
-            // 15% padding, at least 100 projected metres, keeps short routes away from the edge.
-            double padding = Math.Max(100, Math.Max(east - west, north - south) * 0.15);
+            // Leave the mast sign and waypoint pins distinguishable on a short phone route.
+            double span = Math.Max(east - west, north - south);
+            double padding = selected.ConceptualCrossings is { Count: 1 }
+                ? Math.Max(4, span * 0.05) : Math.Max(selected.IsConceptual ? 12 : 100, span * 0.15);
             _routeExtentShown = true;
             _cameraWasUsed = true;
             _control.Map.Navigator.ZoomToBox(new MRect(west - padding, south - padding, east + padding, north + padding));
         }
+        _control.RefreshGraphics();
+    }
+
+    public void FitCrossingRoute(RouteAlternative route, double coveredTop)
+    {
+        Viewport viewport = _control.Map.Navigator.Viewport;
+        const double markerMargin = 28;
+        double height = viewport.Height - coveredTop;
+        if (viewport.Width <= markerMargin * 2 || height <= markerMargin * 2)
+        {
+            return;
+        }
+        // Measure in screen axes so the same fit works with a rotated map.
+        MPoint[] points = route.Geometry.Select(Project).Select(p => viewport.WorldToScreen(p.X, p.Y)).ToArray();
+        MRect box = new(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
+        double scale = Math.Max(box.Width / (viewport.Width - 2 * markerMargin), box.Height / (height - 2 * markerMargin));
+        if (scale <= 0)
+        {
+            return;
+        }
+        MPoint middle = viewport.ScreenToWorld(box.Centroid.X, box.Centroid.Y);
+        Viewport centered = viewport with { CenterX = middle.X, CenterY = middle.Y, Resolution = viewport.Resolution * scale };
+        MPoint camera = centered.ScreenToWorld(viewport.Width / 2, height / 2);
+        _control.Map.Navigator.CenterOnAndZoomTo(camera, centered.Resolution);
         _control.RefreshGraphics();
     }
 
@@ -1002,9 +1069,9 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         {
             return;
         }
-        if (!Dispatcher.UIThread.CheckAccess())
+        if (!_dispatcher.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => OnViewportChanged(sender, e));
+            _dispatcher.Post(() => OnViewportChanged(sender, e));
             return;
         }
         Viewport viewport = _control.Map.Navigator.Viewport;
@@ -1107,6 +1174,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         _northIndicatorRotationChanged.OnCompleted();
         _routeVertexSelected.OnCompleted();
         _viewportStateChanged.OnCompleted();
+        _roadTapped.OnCompleted();
         _featurePreparation.Cancel();
         _featurePreparation.Dispose();
         _tiledBase?.AbortFetch();
@@ -1127,6 +1195,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         _northIndicatorRotationChanged.Dispose();
         _routeVertexSelected.Dispose();
         _viewportStateChanged.Dispose();
+        _roadTapped.Dispose();
     }
 
 }

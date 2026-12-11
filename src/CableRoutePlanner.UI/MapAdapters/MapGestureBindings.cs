@@ -11,6 +11,19 @@ internal static class MapGestureBindings
 {
     public static void Bind(MapViewModel viewModel, IMapAdapter adapter, CompositeDisposable lifetime)
     {
+        adapter.RoadTappedStream
+            .Select(tap => Observable.FromAsync(token => adapter.FindRoadAsync(tap.Coordinate, tap.Resolution, token))
+                .Catch<CableRoutePlanner.Application.MapFeature?, OperationCanceledException>(_ => Observable.Empty<CableRoutePlanner.Application.MapFeature?>())
+                .ObserveOn(RxApp.MainThreadScheduler)
+                .Catch<CableRoutePlanner.Application.MapFeature?, Exception>(error =>
+                {
+                    viewModel.ReportUnexpectedError(error);
+                    return Observable.Empty<CableRoutePlanner.Application.MapFeature?>();
+                }))
+            .Switch()
+            .Subscribe(feature => viewModel.RoadInformation = RoadInformationFormatter.Format(feature))
+            .DisposeWith(lifetime);
+
         adapter.PointAddedStream
             .SelectMany(point => viewModel.AddPoint.Execute(point))
             .Subscribe(_ => { }, viewModel.ReportUnexpectedError).DisposeWith(lifetime);

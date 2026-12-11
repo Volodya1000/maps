@@ -72,7 +72,18 @@ def write_osm(path):
     def line(points, tags):
         way([node(*point) for point in points], tags)
 
-    line([(100, 10), (100, 900)], {"highway": "primary"})
+    line(
+        [(100, 10), (100, 900)],
+        {
+            "highway": "primary",
+            "surface": "sand",
+            "lanes": "3",
+            "lanes:forward": "1",
+            "lanes:backward": "1",
+            "lanes:both_ways": "1",
+            "oneway": "no",
+        },
+    )
     line([(50, 100), (150, 100)], {"highway": "primary", "bridge": "yes"})
     line(
         [(50, 200), (150, 200)],
@@ -93,7 +104,7 @@ def write_osm(path):
         (
             {"natural": "wetland"},
             {"natural": "water"},
-            {"natural": "wood"},
+            {"natural": "wood", "leaf_type": "mixed"},
             {"landuse": "farmland"},
             {"building": "yes"},
         )
@@ -186,6 +197,343 @@ class CrossLanguageContracts(unittest.TestCase):
         output = self.folder / "inspection.json"
         run("dotnet", str(VERIFY), "--inspect-features", str(package), str(output))
         return json.loads(output.read_text(encoding="utf-8"))
+
+    def test_synthetic_enclosed_forest_uses_real_entrypoint_and_separate_proposal_status(
+        self,
+    ):
+        source = ROOT / "samples/synthetic-enclosed-forest.osm"
+        package = self.folder / "synthetic-ring"
+        run(
+            sys.executable,
+            str(ROOT / "tools/GeodataPreparation/prepare.py"),
+            "--osm",
+            str(source),
+            "--bounds",
+            "27",
+            "54",
+            "27.006",
+            "54.006",
+            "--expected-sha256",
+            hashlib.sha256(source.read_bytes()).hexdigest(),
+            "--output",
+            str(package),
+        )
+        scenario = self.folder / "synthetic-scenario.json"
+        scenario.write_text(
+            json.dumps(
+                {
+                    "points": [
+                        {"Latitude": 54.0014, "Longitude": 27.0014},
+                        {"Latitude": 54.0014, "Longitude": 27.003},
+                    ],
+                    "routingOptions": {"CellSizeMetres": 20, "MaxNodes": 100000},
+                    "includeDiagnostics": True,
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = self.folder / "synthetic-result.json"
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--crossing",
+            str(package),
+            str(scenario),
+            str(output),
+        )
+        without_coverage = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(without_coverage["status"], "conceptual_only")
+        self.assertEqual(
+            without_coverage["alternatives"][0]["conceptualCrossings"][0]["Witness"][
+                "Reason"
+            ],
+            "RoadAfterConventionalSearch",
+        )
+        manifest_path = package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        # Only this authored synthetic fixture attests its complete rectangle.
+        manifest["coverage_boundary"] = [
+            [27, 54],
+            [27.006, 54],
+            [27.006, 54.006],
+            [27, 54.006],
+            [27, 54],
+        ]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--crossing",
+            str(package),
+            str(scenario),
+            str(output),
+        )
+        result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "conceptual_only")
+        self.assertEqual(result["ordinaryAlternativeCount"], 0)
+        self.assertEqual(result["conceptualAlternativeCount"], 1)
+        self.assertEqual(len(result["alternatives"]), 1)
+        alternative = result["alternatives"][0]
+        self.assertEqual(alternative["metrics"]["ProposedOverheadCrossings"], 1)
+        self.assertEqual(alternative["metrics"]["ApprovedWaterCrossings"], 0)
+        self.assertGreater(alternative["metrics"]["ForestMetres"], 0)
+        self.assertEqual(
+            alternative["conceptualCrossings"][0]["Witness"]["Reason"],
+            "ClosedRoadBoundaryWithoutPermittedExits",
+        )
+
+    def test_real_minsk_gravel_track_offers_air_crossing_for_screenshot_coordinates(
+        self,
+    ):
+        package = self.folder / "real-minsk"
+        run(
+            sys.executable,
+            str(ROOT / "tools/GeodataPreparation/rebuild_sample.py"),
+            "--output",
+            str(package),
+        )
+        scenario = self.folder / "real-scenario.json"
+        output = self.folder / "real-result.json"
+        for points in (
+            ((53.955890, 27.485706), (53.956214, 27.484725)),
+            ((53.955850, 27.485400), (53.955820, 27.484700)),
+            ((53.956020, 27.485480), (53.956270, 27.484750)),
+        ):
+            with self.subTest(points=points):
+                scenario.write_text(
+                    json.dumps(
+                        {
+                            "points": [
+                                {"Latitude": lat, "Longitude": lon}
+                                for lat, lon in points
+                            ],
+                            "routingOptions": {
+                                "CellSizeMetres": 10,
+                                "MaxNodes": 100000,
+                            },
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                run(
+                    "dotnet",
+                    str(VERIFY),
+                    "--crossing",
+                    str(package),
+                    str(scenario),
+                    str(output),
+                )
+                result = json.loads(output.read_text(encoding="utf-8"))
+                self.assertEqual(result["status"], "conceptual_only")
+                self.assertEqual(result["ordinaryAlternativeCount"], 0)
+                self.assertEqual(result["conceptualAlternativeCount"], 1)
+                alternative = result["alternatives"][0]
+                self.assertEqual(alternative["metrics"]["ProposedOverheadCrossings"], 1)
+                self.assertEqual(alternative["metrics"]["ApprovedWaterCrossings"], 0)
+                witness = alternative["conceptualCrossings"][0]["Witness"]
+                self.assertEqual(witness["SourceId"], "way/484756601")
+                self.assertEqual(witness["Reason"], "LocalRoadAfterConventionalSearch")
+                self.assertIsNone(witness["Attributes"]["TotalLanes"])
+                self.assertEqual(witness["Attributes"]["Direction"], 0)
+
+    def test_bundled_minsk_offers_air_crossing_without_a_manual_map_rebuild(self):
+        scenario = self.folder / "bundled-scenario.json"
+        scenario.write_text(
+            json.dumps(
+                {
+                    "points": [
+                        {"Latitude": 53.955890, "Longitude": 27.485706},
+                        {"Latitude": 53.956214, "Longitude": 27.484725},
+                    ],
+                    "routingOptions": {"CellSizeMetres": 10, "MaxNodes": 100000},
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = self.folder / "bundled-result.json"
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--crossing",
+            str(ROOT / "samples/real-geodata-fixtures/minsk"),
+            str(scenario),
+            str(output),
+        )
+        result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "conceptual_only")
+        self.assertEqual(
+            result["alternatives"][0]["conceptualCrossings"][0]["Witness"]["SourceId"],
+            "way/484756601",
+        )
+
+    def test_bundled_minsk_service_road_offers_air_crossing_for_new_screenshot(self):
+        scenario = self.folder / "service-road-scenario.json"
+        points = [
+            {"Latitude": 53.946396, "Longitude": 27.499958},
+            {"Latitude": 53.946878, "Longitude": 27.500456},
+        ]
+        scenario.write_text(
+            json.dumps(
+                {
+                    "points": points,
+                    "routingOptions": {"CellSizeMetres": 10, "MaxNodes": 100000},
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = self.folder / "service-road-result.json"
+        run(
+            "dotnet",
+            str(VERIFY),
+            "--crossing",
+            str(ROOT / "samples/real-geodata-fixtures/minsk"),
+            str(scenario),
+            str(output),
+        )
+        result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "conceptual_only")
+        self.assertEqual(result["ordinaryAlternativeCount"], 0)
+        self.assertEqual(result["conceptualAlternativeCount"], 1)
+        alternative = result["alternatives"][0]
+        self.assertEqual(alternative["metrics"]["ProposedOverheadCrossings"], 1)
+        self.assertEqual(alternative["metrics"]["ApprovedWaterCrossings"], 0)
+        self.assertEqual(alternative["geometry"], points)
+        witness = alternative["conceptualCrossings"][0]["Witness"]
+        self.assertEqual(witness["SourceId"], "way/479303157")
+        self.assertEqual(witness["Reason"], "RoadAfterConventionalSearch")
+        self.assertEqual(witness["Attributes"]["Surface"], 0)
+        self.assertIsNone(witness["Attributes"]["TotalLanes"])
+
+    def test_synthetic_conditional_road_tags_allow_overhead_without_enclosure_proof(
+        self,
+    ):
+        for key in (
+            "oneway:conditional",
+            "lanes:both_ways:conditional",
+            "surface:conditional",
+        ):
+            with self.subTest(key=key):
+                source = self.folder / "conditional.osm"
+                document = ET.parse(ROOT / "samples/synthetic-enclosed-forest.osm")
+                ET.SubElement(document.find("way"), "tag", k=key, v="yes @ (Mo-Fr)")
+                document.write(source, encoding="utf-8", xml_declaration=True)
+                package = self.folder / key.replace(":", "-")
+                run(
+                    sys.executable,
+                    str(ROOT / "tools/GeodataPreparation/prepare.py"),
+                    "--osm",
+                    str(source),
+                    "--bounds",
+                    "27",
+                    "54",
+                    "27.006",
+                    "54.006",
+                    "--expected-sha256",
+                    hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "--output",
+                    str(package),
+                )
+                self.attest_synthetic_rectangle(package)
+                scenario = ROOT / "samples/synthetic-enclosed-forest.json"
+                output = self.folder / "conditional-result.json"
+                run(
+                    "dotnet",
+                    str(VERIFY),
+                    "--crossing",
+                    str(package),
+                    str(scenario),
+                    str(output),
+                )
+                result = json.loads(output.read_text(encoding="utf-8"))
+                self.assertEqual(result["status"], "conceptual_only")
+                witness = result["alternatives"][0]["conceptualCrossings"][0]["Witness"]
+                self.assertEqual(witness["Reason"], "RoadAfterConventionalSearch")
+                self.assertEqual(
+                    json.loads(witness["Attributes"]["SourceTags"])[key],
+                    "yes @ (Mo-Fr)",
+                )
+
+    def test_incomplete_surface_search_reports_a_resource_limit_in_real_entrypoint(
+        self,
+    ):
+        result = self.surface_search_with_dense_road(54.0018)
+        self.assertEqual(result["status"], "resource_limit")
+        self.assertEqual(result["alternatives"], [])
+        self.assertTrue(result["error"]["searchWasIncomplete"])
+
+    def test_distant_geometry_does_not_exhaust_local_surface_search_in_real_entrypoint(
+        self,
+    ):
+        result = self.surface_search_with_dense_road(54.004)
+        self.assertEqual(result["status"], "conceptual_only")
+        self.assertEqual(result["ordinaryAlternativeCount"], 0)
+        self.assertEqual(result["conceptualAlternativeCount"], 1)
+        self.assertEqual(len(result["alternatives"]), 1)
+        self.assertEqual(
+            result["alternatives"][0]["metrics"]["ProposedOverheadCrossings"], 1
+        )
+
+    def surface_search_with_dense_road(self, latitude):
+        document = ET.parse(ROOT / "samples/synthetic-enclosed-forest.osm")
+        root = document.getroot()
+        road = ET.SubElement(root, "way", id="20", version="1")
+        ET.SubElement(road, "tag", k="highway", v="residential")
+        for index in range(4500):
+            ident = str(index + 100)
+            ET.SubElement(
+                root,
+                "node",
+                id=ident,
+                version="1",
+                lon=str(27.001 + index / 3000000),
+                # Keep the same source complexity inside or outside the local
+                # route area; only nearby geometry should exhaust its budget.
+                lat=str(latitude + index % 2 / 100000),
+            )
+            ET.SubElement(road, "nd", ref=ident)
+        source = self.folder / "bounded-surface.osm"
+        document.write(source, encoding="utf-8", xml_declaration=True)
+        package = self.folder / "bounded-surface"
+        run(
+            sys.executable,
+            str(ROOT / "tools/GeodataPreparation/prepare.py"),
+            "--osm",
+            str(source),
+            "--bounds",
+            "27",
+            "54",
+            "27.006",
+            "54.006",
+            "--expected-sha256",
+            hashlib.sha256(source.read_bytes()).hexdigest(),
+            "--output",
+            str(package),
+        )
+        self.attest_synthetic_rectangle(package)
+        scenario = json.loads(
+            (ROOT / "samples/synthetic-enclosed-forest.json").read_text()
+        )
+        scenario["routingOptions"]["MaxNodes"] = 1000
+        request = self.folder / "bounded-surface.json"
+        request.write_text(json.dumps(scenario), encoding="utf-8")
+        output = self.folder / "bounded-result.json"
+        run(
+            "dotnet", str(VERIFY), "--crossing", str(package), str(request), str(output)
+        )
+        return json.loads(output.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def attest_synthetic_rectangle(package):
+        manifest_path = package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["coverage_boundary"] = [
+            [27, 54],
+            [27.006, 54],
+            [27.006, 54.006],
+            [27, 54.006],
+            [27, 54],
+        ]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     def inspect_search(self, package, query):
         output = self.folder / "place-search.json"
@@ -511,7 +859,9 @@ class CrossLanguageContracts(unittest.TestCase):
             )
             self.assertNotEqual(0, result.returncode)
 
-    def test_python_v3_reader_preserves_kinds_road_links_and_source_topology(self):
+    def test_python_reader_preserves_road_and_forest_attributes_links_and_source_topology(
+        self,
+    ):
         loaded = self.inspect(self.package)
         self.assertEqual(loaded["schemaVersion"], 3)
         self.assertEqual(
@@ -519,6 +869,21 @@ class CrossLanguageContracts(unittest.TestCase):
         )
         features = loaded["features"]
         road = next(feature for feature in features if feature["kind"] == "Road")
+        attributes = road["roadAttributes"]
+        self.assertEqual(attributes["surface"], "Sand")
+        self.assertEqual(attributes["surfaceValue"], "sand")
+        self.assertEqual(attributes["sourceId"], "way/1")
+        self.assertEqual(attributes["direction"], "Both")
+        self.assertEqual(attributes["centreLanes"], 1)
+        self.assertEqual(attributes["forwardLanes"], 1)
+        self.assertEqual(attributes["backwardLanes"], 1)
+        self.assertEqual(attributes["conflicts"], [])
+        forest = next(feature for feature in features if feature["kind"] == "Forest")
+        self.assertEqual(
+            forest["forestAttributes"], {"leafType": "Mixed", "sourceId": "way/14"}
+        )
+        self.assertIsNone(forest["roadAttributes"])
+        self.assertIsNone(road["forestAttributes"])
         tunnel = next(
             feature
             for feature in features
@@ -624,6 +989,12 @@ class CrossLanguageContracts(unittest.TestCase):
         )
         manifest_path = legacy / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest.pop("road_attributes_version")
+        manifest_path.write_text(json.dumps(manifest))
+        v1 = self.inspect(legacy)
+        self.assertTrue(
+            all(feature["roadAttributes"] is None for feature in v1["features"])
+        )
         manifest["schema_version"] = 2
         manifest_path.write_text(json.dumps(manifest))
         v2 = self.inspect(legacy)
@@ -646,6 +1017,70 @@ class CrossLanguageContracts(unittest.TestCase):
             self.inspect_search(self.package, "Лясная"),
         )
         self.assertFalse((installed / "geodata.sqlite.tmp").exists())
+
+    def test_legacy_v3_has_no_invented_road_attributes(self):
+        path = self.package / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest.pop("road_attributes_version")
+        path.write_text(json.dumps(manifest))
+        self.assertTrue(
+            all(
+                feature["roadAttributes"] is None
+                for feature in self.inspect(self.package)["features"]
+            )
+        )
+        forest = next(
+            feature
+            for feature in self.inspect(self.package)["features"]
+            if feature["kind"] == "Forest"
+        )
+        self.assertEqual(
+            forest["forestAttributes"], {"leafType": "Mixed", "sourceId": "way/14"}
+        )
+
+    def test_declared_road_attributes_fail_closed_on_missing_or_corrupt_data(self):
+        database = self.package / "geodata.sqlite"
+        original_database = database.read_bytes()
+        manifest_path = self.package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        for mutation in (
+            "DROP TABLE road_attributes",
+            "DELETE FROM road_attributes",
+            "UPDATE road_attributes SET surface='invented'",
+            "UPDATE road_attributes SET surface='Dirt' WHERE surface='Sand'",
+            "UPDATE road_attributes SET surface_value='asphalt' WHERE surface='Sand'",
+            "UPDATE road_attributes SET source_tags=json_set(source_tags,'$.surface','asphalt') WHERE surface='Sand'",
+            "UPDATE road_attributes SET geometry_direction='reversed'",
+            "UPDATE road_attributes SET lanes_forward=-1",
+            "UPDATE road_attributes SET lanes_forward=1.5",
+            "UPDATE road_attributes SET source_tags='[]'",
+            "UPDATE road_attributes SET conflicts='null'",
+        ):
+            with self.subTest(mutation=mutation):
+                database.write_bytes(original_database)
+                with closing(sqlite3.connect(database)) as connection:
+                    connection.execute("PRAGMA ignore_check_constraints=ON")
+                    connection.execute(mutation)
+                    connection.commit()
+                manifest["database_sha256"] = hashlib.sha256(
+                    database.read_bytes()
+                ).hexdigest()
+                manifest_path.write_text(json.dumps(manifest))
+                output = self.folder / "invalid-attributes.json"
+                output.unlink(missing_ok=True)
+                result = subprocess.run(
+                    [
+                        "dotnet",
+                        str(VERIFY),
+                        "--inspect-features",
+                        str(self.package),
+                        str(output),
+                    ],
+                    capture_output=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(output.exists())
 
     def test_v3_missing_required_links_table_is_rejected_by_csharp_reader(self):
         database = self.package / "geodata.sqlite"

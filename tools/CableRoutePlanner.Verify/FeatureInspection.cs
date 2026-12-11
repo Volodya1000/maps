@@ -23,6 +23,19 @@ internal static class FeatureInspection
                 name = feature.Name,
                 approvalId = feature.ApprovalId,
                 wkbBytes = feature.Wkb.Length,
+                roadAttributes = feature.RoadAttributes is { } road ? new
+                {
+                    sourceId = road.SourceId,
+                    surface = road.Surface.ToString(),
+                    surfaceValue = road.SurfaceValue,
+                    direction = road.Direction.ToString(),
+                    totalLanes = road.TotalLanes,
+                    forwardLanes = road.ForwardLanes,
+                    backwardLanes = road.BackwardLanes,
+                    centreLanes = road.CentreLanes,
+                    conflicts = road.Conflicts,
+                    sourceTags = road.SourceTags
+                } : null,
                 forestAttributes = feature.ForestAttributes is { } forest ? new
                 {
                     leafType = forest.LeafType.ToString(),

@@ -93,6 +93,8 @@ public sealed class SavedRouteStoreTests
         {
             alternative!.AsObject().Remove("ElevationProfile");
             alternative["Metrics"]!.AsObject().Remove("SurfaceLengthMetres");
+            alternative["Metrics"]!.AsObject().Remove("DirectDirtCrossings");
+            alternative["Metrics"]!.AsObject().Remove("DirectSandCrossings");
         }
         File.WriteAllText(directory.Path, oldFile.ToJsonString());
         SavedRoute additional = SavedRouteDirectory.ElevationSnapshot();
@@ -100,7 +102,12 @@ public sealed class SavedRouteStoreTests
 
         SavedRoute restoredLegacy = directory.Store.Read(legacy.Id);
         Assert.Equal(JsonSerializer.Serialize(legacy), JsonSerializer.Serialize(restoredLegacy));
-        Assert.Equal(2, JsonNode.Parse(File.ReadAllText(directory.Path))!["Version"]!.GetValue<int>());
+        Assert.All(restoredLegacy.Alternatives, route =>
+        {
+            Assert.Null(route.Metrics.DirectDirtCrossings);
+            Assert.Null(route.Metrics.DirectSandCrossings);
+        });
+        Assert.Equal(4, JsonNode.Parse(File.ReadAllText(directory.Path))!["Version"]!.GetValue<int>());
         SavedRoute restored = directory.Store.Read(additional.Id);
         Assert.Equal(275, restored.Alternatives[1].Metrics.CableLengthMetres(restored.Options.ReserveFraction), 8);
         Assert.Null(restored.Alternatives[0].ElevationProfile!.Samples[1].ElevationMetres);

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -10,6 +11,8 @@ namespace CableRoutePlanner.UI.Views;
 public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
 {
     private readonly RotateTransform _northArrowRotation = new();
+
+    internal double ToolbarBottom => PointToolbar.TranslatePoint(new Avalonia.Point(0, PointToolbar.Bounds.Height), this)?.Y ?? 0;
 
     public MapOverlayControlsView()
     {

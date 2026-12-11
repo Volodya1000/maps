@@ -50,14 +50,28 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         MapGestureBindings.Bind(viewModel, adapter, bindings);
         MapLayerBindings.Bind(viewModel, adapter, bindings);
         _sheet.Bind(SheetHandleButton, this, AdaptLayout).DisposeWith(bindings);
+        bool active = true;
+        Disposable.Create(() => active = false).DisposeWith(bindings);
+        void FitPhoneCrossings()
+        {
+            if (active && SheetHandleButton.IsVisible && viewModel.SelectedRoute is { IsConceptual: true } route)
+            {
+                adapter.FitCrossingRoute(route, MapOverlay.ToolbarBottom);
+            }
+        }
         viewModel.BuildRoutes.ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(_ =>
             {
                 if (viewModel.HasRoute)
                 {
                     ToolTabs.SelectedIndex = 1;
+                    if (viewModel.SelectedRoute?.ConceptualCrossings is { Count: > 1 })
+                    {
+                        _sheet.SetExpanded(false);
+                    }
                 }
                 AdaptLayout();
+                Avalonia.Threading.Dispatcher.UIThread.Post(FitPhoneCrossings, Avalonia.Threading.DispatcherPriority.Loaded);
             }).DisposeWith(bindings);
         viewModel.WhenAnyValue(vm => vm.HasRoute).Skip(1)
             .Subscribe(hasRoute =>
@@ -89,15 +103,13 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         adapter.SetPoints(viewModel.Points.ToArray());
         adapter.SetRoutes(viewModel.Alternatives.ToArray(), viewModel.SelectedRoute?.Id);
         adapter.SetRouteVertices(viewModel.RouteVertices.ToArray(), viewModel.ShowAllRouteVertices);
-        bool active = true;
-        Disposable.Create(() => active = false).DisposeWith(bindings);
         viewModel.WhenAnyValue(vm => vm.OpenedRouteVersion).Subscribe(_ =>
         {
             if (!viewModel.ConsumeRouteOpen())
             {
                 return;
             }
-            _sheet.Expand();
+            _sheet.SetExpanded(viewModel.SelectedRoute?.ConceptualCrossings is not { Count: > 1 });
             ToolTabs.SelectedIndex = 1;
             AdaptLayout();
             // The mobile sheet changes the usable map size. Fit after layout and
@@ -108,6 +120,7 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
                 {
                     adapter.SetRoutes([], null);
                     adapter.SetRoutes(viewModel.Alternatives.ToArray(), viewModel.SelectedRoute?.Id);
+                    FitPhoneCrossings();
                 }
             }, Avalonia.Threading.DispatcherPriority.Loaded);
         }).DisposeWith(bindings);
@@ -123,7 +136,8 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
     private void AdaptLayout()
     {
         MapViewModel? viewModel = ViewModel;
-        BottomSheetLayout layout = BottomSheetLayout.Create(Bounds.Width, Bounds.Height, _sheet.IsExpanded);
+        BottomSheetLayout layout = BottomSheetLayout.Create(Bounds.Width, Bounds.Height, _sheet.IsExpanded,
+            viewModel?.SelectedRoute?.IsConceptual == true);
         bool narrow = layout.IsNarrow;
         MapOverlay.SetZoomButtonsVisible(!narrow && !OperatingSystem.IsAndroid());
         PointEditorScroll.VerticalScrollBarVisibility = narrow

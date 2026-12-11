@@ -231,8 +231,18 @@ public sealed class MapInformationTests
         Assert.True(map.Map.Navigator.Viewport.Resolution < before);
         Assert.NotEqual("—/—", information.Zoom);
         // The passive information area must preserve point-adding and camera gestures underneath.
-        viewModel.AddMode = true;
+        Button search = overlay.FindControl<PlaceSearchView>("PlaceSearch")!.FindControl<Button>("OpenPlaceSearch")!;
+        Avalonia.Controls.Primitives.ToggleButton mode = overlay.FindControl<Avalonia.Controls.Primitives.ToggleButton>("AddPointMode")!;
+        Assert.Equal(search.Bounds.Size, mode.Bounds.Size);
+        Assert.Equal(search.TranslatePoint(default, window)!.Value.X, mode.TranslatePoint(default, window)!.Value.X);
+        Point modePoint = mode.TranslatePoint(new Point(mode.Bounds.Width / 2, mode.Bounds.Height / 2), window)!.Value;
         Point mapPoint = panel.TranslatePoint(new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2), window)!.Value;
+        Click(window, modePoint);
+        Assert.False(viewModel.AddMode);
+        Click(window, mapPoint);
+        Assert.Empty(viewModel.Points);
+        Click(window, modePoint);
+        Assert.True(viewModel.AddMode);
         Click(window, mapPoint);
         Assert.Single(viewModel.Points);
         window.Close();

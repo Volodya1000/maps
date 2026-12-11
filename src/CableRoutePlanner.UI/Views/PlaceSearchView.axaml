@@ -12,7 +12,7 @@
         <Grid IsVisible="{Binding !IsOpen}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
             <Button
                 x:Name="OpenPlaceSearch"
-                Classes="place-search-launcher"
+                Classes="map-action"
                 Command="{Binding Open}"
                 AutomationProperties.Name="Открыть поиск места">
                 <StackPanel Orientation="Horizontal" Spacing="8">

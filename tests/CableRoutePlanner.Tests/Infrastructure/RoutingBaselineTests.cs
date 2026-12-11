@@ -22,7 +22,6 @@ public sealed class RoutingBaselineTests
     [InlineData("terrain-profiles")]
     [InlineData("waypoints")]
     [InlineData("coverage-notch")]
-    [InlineData("unmapped-road")]
     [InlineData("length-limit")]
     [InlineData("adaptive-grid")]
     public async Task ControlRoutesMatchMainBeforeRefactoring(string scenario)
@@ -71,5 +70,18 @@ public sealed class RoutingBaselineTests
         RoutingGolden.Compare(expected.RootElement, actual, scenario);
     }
 
+    [Fact]
+    public async Task UnmappedRoadOffersConceptualOverheadAfterConventionalSearch()
+    {
+        RoutingControlCase input = RoutingControlCase.Create("unmapped-road");
+        IRoutePlanner planner = CoverageTestData.Planner(input.Data);
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(input.Points, input.Options, default));
 
+        Assert.True(route.IsConceptual);
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        ConceptualRoadCrossing crossing = Assert.Single(route.ConceptualCrossings!);
+        Assert.Equal(EnclosureReason.RoadAfterConventionalSearch, crossing.Witness.Reason);
+        Assert.Equal(1, crossing.Witness.RoadId);
+        Assert.Equal(RoadCrossingKind.ConceptualOverhead, Assert.Single(route.RoadCrossingEvents!).Kind);
+    }
 }

@@ -478,14 +478,17 @@ public sealed class RoutingTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task DirectRoadCrossingWithoutBridgeOrGasCandidateHasNoRoute()
+    public async Task RoadWithoutBridgeOrGasCandidateOffersSeparateOverhead()
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (-5000, 150), (5000, 150));
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => TestData.Planner(road).PlanAsync(
+        RouteAlternative route = Assert.Single(await TestData.Planner(road).PlanAsync(
             [TestData.P(50, 100), TestData.P(250, 200)],
             TestData.Options, default));
 
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        Assert.True(route.IsConceptual);
+        Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+        Assert.Equal(0, route.Metrics.PotentialBridgeCrossings);
+        Assert.Equal(0, route.Metrics.PotentialGasPipelineCrossings);
     }
 
     [Fact]

@@ -24,6 +24,7 @@ internal sealed class MapsuiPointerInteraction
     private readonly Action<int> _routeVertexSelected;
     private readonly Action _cameraUsed;
     private readonly Action<double> _rotate;
+    private readonly Action<GeoCoordinate> _mapTapped;
     private readonly HashSet<long> _pointers = [];
     private Avalonia.Point _pressed;
     private Guid? _dragged;
@@ -48,7 +49,8 @@ internal sealed class MapsuiPointerInteraction
         Action<IReadOnlyList<WaypointRow>> previewChanged,
         Action<int> routeVertexSelected,
         Action cameraUsed,
-        Action<double> rotate)
+        Action<double> rotate,
+        Action<GeoCoordinate> mapTapped)
     {
         _control = control;
         _waypoints = waypoints;
@@ -62,6 +64,7 @@ internal sealed class MapsuiPointerInteraction
         _routeVertexSelected = routeVertexSelected;
         _cameraUsed = cameraUsed;
         _rotate = rotate;
+        _mapTapped = mapTapped;
     }
 
     public void SetAddMode(bool enabled) => _addMode = enabled;
@@ -206,9 +209,14 @@ internal sealed class MapsuiPointerInteraction
             }
             e.Handled = e.Pointer.Type != PointerType.Touch;
         }
-        else if (_addMode && !_multiTouch && IsClick(position))
+        else if (!_multiTouch && IsClick(position))
         {
-            _pointAdded(_toGeo(position));
+            GeoCoordinate coordinate = _toGeo(position);
+            _mapTapped(coordinate);
+            if (_addMode)
+            {
+                _pointAdded(coordinate);
+            }
         }
 
         if (_pointers.Count == 0)

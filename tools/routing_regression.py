@@ -734,15 +734,41 @@ def run_case(
                 diagnostics=result.get("diagnostics"),
             )
             if (
-                status not in ("success", "no_route")
+                status
+                not in ("success", "no_route", "conceptual_only", "resource_limit")
                 or not isinstance(alternatives, list)
-                or (status == "success") != bool(alternatives)
+                or (status in ("success", "conceptual_only")) != bool(alternatives)
                 or (
                     status == "no_route"
                     and not complete_no_route_error(result.get("error"))
                 )
+                or (
+                    status == "resource_limit"
+                    and (
+                        not isinstance(result.get("error"), dict)
+                        or not (
+                            result["error"].get("reason") == "ResourceLimit"
+                            or result["error"].get("searchWasIncomplete") is True
+                        )
+                    )
+                )
             ):
                 record["failureReason"] = "inconsistent_result"
+            elif status == "conceptual_only":
+                record.update(
+                    classification="conceptual_only",
+                    auditStatus="requires_separate_review",
+                    gatePassed=False,
+                    alternativeCount=len(alternatives),
+                    failureReason="conceptual_candidate_requires_separate_review",
+                )
+            elif status == "resource_limit":
+                record.update(
+                    classification="resource_limit",
+                    auditStatus="incomplete_search",
+                    gatePassed=False,
+                    failureReason="search_resource_limit",
+                )
             elif (
                 case["group"] != "baseline" or result.get("diagnostics") is not None
             ) and not complete_diagnostics(
@@ -874,6 +900,8 @@ def write_reports(report, output):
             "invalid_route",
             "technical_failure",
             "missed_valid_path",
+            "conceptual_only",
+            "resource_limit",
         )
     }
     report["statusCounts"] = dict(Counter(result["status"] for result in results))
@@ -915,6 +943,8 @@ def write_reports(report, output):
         f"Valid routes: {counts['valid_route']}; unknown NoRoute: {counts['unknown']}; "
         f"invalid routes: {counts['invalid_route']}; technical failures: {counts['technical_failure']}; "
         f"missed direct witnesses: {counts['missed_valid_path']}.",
+        f"Conceptual-only proposals (separate review): {counts['conceptual_only']}.",
+        f"Search resource limits (incomplete): {counts['resource_limit']}.",
         "",
         "Exploratory NoRoute remains unknown; it is not proof of physical impossibility.",
         "",

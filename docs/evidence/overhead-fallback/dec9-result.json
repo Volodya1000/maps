@@ -1,0 +1,232 @@
+{
+  "base_commit": "6ea2d2bd11371000b51c319a0292b77f24e2fda7",
+  "status": "conceptual_only",
+  "geometry": {
+    "type": "LineString",
+    "coordinates": [
+      [
+        27.502946,
+        53.943572
+      ],
+      [
+        27.502737,
+        53.944128
+      ],
+      [
+        27.504046,
+        53.945134
+      ],
+      [
+        27.503032,
+        53.945272
+      ],
+      [
+        27.503094897668234,
+        53.945416608478304
+      ],
+      [
+        27.503102476488287,
+        53.945434032997625
+      ],
+      [
+        27.50427960010455,
+        53.94615362590367
+      ],
+      [
+        27.503402086315095,
+        53.94612286809051
+      ],
+      [
+        27.50340966513515,
+        53.94614029260983
+      ],
+      [
+        27.50348,
+        53.946302
+      ]
+    ]
+  },
+  "metrics": {
+    "LengthMetres": 480.0896145256319,
+    "ForestMetres": 262.8469825644234,
+    "FieldMetres": 0,
+    "RoadCrossings": 5,
+    "ApprovedWaterCrossings": 0,
+    "PotentialBridgeCrossings": 0,
+    "WeightedCost": 480.0896145256319,
+    "PotentialGasPipelineCrossings": 0,
+    "RailwayCrossings": 0,
+    "DirectDirtCrossings": 0,
+    "DirectSandCrossings": 0,
+    "ProposedOverheadCrossings": 5,
+    "AscentMetres": 4.104492318812817,
+    "SurfaceLengthMetres": null
+  },
+  "conceptualCrossings": [
+    {
+      "Witness": {
+        "RoadId": 811,
+        "SourceId": "way/63073256",
+        "Boundary": [
+          {
+            "Latitude": 53.9439119,
+            "Longitude": 27.5030946
+          },
+          {
+            "Latitude": 53.9436004,
+            "Longitude": 27.5005866
+          }
+        ],
+        "Reason": "RoadAfterConventionalSearch",
+        "Attributes": {
+          "SourceId": "way/63073256",
+          "Surface": 0,
+          "SurfaceValue": null,
+          "Direction": 0,
+          "TotalLanes": null,
+          "ForwardLanes": null,
+          "BackwardLanes": null,
+          "CentreLanes": null,
+          "Conflicts": [],
+          "SourceTags": "{\"highway\": \"service\"}"
+        }
+      },
+      "Location": {
+        "Latitude": 53.94387910546823,
+        "Longitude": 27.502830559275434
+      }
+    },
+    {
+      "Witness": {
+        "RoadId": 802,
+        "SourceId": "way/63073246",
+        "Boundary": [
+          {
+            "Latitude": 53.944371,
+            "Longitude": 27.5036129
+          },
+          {
+            "Latitude": 53.945,
+            "Longitude": 27.5033012
+          }
+        ],
+        "Reason": "RoadAfterConventionalSearch",
+        "Attributes": {
+          "SourceId": "way/63073246",
+          "Surface": 0,
+          "SurfaceValue": null,
+          "Direction": 0,
+          "TotalLanes": null,
+          "ForwardLanes": null,
+          "BackwardLanes": null,
+          "CentreLanes": null,
+          "Conflicts": [],
+          "SourceTags": "{\"highway\": \"service\"}"
+        }
+      },
+      "Location": {
+        "Latitude": 53.94468251403322,
+        "Longitude": 27.50345852969133
+      }
+    },
+    {
+      "Witness": {
+        "RoadId": 802,
+        "SourceId": "way/63073246",
+        "Boundary": [
+          {
+            "Latitude": 53.945,
+            "Longitude": 27.5033012
+          },
+          {
+            "Latitude": 53.946073,
+            "Longitude": 27.5027903
+          }
+        ],
+        "Reason": "RoadAfterConventionalSearch",
+        "Attributes": {
+          "SourceId": "way/63073246",
+          "Surface": 0,
+          "SurfaceValue": null,
+          "Direction": 0,
+          "TotalLanes": null,
+          "ForwardLanes": null,
+          "BackwardLanes": null,
+          "CentreLanes": null,
+          "Conflicts": [],
+          "SourceTags": "{\"highway\": \"service\"}"
+        }
+      },
+      "Location": {
+        "Latitude": 53.9452516717282,
+        "Longitude": 27.503181368605834
+      }
+    },
+    {
+      "Witness": {
+        "RoadId": 802,
+        "SourceId": "way/63073246",
+        "Boundary": [
+          {
+            "Latitude": 53.945,
+            "Longitude": 27.5033012
+          },
+          {
+            "Latitude": 53.946073,
+            "Longitude": 27.5027903
+          }
+        ],
+        "Reason": "RoadAfterConventionalSearch",
+        "Attributes": {
+          "SourceId": "way/63073246",
+          "Surface": 0,
+          "SurfaceValue": null,
+          "Direction": 0,
+          "TotalLanes": null,
+          "ForwardLanes": null,
+          "BackwardLanes": null,
+          "CentreLanes": null,
+          "Conflicts": [],
+          "SourceTags": "{\"highway\": \"service\"}"
+        }
+      },
+      "Location": {
+        "Latitude": 53.94542532073797,
+        "Longitude": 27.50309868707826
+      }
+    },
+    {
+      "Witness": {
+        "RoadId": 977,
+        "SourceId": "way/116861402",
+        "Boundary": [
+          {
+            "Latitude": 53.946073,
+            "Longitude": 27.5027903
+          },
+          {
+            "Latitude": 53.9463282,
+            "Longitude": 27.505472
+          }
+        ],
+        "Reason": "RoadAfterConventionalSearch",
+        "Attributes": {
+          "SourceId": "way/116861402",
+          "Surface": 0,
+          "SurfaceValue": null,
+          "Direction": 0,
+          "TotalLanes": null,
+          "ForwardLanes": null,
+          "BackwardLanes": null,
+          "CentreLanes": null,
+          "Conflicts": [],
+          "SourceTags": "{\"highway\": \"service\"}"
+        }
+      },
+      "Location": {
+        "Latitude": 53.94613158035017,
+        "Longitude": 27.50340587572512
+      }
+    }
+  ]
+}

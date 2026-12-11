@@ -43,35 +43,41 @@
                 </StackPanel>
             </Border>
         </Grid>
-        <local:PlaceSearchView
-            x:Name="PlaceSearch"
-            Grid.Row="1"
-            Margin="14,8,14,0"
-            MaxWidth="420"
-            HorizontalAlignment="Stretch"
-            DataContext="{Binding Search}" />
+        <Grid Grid.Row="1" Margin="14,8,14,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="420" />
+            </Grid.ColumnDefinitions>
+            <local:PlaceSearchView x:Name="PlaceSearch" DataContext="{Binding Search}" />
+        </Grid>
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-            <Border
-                Classes="map-toolbar"
+            <StackPanel
+                x:Name="PointToolbar"
+                Margin="14,6,0,0"
+                Spacing="6"
+                Orientation="Horizontal"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top">
-                <WrapPanel Orientation="Horizontal">
-                    <ToggleButton
-                        Margin="0,0,8,8"
-                        Content="Добавлять точки"
-                        IsChecked="{Binding AddMode}" />
-                    <Button
-                        x:Name="ZoomInButton"
-                        Margin="0,0,8,8"
-                        Content="+"
-                        Click="ZoomInClicked" />
-                    <Button
-                        x:Name="ZoomOutButton"
-                        Margin="0,0,0,8"
-                        Content="−"
-                        Click="ZoomOutClicked" />
-                </WrapPanel>
-            </Border>
+                <ToggleButton
+                    x:Name="AddPointMode"
+                    Classes="map-action point-mode"
+                    IsVisible="{Binding !Search.IsOpen}"
+                    IsChecked="{Binding AddMode}"
+                    AutomationProperties.Name="Добавлять точки касанием карты"
+                    ToolTip.Tip="Включить или выключить добавление точек касанием карты">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Panel Width="20" Height="20">
+                            <Path Classes="mode-icon" IsVisible="{Binding AddMode}"
+                                  Data="M10,18 C8,15 3.5,11.5 3.5,7.5 A6.5,6.5 0 0 1 16.5,7.5 C16.5,11.5 12,15 10,18 Z M7,7.5 H13 M10,4.5 V10.5" />
+                            <Path Classes="mode-icon" IsVisible="{Binding !AddMode}"
+                                  Data="M4,10 L6,12 V5 A1.5,1.5 0 0 1 9,5 V10 V3 A1.5,1.5 0 0 1 12,3 V10 V4.5 A1.5,1.5 0 0 1 15,4.5 V10 V7.5 A1.5,1.5 0 0 1 18,7.5 V12 Q18,18 13,18 H10 Q7,18 5,15 L2.5,11.5 Q1.5,9.5 4,10 Z" />
+                        </Panel>
+                        <TextBlock Text="Точки касанием" IsVisible="{Binding AddMode}" VerticalAlignment="Center" />
+                        <TextBlock Text="Обзор карты" IsVisible="{Binding !AddMode}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
+                <Button x:Name="ZoomInButton" Classes="place-search-action" Content="+" Click="ZoomInClicked" />
+                <Button x:Name="ZoomOutButton" Classes="place-search-action" Content="−" Click="ZoomOutClicked" />
+            </StackPanel>
             <Border x:Name="ForestInformation" Grid.ColumnSpan="2"
                     x:DataType="map:MapInformationPresenter"
                     Classes="forest-information" MaxWidth="290"

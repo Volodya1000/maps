@@ -1,0 +1,748 @@
+{
+  "status": "no_route",
+  "elapsedMilliseconds": 6194,
+  "peakWorkingSetBytes": 151416832,
+  "alternatives": [],
+  "diagnostics": {
+    "events": [
+      {
+        "eventId": 1,
+        "eventName": "PreparationLog",
+        "fields": {
+          "QueryMilliseconds": 2,
+          "PreparationMilliseconds": 166
+        }
+      },
+      {
+        "eventId": 5,
+        "eventName": "SearchMeshLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "RequestedCellSizeMetres": 10,
+          "CellSizeMetres": 10,
+          "NodeCount": 20148,
+          "Columns": 138,
+          "Rows": 146,
+          "West": 27.48,
+          "South": 53.94689679636275,
+          "East": 27.500990020490317,
+          "North": 53.96,
+          "PortalCount": 26,
+          "Attempt": 0
+        }
+      },
+      {
+        "eventId": 8,
+        "eventName": "SearchAttemptLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Attempt": 0,
+          "ConnectionRadiusCells": 8,
+          "SurfaceRecovery": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "StartConnections": 138,
+          "DestinationConnections": 212,
+          "PortalNodeCount": 94,
+          "PortalGridConnections": 3762,
+          "PortalEdges": 136,
+          "RejectedConnections": 11494,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 187,
+          "EdgeEvaluations": 837,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Короче",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "StartConnections": 138,
+          "DestinationConnections": 212,
+          "PortalNodeCount": 94,
+          "PortalGridConnections": 3762,
+          "PortalEdges": 136,
+          "RejectedConnections": 11494,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 187,
+          "EdgeEvaluations": 837,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Баланс",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "StartConnections": 138,
+          "DestinationConnections": 212,
+          "PortalNodeCount": 94,
+          "PortalGridConnections": 3762,
+          "PortalEdges": 136,
+          "RejectedConnections": 11494,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 187,
+          "EdgeEvaluations": 837,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Проще прокладка",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 5,
+        "eventName": "SearchMeshLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "RequestedCellSizeMetres": 5,
+          "CellSizeMetres": 5,
+          "NodeCount": 80300,
+          "Columns": 275,
+          "Rows": 292,
+          "West": 27.48,
+          "South": 53.94689679636275,
+          "East": 27.500990020490317,
+          "North": 53.96,
+          "PortalCount": 26,
+          "Attempt": 1
+        }
+      },
+      {
+        "eventId": 8,
+        "eventName": "SearchAttemptLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Attempt": 1,
+          "ConnectionRadiusCells": 8,
+          "SurfaceRecovery": true
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 4658,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "StartConnections": 273,
+          "DestinationConnections": 250,
+          "PortalNodeCount": 94,
+          "PortalGridConnections": 4552,
+          "PortalEdges": 136,
+          "RejectedConnections": 10531,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 749,
+          "EdgeEvaluations": 3187,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Короче",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 4658,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "StartConnections": 273,
+          "DestinationConnections": 250,
+          "PortalNodeCount": 94,
+          "PortalGridConnections": 4552,
+          "PortalEdges": 136,
+          "RejectedConnections": 10531,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 749,
+          "EdgeEvaluations": 3187,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Баланс",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 4658,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "StartConnections": 273,
+          "DestinationConnections": 250,
+          "PortalNodeCount": 94,
+          "PortalGridConnections": 4552,
+          "PortalEdges": 136,
+          "RejectedConnections": 10531,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 749,
+          "EdgeEvaluations": 3187,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Проще прокладка",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 1,
+        "eventName": "PreparationLog",
+        "fields": {
+          "QueryMilliseconds": 10,
+          "PreparationMilliseconds": 33
+        }
+      },
+      {
+        "eventId": 5,
+        "eventName": "SearchMeshLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "RequestedCellSizeMetres": 5,
+          "CellSizeMetres": 7.654242304551195,
+          "NodeCount": 99831,
+          "Columns": 311,
+          "Rows": 321,
+          "West": 27.48,
+          "South": 53.937903592725505,
+          "East": 27.516274040980633,
+          "North": 53.96,
+          "PortalCount": 50,
+          "Attempt": 2
+        }
+      },
+      {
+        "eventId": 8,
+        "eventName": "SearchAttemptLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Attempt": 2,
+          "ConnectionRadiusCells": 8,
+          "SurfaceRecovery": true
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 14687,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "StartConnections": 184,
+          "DestinationConnections": 238,
+          "PortalNodeCount": 142,
+          "PortalGridConnections": 7876,
+          "PortalEdges": 184,
+          "RejectedConnections": 20602,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 315,
+          "EdgeEvaluations": 1378,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Короче",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 14687,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "StartConnections": 184,
+          "DestinationConnections": 238,
+          "PortalNodeCount": 142,
+          "PortalGridConnections": 7876,
+          "PortalEdges": 184,
+          "RejectedConnections": 20602,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 315,
+          "EdgeEvaluations": 1378,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Баланс",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 14687,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "StartConnections": 184,
+          "DestinationConnections": 238,
+          "PortalNodeCount": 142,
+          "PortalGridConnections": 7876,
+          "PortalEdges": 184,
+          "RejectedConnections": 20602,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 315,
+          "EdgeEvaluations": 1378,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Проще прокладка",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 1,
+        "eventName": "PreparationLog",
+        "fields": {
+          "QueryMilliseconds": 16,
+          "PreparationMilliseconds": 41
+        }
+      },
+      {
+        "eventId": 5,
+        "eventName": "SearchMeshLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "RequestedCellSizeMetres": 5,
+          "CellSizeMetres": 10.457217576826004,
+          "NodeCount": 99847,
+          "Columns": 313,
+          "Rows": 319,
+          "West": 27.48,
+          "South": 53.93,
+          "East": 27.53,
+          "North": 53.96,
+          "PortalCount": 64,
+          "Attempt": 3
+        }
+      },
+      {
+        "eventId": 8,
+        "eventName": "SearchAttemptLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Attempt": 3,
+          "ConnectionRadiusCells": 8,
+          "SurfaceRecovery": true
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 22237,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "StartConnections": 133,
+          "DestinationConnections": 205,
+          "PortalNodeCount": 170,
+          "PortalGridConnections": 8536,
+          "PortalEdges": 208,
+          "RejectedConnections": 28696,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Короче",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 170,
+          "EdgeEvaluations": 766,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Короче",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 22237,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "StartConnections": 133,
+          "DestinationConnections": 205,
+          "PortalNodeCount": 170,
+          "PortalGridConnections": 8536,
+          "PortalEdges": 208,
+          "RejectedConnections": 28696,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Баланс",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 170,
+          "EdgeEvaluations": 766,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Баланс",
+          "Reason": "NoRouteInSearchArea"
+        }
+      },
+      {
+        "eventId": 9,
+        "eventName": "SurfaceDetourLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "NodeCount": 0,
+          "ExpandedNodes": 0,
+          "InputVertexCount": 22237,
+          "ResourceLimited": false,
+          "Found": false
+        }
+      },
+      {
+        "eventId": 6,
+        "eventName": "GraphConnectionsLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "StartConnections": 133,
+          "DestinationConnections": 205,
+          "PortalNodeCount": 170,
+          "PortalGridConnections": 8536,
+          "PortalEdges": 208,
+          "RejectedConnections": 28696,
+          "DirectConnection": false
+        }
+      },
+      {
+        "eventId": 7,
+        "eventName": "LegSearchLog",
+        "fields": {
+          "CalculationId": "10c3a2fa-5c57-4030-a73d-801974b1a49f",
+          "Profile": "Проще прокладка",
+          "LegIndex": 0,
+          "Reason": "NoRouteInSearchArea",
+          "Cancelled": false,
+          "ExpandedNodes": 170,
+          "EdgeEvaluations": 766,
+          "DirectRoute": false
+        }
+      },
+      {
+        "eventId": 4,
+        "eventName": "ProfileUnavailableLog",
+        "fields": {
+          "Profile": "Проще прокладка",
+          "Reason": "NoRouteInSearchArea"
+        }
+      }
+    ],
+    "droppedEvents": 0
+  },
+  "error": {
+    "reason": "NoRouteInSearchArea",
+    "searchWasIncomplete": false,
+    "terrainKind": null,
+    "searchFailures": [
+      {
+        "profile": "Короче",
+        "reason": "NoRouteInSearchArea"
+      },
+      {
+        "profile": "Баланс",
+        "reason": "NoRouteInSearchArea"
+      },
+      {
+        "profile": "Проще прокладка",
+        "reason": "NoRouteInSearchArea"
+      }
+    ]
+  }
+}
