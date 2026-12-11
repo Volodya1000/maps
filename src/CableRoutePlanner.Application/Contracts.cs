@@ -5,6 +5,7 @@ namespace CableRoutePlanner.Application;
 // Geometry is portable WKB in EPSG:4326; neither Domain nor ViewModels reference a GIS library.
 public sealed record MapFeature(long Id, TerrainKind Kind, byte[] Wkb, string Name, string? ApprovalId = null, IReadOnlyList<long>? UnderpassRoadIds = null, UnderpassTopology? UnderpassTopology = null)
 {
+    public RoadAttributes? RoadAttributes { get; init; }
     public ForestAttributes? ForestAttributes { get; init; }
 
     /// <summary>Mapped bridge and connected approaches used only for the water passage.</summary>
@@ -108,6 +109,7 @@ public sealed class PlanningException : Exception
     public double? MaximumRouteLengthMetres { get; init; }
 
     public IReadOnlyList<ProfileSearchFailure> SearchFailures { get; init; } = [];
+    public bool SearchWasIncomplete { get; init; }
 
     public PlanningException()
     {

@@ -37,23 +37,28 @@ internal sealed class RouteAlternativeBuilder(
         }
 
         double length = 0, forest = 0, field = 0, cost = 0;
-        var roads = new HashSet<long>();
         var crossings = new HashSet<long>();
         var bridgeCandidates = new HashSet<long>();
         HashSet<long> gasCandidates = [];
         HashSet<long> underpassCandidates = [];
         List<RoadCrossingEvent> roadCrossingEvents = [];
-        Dictionary<(long RoadId, RoadCrossingKind Kind), double> lastContactStations = [];
+        Dictionary<(long RoadId, RoadCrossingKind Kind), (double Station, int Segment)> lastContactStations = [];
         double projectedOffset = 0;
         for (int i = 1; i < route.Count; i++)
         {
-            EdgeEvaluation edge = evaluator.Evaluate(route[i - 1], route[i])
+            ct.ThrowIfCancellationRequested();
+            // Adjacent vertices distinguish a crossing split across two edges from
+            // a touch. Distant return visits must not change this local decision.
+            int firstContextVertex = Math.Max(0, i - 2);
+            int lastContextVertex = Math.Min(route.Count - 1, i + 1);
+            LineString routeContext = new(Enumerable.Range(firstContextVertex, lastContextVertex - firstContextVertex + 1)
+                .Select(index => route[index]).ToArray());
+            EdgeEvaluation edge = evaluator.Evaluate(route[i - 1], route[i], routeContext)
                 ?? throw new PlanningException("Маршрут не прошёл проверку препятствий.");
             length += edge.Length;
             forest += edge.Forest;
             field += edge.Field;
             cost += edge.Cost(profile);
-            roads.UnionWith(edge.Roads);
             crossings.UnionWith(edge.Crossings);
             bridgeCandidates.UnionWith(edge.BridgeCandidates);
             gasCandidates.UnionWith(edge.GasCandidates);
@@ -63,12 +68,12 @@ internal sealed class RouteAlternativeBuilder(
                 RoadCrossingEvent contact = new(crossing.RoadId, crossing.Kind, projection.Inverse(crossing.Location));
                 double station = projectedOffset + route[i - 1].Distance(crossing.Location);
                 (long, RoadCrossingKind) key = (crossing.RoadId, crossing.Kind);
-                if (!lastContactStations.TryGetValue(key, out double previous)
-                    || Math.Abs(station - previous) > RoadContactStationToleranceMetres)
+                if (!lastContactStations.TryGetValue(key, out (double Station, int Segment) previous)
+                    || previous.Segment == i || Math.Abs(station - previous.Station) > RoadContactStationToleranceMetres)
                 {
                     roadCrossingEvents.Add(contact);
                 }
-                lastContactStations[key] = station;
+                lastContactStations[key] = (station, i);
             }
             projectedOffset += route[i - 1].Distance(route[i]);
         }
@@ -96,29 +101,36 @@ internal sealed class RouteAlternativeBuilder(
             return null;
         }
 
-        result.Add(
+        RouteAlternative alternative =
             new(
                 Guid.NewGuid(),
-                profile.Name,
+                evaluator.ConceptualCrossings.Count == 0 ? profile.Name : "Воздушный переход · проектный кандидат",
                 Array.AsReadOnly(route.Select(projection.Inverse).ToArray()),
                 new(
                     length,
                     forest,
                     field,
-                    roads.Count,
+                    roadCrossingEvents.Count,
                     crossings.Count,
                     bridgeCandidates.Count,
                     cost,
                     null,
                     gasCandidates.Count,
-                    terrain.RailwayCrossings.Count(route, ct)),
+                    terrain.RailwayCrossings.Count(route, ct),
+                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectDirt),
+                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectSand),
+                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.ConceptualOverhead)),
                 Array.AsReadOnly(postProcessor.BridgeTransitionPoints(route)
                     .Select(projection.Inverse).ToArray()),
                 terrain.RoadContacts.Analyze(route, ct),
                 Array.AsReadOnly(gasCandidates.OrderBy(id => id).ToArray()),
                 Array.AsReadOnly(underpassCandidates.OrderBy(id => id).ToArray()),
                 Array.AsReadOnly(roadCrossingEvents.ToArray()),
-                terrain.UnderpassCrossings.Passages(route, underpassCandidates, projection)));
+                terrain.UnderpassCrossings.Passages(route, underpassCandidates, projection),
+                evaluator.ConceptualCrossings);
+        alternative.ValidateConceptualCrossings();
+        ct.ThrowIfCancellationRequested();
+        result.Add(alternative);
         return null;
     }
 
@@ -143,7 +155,8 @@ internal sealed class RouteAlternativeBuilder(
             {
                 ActualRouteLengthMetres = selected.ActualRouteLengthMetres,
                 MaximumRouteLengthMetres = selected.MaximumRouteLengthMetres,
-                SearchFailures = failures.AsReadOnly()
+                SearchFailures = failures.AsReadOnly(),
+                SearchWasIncomplete = failures.Any(failure => failure.Error.SearchWasIncomplete)
             };
         }
 

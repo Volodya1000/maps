@@ -29,6 +29,7 @@ INPUTS = (
     "tools/GeodataPreparation/terrain_kinds.py",
     "tools/GeodataPreparation/pipeline_crossings.py",
     "tools/GeodataPreparation/underpass.py",
+    "tools/GeodataPreparation/road_attributes.py",
     "tools/GeodataPreparation/pyproject.toml",
     "tools/GeodataPreparation/uv.lock",
     "tools/GeodataPreparation/COUNTRY-NOTICE.txt",

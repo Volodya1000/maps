@@ -97,7 +97,10 @@ internal sealed class RouteGeometryBuilder
                                 "В доступной области нет допустимого маршрута. "
                                 + $"Сетка {_mesh.CellSizeMetres:F0} м может не представить узкий проход; алгоритм не гарантирует полноту. "
                                 + "Можно увеличить область данных или изменить точки.",
-                                PlanningErrorReason.NoRouteInSearchArea);
+                                PlanningErrorReason.NoRouteInSearchArea)
+                        {
+                            SearchWasIncomplete = _surfaceDetours?.ResourceLimited == true
+                        };
                         part = path.Select(graph.GetCoordinate).ToList();
                     }
                     RoutingLog.LegSearchLog(_logger, _calculationId, profile.Name, leg, null, false,
@@ -109,6 +112,15 @@ internal sealed class RouteGeometryBuilder
                     RoutingLog.LegSearchLog(_logger, _calculationId, profile.Name, leg, error.Reason, false,
                         (graph?.ExpandedNodes ?? 0) + (surfaceAttempted ? _surfaceDetours!.ExpandedNodes : 0),
                         Edges.EvaluationCount, false);
+                    if (_surfaceDetours?.ResourceLimited == true && !error.SearchWasIncomplete
+                        && error.Reason is PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.NoRouteInSearchArea)
+                    {
+                        throw new PlanningException(error.Message, error.Reason, error.TerrainKind, error)
+                        {
+                            SearchWasIncomplete = true,
+                            SearchFailures = error.SearchFailures
+                        };
+                    }
                     throw;
                 }
                 catch (OperationCanceledException)
@@ -117,6 +129,10 @@ internal sealed class RouteGeometryBuilder
                         (graph?.ExpandedNodes ?? 0) + (surfaceAttempted ? _surfaceDetours!.ExpandedNodes : 0),
                         Edges.EvaluationCount, false);
                     throw;
+                }
+                finally
+                {
+                    graph?.LogConnections(_logger, _calculationId, leg);
                 }
             }
             // Smooth the grid path first, then impose the mapped bridge alignment.

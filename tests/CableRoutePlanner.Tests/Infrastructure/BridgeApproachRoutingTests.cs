@@ -37,7 +37,7 @@ public sealed class BridgeApproachRoutingTests
     [Theory]
     [InlineData(TerrainKind.Lake)]
     [InlineData(TerrainKind.Road)]
-    public async Task BridgeApproachesLeaveAnUnrelatedBarrierClosed(TerrainKind kind)
+    public async Task BridgeApproachesRequireSeparateRoadPermissionAndCannotOpenALake(TerrainKind kind)
     {
         MapFeature river = TestData.Polygon(1, TerrainKind.River, 140, -10_000, 160, 10_000);
         MapFeature bridge = TestData.Line(2, TerrainKind.BridgeCandidate, (147, 150), (153, 150)) with
@@ -50,8 +50,20 @@ public sealed class BridgeApproachRoutingTests
             : TestData.Polygon(3, kind, 135, -10_000, 137, 10_000);
         GeoCoordinate[] endpoints = [TestData.P(125, 149), TestData.P(175, 150)];
 
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(
-            () => TestData.Planner(river, bridge, barrier).PlanAsync(endpoints, TestData.Options, default));
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        if (kind == TerrainKind.Road)
+        {
+            RouteAlternative route = Assert.Single(await TestData.Planner(river, bridge, barrier)
+                .PlanAsync(endpoints, TestData.Options, default));
+            Assert.True(route.IsConceptual);
+            Assert.Equal(1, route.Metrics.ProposedOverheadCrossings);
+            Assert.Equal(3, Assert.Single(route.ConceptualCrossings!).Witness.RoadId);
+            Assert.Equal(1, route.Metrics.PotentialBridgeCrossings);
+        }
+        else
+        {
+            PlanningException error = await Assert.ThrowsAsync<PlanningException>(
+                () => TestData.Planner(river, bridge, barrier).PlanAsync(endpoints, TestData.Options, default));
+            Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        }
     }
 }

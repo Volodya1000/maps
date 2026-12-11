@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='utf-8'?>
+<osm version="0.6" generator="synthetic-civilian-forest-fixture">
+  <bounds minlon="27" minlat="54" maxlon="27.006" maxlat="54.006" />
+  <node id="1" lon="27.0006" lat="54.0006" version="1" />
+  <node id="2" lon="27.0022" lat="54.0006" version="1" />
+  <node id="3" lon="27.0022" lat="54.0022" version="1" />
+  <node id="4" lon="27.0006" lat="54.0022" version="1" />
+  <node id="5" lon="27.00065" lat="54.00065" version="1" />
+  <node id="6" lon="27.00215" lat="54.00065" version="1" />
+  <node id="7" lon="27.00215" lat="54.00215" version="1" />
+  <node id="8" lon="27.00065" lat="54.00215" version="1" />
+  <way id="10" version="1">
+    <nd ref="1" />
+    <nd ref="2" />
+    <nd ref="3" />
+    <nd ref="4" />
+    <nd ref="1" />
+    <tag k="highway" v="residential" />
+    <tag k="surface" v="asphalt" />
+    <tag k="oneway" v="no" />
+    <tag k="lanes" v="2" />
+    <tag k="lanes:forward" v="1" />
+    <tag k="lanes:backward" v="1" />
+    <tag k="lanes:both_ways" v="0" />
+  </way>
+  <way id="11" version="1">
+    <nd ref="5" />
+    <nd ref="6" />
+    <nd ref="7" />
+    <nd ref="8" />
+    <nd ref="5" />
+    <tag k="landuse" v="forest" />
+  </way>
+</osm>

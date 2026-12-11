@@ -15,12 +15,20 @@
         RowDefinitions="*">
         <Grid
             x:Name="MapArea"
-            Grid.Column="0">
+            Grid.Column="0"
+            RowDefinitions="*,Auto">
             <maps:MapControl
-                x:Name="MapControl" />
+                x:Name="MapControl"
+                Grid.RowSpan="2" />
             <local:MapOverlayControlsView
                 x:Name="MapOverlay"
+                Grid.RowSpan="2"
                 DataContext="{Binding}" />
+            <Border Grid.Row="1" Classes="road-information" IsVisible="{Binding HasRoadInformation}">
+                <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding RoadInformation}" TextWrapping="Wrap" />
+                </ScrollViewer>
+            </Border>
         </Grid>
         <Border
             x:Name="SidePanel"
@@ -114,7 +122,7 @@
                                         Text="Круг — пересечение; линия — общий участок."
                                         TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Classes="route-metrics" Text="{Binding MetricsText}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="RouteMetrics" Classes="route-metrics" Text="{Binding MetricsText}" TextWrapping="Wrap" />
                                 <Button Content="К прокладке →" IsVisible="{Binding ShowTrackingPanel}" Click="ShowTraversal" />
                                 <local:RouteVerticesView DataContext="{Binding}" />
                             </StackPanel>

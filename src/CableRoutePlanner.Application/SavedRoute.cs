@@ -57,12 +57,15 @@ public sealed record SavedRoute(
             throw new ArgumentException($"RouteAlternative.Id={route.Id}, Geometry.Count={route.Geometry.Count}, Name={route.Name}: требуется геометрия из минимум двух точек и имя.");
         }
         route.ValidateElevationProfile();
+        route.ValidateConceptualCrossings();
         RouteMetrics metrics = route.Metrics;
         double[] distances = [metrics.LengthMetres, metrics.ForestMetres, metrics.FieldMetres, metrics.WeightedCost];
         int[] counts = [metrics.RoadCrossings, metrics.RailwayCrossings, metrics.ApprovedWaterCrossings,
             metrics.PotentialBridgeCrossings, metrics.PotentialGasPipelineCrossings];
         if (distances.Any(value => !double.IsFinite(value) || value < 0)
             || counts.Any(value => value < 0)
+            || metrics.DirectDirtCrossings is < 0 || metrics.DirectSandCrossings is < 0
+            || (long)(metrics.DirectDirtCrossings ?? 0) + (metrics.DirectSandCrossings ?? 0) > metrics.RoadCrossings
             || metrics.AscentMetres is { } ascent && (!double.IsFinite(ascent) || ascent < 0))
         {
             throw new ArgumentException($"RouteAlternative.Id={route.Id}, Metrics={metrics}: расстояния и счётчики должны быть конечными и неотрицательными.");

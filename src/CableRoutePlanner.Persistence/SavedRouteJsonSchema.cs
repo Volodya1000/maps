@@ -6,7 +6,7 @@ namespace CableRoutePlanner.Persistence;
 // members. Version 1 writes every calculation field, including nullable metadata.
 internal static class SavedRouteJsonSchema
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 4;
 
     private static readonly string[] FileFields = ["Version", "Routes"];
     private static readonly string[] SnapshotFields = ["Id", "AddedUtc", "Points", "Alternatives", "SelectedAlternativeId", "Options"];
@@ -25,9 +25,9 @@ internal static class SavedRouteJsonSchema
     {
         Require(file, "SavedRoutesFile", FileFields);
         int version = file.GetProperty("Version").GetInt32();
-        if (version is not (1 or CurrentVersion))
+        if (version is not (1 or 2 or 3 or CurrentVersion))
         {
-            throw new JsonException($"SavedRoutesFile.Version={version}: expected 1 or {CurrentVersion}.");
+            throw new JsonException($"SavedRoutesFile.Version={version}: expected 1, 2, 3 or {CurrentVersion}.");
         }
         foreach (JsonElement snapshot in file.GetProperty("Routes").EnumerateArray())
         {
@@ -41,6 +41,26 @@ internal static class SavedRouteJsonSchema
             {
                 Require(alternative, "RouteAlternative", AlternativeFields);
                 Require(alternative.GetProperty("Metrics"), "RouteAlternative.Metrics", MetricFields);
+                if (version >= 3)
+                {
+                    Require(alternative.GetProperty("Metrics"), "RouteAlternative.Metrics", ["DirectDirtCrossings", "DirectSandCrossings"]);
+                }
+                if (version >= 4)
+                {
+                    Require(alternative, "RouteAlternative", ["ConceptualCrossings"]);
+                    Require(alternative.GetProperty("Metrics"), "RouteAlternative.Metrics", ["ProposedOverheadCrossings"]);
+                    ValidateOptionalArray(alternative, "ConceptualCrossings", ["Witness", "Location"]);
+                    JsonElement proposals = alternative.GetProperty("ConceptualCrossings");
+                    if (proposals.ValueKind != JsonValueKind.Null)
+                    {
+                        foreach (JsonElement proposal in proposals.EnumerateArray())
+                        {
+                            Require(proposal.GetProperty("Witness"), "EnclosedRoadWitness", ["RoadId", "SourceId", "Boundary", "Reason", "Attributes"]);
+                            Require(proposal.GetProperty("Witness").GetProperty("Attributes"), "EnclosedRoadWitness.Attributes",
+                                ["SourceId", "Surface", "SurfaceValue", "Direction", "TotalLanes", "ForwardLanes", "BackwardLanes", "CentreLanes", "Conflicts", "SourceTags"]);
+                        }
+                    }
+                }
                 ValidateElevation(alternative, version);
                 ValidateOptionalArray(alternative, "RoadContacts", ContactFields);
                 ValidateOptionalArray(alternative, "RoadCrossingEvents", CrossingFields);

@@ -60,6 +60,8 @@ public sealed class GridRoutePlanner(
         GeoBounds? previousBounds = null;
         PlanningException? failure = null;
         int attempt = 0;
+        PreparedRoutingArea? lastArea = null;
+        bool incompleteSearch = false;
         for (int expansion = 0; expansion <= MaximumSearchAreaExpansions; expansion++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -76,6 +78,7 @@ public sealed class GridRoutePlanner(
             }
             previousBounds = bounds;
             PreparedRoutingArea area = await _areas.GetAsync(bounds, cancellationToken);
+            lastArea = area;
             RoutingLog.PreparationLog(logger, area.QueryMilliseconds, area.PreparationMilliseconds);
             (RoutingOptions Options, bool Surface)[] strategies = expansion == 0
                 ? [(options, false), (refined, true)] : [(refined, true)];
@@ -92,11 +95,40 @@ public sealed class GridRoutePlanner(
                     return routes;
                 }
                 catch (PlanningException error) when (error.Reason is
-                    PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.NoRouteInSearchArea)
+                    PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.NoRouteInSearchArea
+                    or PlanningErrorReason.RouteLengthLimitExceeded)
                 {
-                    failure = error;
+                    if (failure?.Reason != PlanningErrorReason.RouteLengthLimitExceeded
+                        || error.Reason == PlanningErrorReason.RouteLengthLimitExceeded
+                            && (error.ActualRouteLengthMetres ?? double.PositiveInfinity)
+                                < (failure.ActualRouteLengthMetres ?? double.PositiveInfinity))
+                    {
+                        failure = error;
+                    }
+                    incompleteSearch |= error.SearchWasIncomplete;
                 }
             }
+        }
+        // Ordinary routes have priority; proposals grant only their own road contacts after ordinary attempts.
+        if (!incompleteSearch && lastArea is not null && failure?.Reason is PlanningErrorReason.NoRouteInSearchArea
+            or PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.RouteLengthLimitExceeded)
+        {
+            IReadOnlyList<RouteAlternative>? proposal = await Task.Run(
+                () => EnclosedRoadProposal.TryCreate(points, lastArea, options, pathfinder, cancellationToken), cancellationToken);
+            if (proposal is not null)
+            {
+                return proposal;
+            }
+        }
+        if (incompleteSearch && failure is { SearchWasIncomplete: false })
+        {
+            throw new PlanningException(failure.Message, failure.Reason, failure.TerrainKind, failure)
+            {
+                SearchWasIncomplete = true,
+                SearchFailures = failure.SearchFailures,
+                ActualRouteLengthMetres = failure.ActualRouteLengthMetres,
+                MaximumRouteLengthMetres = failure.MaximumRouteLengthMetres
+            };
         }
         throw failure!;
     }
@@ -155,7 +187,8 @@ public sealed class GridRoutePlanner(
             mesh.Portals.Count, attempt.Number);
         RoutingLog.SearchAttemptLog(logger, calculationId, attempt.Number, GridSearchGraph.ConnectionRadiusCells, attempt.SurfaceRecovery);
         SurfaceDetourSearch? surface = attempt.SurfaceRecovery
-            ? new(evaluator, new Envelope(mesh.Minimum, maximum), options.MaxNodes) : null;
+            ? SurfaceDetourSearch.ForRoute(evaluator, new Envelope(mesh.Minimum, maximum), options.MaxNodes,
+                points.Select(projection.Forward), ct) : null;
         RouteGeometryBuilder geometryBuilder = new(pathfinder, mesh, evaluator, projection, postProcessor,
             logger, calculationId, surface);
 

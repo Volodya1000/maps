@@ -16,17 +16,17 @@ internal sealed class BottomSheetController
 
     public bool IsExpanded { get; private set; }
 
-    public void Expand() => IsExpanded = true;
+    public void SetExpanded(bool expanded) => IsExpanded = expanded;
 
     public IDisposable Bind(Control handle, Control coordinateRoot, Action changed)
     {
         var lifetime = new CompositeDisposable();
-        void SetExpanded(bool expanded)
+        void ApplyExpansion(bool expanded)
         {
             IsExpanded = expanded;
             changed();
         }
-        ReactiveCommand<Unit, Unit> toggle = ReactiveCommand.Create(() => SetExpanded(!IsExpanded)).DisposeWith(lifetime);
+        ReactiveCommand<Unit, Unit> toggle = ReactiveCommand.Create(() => ApplyExpansion(!IsExpanded)).DisposeWith(lifetime);
         handle.PointerPressed += Pressed;
         handle.PointerMoved += Moved;
         handle.PointerReleased += Released;
@@ -65,7 +65,7 @@ internal sealed class BottomSheetController
             if (Math.Abs(distance) < SwipeThresholdPixels)
             { toggle.Execute().Subscribe(); }
             else
-            { SetExpanded(distance < 0); }
+            { ApplyExpansion(distance < 0); }
         }
         void KeyDown(object? sender, KeyEventArgs args)
         {

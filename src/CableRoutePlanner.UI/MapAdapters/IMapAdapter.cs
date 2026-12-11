@@ -13,6 +13,9 @@ public interface IMapAdapter : IDisposable
     IObservable<double> NorthIndicatorRotationChangedStream { get; }
     IObservable<int> RouteVertexSelectedStream { get; }
     IObservable<MapViewportState> ViewportStateChangedStream { get; }
+    IObservable<(GeoCoordinate Coordinate, double Resolution)> RoadTappedStream { get; }
+
+    Task<MapFeature?> FindRoadAsync(GeoCoordinate coordinate, double resolution, CancellationToken cancellationToken);
 
     IObservable<PlaceSearchResult> SearchFocusFailedStream =>
         System.Reactive.Linq.Observable.Empty<PlaceSearchResult>();
@@ -45,6 +48,8 @@ public interface IMapAdapter : IDisposable
     void SetRouteVertices(IReadOnlyList<RouteVertexRow> vertices, bool showAll = false);
 
     void SetRoutes(IReadOnlyList<RouteAlternative> routes, Guid? selectedId);
+
+    void FitCrossingRoute(RouteAlternative route, double coveredTop);
 
     void SetElevationCursor(GeoCoordinate? coordinate);
 

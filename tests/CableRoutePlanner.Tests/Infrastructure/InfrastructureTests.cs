@@ -130,14 +130,17 @@ public sealed class InfrastructureTests
     }
 
     [Fact]
-    public async Task RealOsmRoadCrossingWithoutMappedTransitionIsRejected()
+    public async Task RealOsmRoadWithoutMappedTransitionOffersOverhead()
     {
         var data = new SqliteGeodataRepository(TestData.RealData);
         var planner = new GridRoutePlanner(data, new GridGenerator(), new AStarGridPathfinder(),
             NullLogger<GridRoutePlanner>.Instance);
         // The selected real-package segment has no mapped bridge or gas-pipeline transition.
-        PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(
             [new(53.9490, 27.5180), new(53.9500, 27.5190)], new(25), default));
-        Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
+        Assert.True(route.IsConceptual);
+        Assert.True(route.Metrics.ProposedOverheadCrossings > 0);
+        Assert.Equal(0, route.Metrics.PotentialBridgeCrossings);
+        Assert.Equal(0, route.Metrics.PotentialGasPipelineCrossings);
     }
 }

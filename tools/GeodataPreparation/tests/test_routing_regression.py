@@ -254,6 +254,27 @@ class RoutingRegressionTests(unittest.TestCase):
             "raw stdout\n",
         )
 
+    def test_conceptual_only_is_separate_from_normal_success_and_requires_review(self):
+        proposal = copy.deepcopy(self.success)
+        proposal["status"] = "conceptual_only"
+        proposal["ordinaryAlternativeCount"] = 0
+        proposal["conceptualAlternativeCount"] = 1
+        record = self.invoke(result=proposal)
+        self.assertEqual(record["classification"], "conceptual_only")
+        self.assertFalse(record["gatePassed"])
+        self.assertEqual(
+            record["failureReason"], "conceptual_candidate_requires_separate_review"
+        )
+
+    def test_incomplete_search_budget_is_separate_and_never_passes_as_no_route(self):
+        payload = copy.deepcopy(self.no_route)
+        payload["status"] = "resource_limit"
+        payload["error"]["searchWasIncomplete"] = True
+        record = self.invoke(result=payload)
+        self.assertEqual(record["classification"], "resource_limit")
+        self.assertEqual(record["failureReason"], "search_resource_limit")
+        self.assertFalse(record["gatePassed"])
+
     def test_partial_success_does_not_override_failed_process(self):
         record = self.invoke(returncode=9)
         self.assertEqual(record["classification"], "technical_failure")

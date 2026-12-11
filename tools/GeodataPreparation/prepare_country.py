@@ -27,6 +27,8 @@ from forest_attributes import add_forest_attributes, create_forest_attributes
 from map_preview import prepare_map_preview
 from pipeline_crossings import pipeline_road_candidates
 from prepare import METRES_PER_DEGREE
+from road_attributes import create_table as create_road_attributes
+from road_attributes import store as store_road_attributes
 from shapely import from_wkb, make_valid, to_wkb
 from shapely.affinity import scale
 from shapely.geometry import Point
@@ -106,6 +108,7 @@ def main():
         CREATE VIRTUAL TABLE display_index USING rtree(id,minx,maxx,miny,maxy);
     """)
     if not args.finalize_only:
+        create_road_attributes(connection)
         create_forest_attributes(connection)
         create_staging(connection)
         if not args.audit_only:
@@ -130,6 +133,7 @@ def main():
             "INSERT INTO features(kind,wkb,name,source_id) VALUES(?,?,?,?)",
             (kind, raw, name, source),
         ).lastrowid
+        store_road_attributes(connection, row, kind, source, tags)
         add_forest_attributes(connection, row, kind, tags)
         connection.execute(
             "INSERT INTO feature_index VALUES(?,?,?,?,?)",
@@ -347,6 +351,7 @@ def main():
                 h.update(block)
     manifest = dict(
         schema_version=3,
+        road_attributes_version=1,
         region_id="belarus",
         coordinate_system="EPSG:4326",
         bounds=bounds,
