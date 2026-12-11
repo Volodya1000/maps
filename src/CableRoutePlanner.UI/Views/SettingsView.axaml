@@ -50,7 +50,7 @@
                     OnContent="Включены" OffContent="Выключены"
                     IsChecked="{Binding ShowForestInformation, Mode=OneWay}" />
                 <TextBlock Classes="view-hint" TextWrapping="Wrap"
-                           Text="Показывает метку в центре карты и долю площади под кронами в лесу. Расцветка карты и расчёт маршрута сохраняются при любом положении переключателя." />
+                           Text="Показывает метку в центре карты и долю площади под кронами в лесу." />
             </StackPanel>
             <Border Classes="route-divider" />
             <TextBlock

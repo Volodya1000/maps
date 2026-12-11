@@ -24,9 +24,8 @@ public sealed class MapInformationPresenter : ReactiveObject
     private string _distance = "—";
     private double _barWidth;
 
-    private ForestReading? _forest;
-    public string? Canopy => _forest?.Cover;
-    public string? CanopyHeight => _forest?.Height;
+    private string? _canopy;
+    public string? Canopy { get => _canopy; private set => this.RaiseAndSetIfChanged(ref _canopy, value); }
 
     public string Coordinates { get => _coordinates; private set => this.RaiseAndSetIfChanged(ref _coordinates, value); }
     public string Elevation { get => _elevation; private set => this.RaiseAndSetIfChanged(ref _elevation, value); }
@@ -48,33 +47,19 @@ public sealed class MapInformationPresenter : ReactiveObject
             .Switch()
             .Subscribe(SetElevation)
             .DisposeWith(lifetime);
-        SetForest(null);
+        Canopy = null;
         if (geodata?.Info.HasCanopySamples == true)
         {
             states.Select(state => (Center: Center(state), state.Resolution)).DistinctUntilChanged()
-                .Do(_ => SetForest(null))
+                .Do(_ => Canopy = null)
                 .Select(view => Observable.FromAsync(token => ForestMapInspector.ReadAsync(geodata, view.Center, view.Resolution, token))
                     .DelaySubscription(TimeSpan.FromMilliseconds(200))
-                    .Select(sample => sample is null ? null : new ForestReading($"Под кронами {sample.CoverPercent:0.#}%",
-                        sample.MeanHeightMetres is { } height ? $"Средняя высота крон · {height:0.#} м" : null))
-                    .Catch<ForestReading?, Exception>(error => Observable.Return<ForestReading?>(new("Ошибка чтения слоя крон · " + error.Message, null)))
+                    .Select(sample => sample is null ? null : $"Под кронами {sample.CoverPercent:0.#}%")
+                    .Catch<string?, Exception>(error => Observable.Return<string?>("Ошибка чтения слоя крон · " + error.Message))
                     .ObserveOn(RxApp.MainThreadScheduler))
-                .Switch().Subscribe(SetForest).DisposeWith(lifetime);
+                .Switch().Subscribe(value => Canopy = value).DisposeWith(lifetime);
         }
         return lifetime;
-    }
-
-    private sealed record ForestReading(string Cover, string? Height);
-
-    private void SetForest(ForestReading? reading)
-    {
-        if (_forest == reading)
-        {
-            return;
-        }
-        _forest = reading;
-        this.RaisePropertyChanged(nameof(Canopy));
-        this.RaisePropertyChanged(nameof(CanopyHeight));
     }
 
     private void Update(MapViewportState state, Navigator navigator)

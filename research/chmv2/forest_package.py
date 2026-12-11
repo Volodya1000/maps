@@ -42,13 +42,13 @@ def row_counts(src, xs, y, side):
     top = max(top, 0)
     start, stop = int(left.min()), int(right.max())
     if top >= bottom or start >= stop:
-        return np.zeros((3, len(xs)), dtype=int)
+        return np.zeros((2, len(xs)), dtype=int)
     heights = src.read(
         1, window=Window(start, top, stop - start, bottom - top), masked=True
     )
     valid = ~np.ma.getmaskarray(heights)
     crowns = valid & (heights.data >= CONFIG.height_m)
-    bands = [valid, crowns, np.where(crowns, heights.data, 0)]
+    bands = [valid, crowns]
     sums = np.array([band.sum(axis=0, dtype=np.int64).cumsum() for band in bands])
     sums = np.pad(sums, ((0, 0), (1, 0)))
     return sums[:, right - start] - sums[:, left - start]
@@ -64,20 +64,20 @@ def sample_grid(db, sources, bounds):
     )
     classes = np.full((y1 - y0, x1 - x0), 3, dtype=np.uint8)
     db.execute("""CREATE TABLE canopy_samples(x INTEGER,y INTEGER,valid INTEGER NOT NULL CHECK(valid>0),
-        crowns INTEGER NOT NULL CHECK(crowns BETWEEN 0 AND valid),height_sum INTEGER NOT NULL CHECK(height_sum>=0),
+        crowns INTEGER NOT NULL CHECK(crowns BETWEEN 0 AND valid),
         PRIMARY KEY(x,y)) WITHOUT ROWID""")
     for row, iy in enumerate(reversed(range(y0, y1))):
         lat = (iy + 0.5) / Y_PER_DEGREE
         _, y = transform.transform(west, lat)
         ground_step = sources[0].transform.a * math.cos(math.radians(lat))
         side = round(WINDOW_METRES / ground_step)
-        valid, crowns, heights = sum(row_counts(src, xs, y, side) for src in sources)
+        valid, crowns = sum(row_counts(src, xs, y, side) for src in sources)
         cover = np.divide(crowns, valid, where=valid > 0, out=np.zeros(len(xs)))
         classes[row] = classify(cover, valid / side**2, CONFIG)
         db.executemany(
-            "INSERT INTO canopy_samples VALUES(?,?,?,?,?)",
+            "INSERT INTO canopy_samples VALUES(?,?,?,?)",
             (
-                (x0 + int(i), iy, int(valid[i]), int(crowns[i]), int(heights[i]))
+                (x0 + int(i), iy, int(valid[i]), int(crowns[i]))
                 for i in np.flatnonzero(classes[row] != 3)
             ),
         )
@@ -112,7 +112,7 @@ def prepare(base, sources, destination):
                 db.execute("SELECT kind,count(*) FROM features GROUP BY kind")
             )
         manifest.update(
-            canopy_grid_version=1,
+            canopy_grid_version=2,
             database_sha256=digest(db_path),
             attribution=manifest["attribution"] + " · Meta/WRI CHMv2 (CC BY 4.0)",
             status="Эксперимент CHMv2 · тёмно-зелёный лес обходится, светло-зелёный допускает проход.",

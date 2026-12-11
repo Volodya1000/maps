@@ -85,15 +85,7 @@
                     IsVisible="{Binding Canopy, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}">
                 <StackPanel Spacing="2">
                     <TextBlock Classes="forest-caption" Text="Лес в центре карты" />
-                    <Expander Header="{Binding Canopy}" Padding="8,4"
-                              AutomationProperties.Name="Подробности измерения крон">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{Binding CanopyHeight}" TextWrapping="Wrap"
-                                       IsVisible="{Binding CanopyHeight, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
-                            <TextBlock Text="Доля участка 20 × 20 м, покрытая кронами высотой от 2 м."
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Expander>
+                    <TextBlock Text="{Binding Canopy}" />
                 </StackPanel>
             </Border>
             <Button

@@ -112,7 +112,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         }
         if (root.TryGetProperty("canopy_grid_version", out JsonElement canopyVersion))
         {
-            if (!canopyVersion.TryGetInt32(out int version) || version != 1 || !_tables.Value.Contains("canopy_samples"))
+            if (!canopyVersion.TryGetInt32(out int version) || version is not (1 or 2) || !_tables.Value.Contains("canopy_samples"))
             {
                 throw new PlanningException("Некорректное описание слоя крон CHMv2.");
             }
@@ -318,8 +318,8 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             using SqliteConnection connection = new(_connectionString);
             connection.Open();
             using SqliteCommand command = connection.CreateCommand();
-            // Format v1 stores 1/10000 degree longitude by 1/20000 degree latitude cells.
-            command.CommandText = "SELECT valid,crowns,height_sum FROM canopy_samples WHERE x=$x AND y=$y";
+            // Both grid formats store 1/10000 degree longitude by 1/20000 degree latitude cells.
+            command.CommandText = "SELECT valid,crowns FROM canopy_samples WHERE x=$x AND y=$y";
             command.Parameters.AddWithValue("$x", (int)Math.Floor(coordinate.Longitude * 10000));
             command.Parameters.AddWithValue("$y", (int)Math.Floor(coordinate.Latitude * 20000));
             using SqliteDataReader reader = command.ExecuteReader();
@@ -329,12 +329,11 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             }
             int valid = reader.GetInt32(0);
             int crowns = reader.GetInt32(1);
-            int heightSum = reader.GetInt32(2);
-            if (valid <= 0 || crowns < 0 || crowns > valid || heightSum < 2 * (long)crowns || (crowns == 0 && heightSum != 0))
+            if (valid <= 0 || crowns < 0 || crowns > valid)
             {
-                throw new InvalidDataException($"canopy_samples: valid={valid}, crowns={crowns}, height_sum={heightSum}");
+                throw new InvalidDataException($"canopy_samples: valid={valid}, crowns={crowns}");
             }
-            return new CanopySample(100d * crowns / valid, crowns == 0 ? null : (double)heightSum / crowns);
+            return new CanopySample(100d * crowns / valid);
         }, cancellationToken);
     }
 

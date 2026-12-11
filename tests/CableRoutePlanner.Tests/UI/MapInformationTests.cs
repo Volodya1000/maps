@@ -29,10 +29,8 @@ public sealed class MapInformationTests
         states.OnNext(State(10, 20, 8));
         await WaitAsync(() => information.Canopy?.Contains("75%", StringComparison.Ordinal) == true);
         Assert.Equal("Под кронами 75%", information.Canopy);
-        Assert.Equal("Средняя высота крон · 12 м", information.CanopyHeight);
         states.OnNext(State(10, 21, 8));
         await WaitAsync(() => information.Canopy?.Contains("0%", StringComparison.Ordinal) == true);
-        Assert.Null(information.CanopyHeight);
         states.OnNext(State(10, 22, 8));
         Assert.Null(information.Canopy);
     }
@@ -64,8 +62,8 @@ public sealed class MapInformationTests
         public Task<CanopySample?> ReadCanopyAsync(GeoCoordinate coordinate, CancellationToken cancellationToken) =>
             Task.FromResult<CanopySample?>(coordinate.Longitude switch
             {
-                < 20.5 => new(75, 12),
-                < 21.5 => new(0, null),
+                < 20.5 => new(75),
+                < 21.5 => new(0),
                 _ => null
             });
 
