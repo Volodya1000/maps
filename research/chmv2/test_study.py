@@ -2,10 +2,12 @@
 
 import json
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +15,9 @@ import numpy as np
 import rasterio
 from affine import Affine
 from analysis import Config, analyze, classify, gaps, load_local, local_metrics
+from forest_polygons import split_forests
+from shapely import from_wkb, union_all
+from shapely.geometry import Polygon, box
 from storage import (
     pack,
     read_any,
@@ -26,6 +31,47 @@ from storage import (
 
 
 class StudyTests(unittest.TestCase):
+    def test_map_softens_shared_steps_and_preserves_osm_shore_and_hole(self):
+        forest = Polygon(
+            [(0, 0), (8, 0), (8, 7), (2, 8), (0, 7)], [box(1, 4, 2, 5).exterior.coords]
+        )
+        grid = np.tri(8, dtype=np.uint8) * 2
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript("""
+                CREATE TABLE features(id INTEGER PRIMARY KEY,kind,wkb,name,approval_id,source_id);
+                CREATE TABLE forest_attributes(feature_id,leaf_type);
+                CREATE VIRTUAL TABLE feature_index USING rtree(id,minx,maxx,miny,maxy);
+            """)
+            db.execute(
+                "INSERT INTO features VALUES(1,'Forest',?,'',NULL,'osm')", (forest.wkb,)
+            )
+            split_forests(db, grid, Affine.identity())
+            base, outline = db.execute(
+                "SELECT wkb,outline_wkb FROM forest_display WHERE kind='Forest'"
+            ).fetchone()
+            raw = union_all(
+                [
+                    from_wkb(r[0])
+                    for r in db.execute(
+                        "SELECT wkb FROM features WHERE kind='DenseForest'"
+                    )
+                ]
+            )
+            display = from_wkb(
+                db.execute(
+                    "SELECT wkb FROM forest_display WHERE kind='DenseForest'"
+                ).fetchone()[0]
+            )
+        self.assertTrue(from_wkb(base).equals(forest))
+        self.assertTrue(from_wkb(outline).equals(forest.boundary))
+        self.assertTrue(forest.covers(display))
+        cells = union_all(
+            [box(x, y, x + 1, y + 1) for y, x in zip(*np.nonzero(grid), strict=True)]
+        )
+        self.assertTrue(raw.equals(forest.intersection(cells)))
+        self.assertFalse(display.equals(raw))
+        self.assertLess(display.length, raw.length)
+
     def test_thresholds_and_unknown_are_distinct(self):
         actual = classify(
             np.array([[0, 0.299, 0.3, 0.699, 0.7, 1, np.nan]]),

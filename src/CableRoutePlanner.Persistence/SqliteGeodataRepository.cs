@@ -232,16 +232,24 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         string bridgeJoin = bridges ? "LEFT JOIN bridge_approaches b ON b.candidate_id=f.id" : string.Empty;
         bool forests = _hasForestAttributes && !lod.HasValue && !settlementsOnly;
         string forestJoin = forests ? "LEFT JOIN forest_attributes fa ON fa.feature_id=f.id" : string.Empty;
+        bool displayCanopy = !routing && !settlementsOnly && !lod.HasValue && _tables.Value.Contains("forest_display");
+        const string WithinBounds = "i.minx <= $east AND i.maxx >= $west AND i.miny <= $north AND i.maxy >= $south";
+        string displayForests = displayCanopy ? $"""
+            UNION ALL SELECT -d.id,d.kind,d.wkb,d.name,NULL,NULL,d.leaf_type,d.source_id,d.outline_wkb
+            FROM forest_display_index i CROSS JOIN forest_display d ON d.id=i.id WHERE {WithinBounds}
+            """ : string.Empty;
         // CROSS JOIN starts with the viewport R-tree bounds even on a freshly prepared country
         // with statistics for the low-cardinality display_lod index.
         command.CommandText = $"""
             SELECT f.id,f.kind,f.wkb,f.name,{approval},{(bridges ? "b.wkb" : "NULL")},
-                {(forests ? "fa.leaf_type,f.source_id" : "NULL,NULL")}
+                {(forests ? "fa.leaf_type,f.source_id" : "NULL,NULL")},NULL
             FROM {index} i CROSS JOIN {table} f ON f.id={id} {bridgeJoin} {forestJoin}
-            WHERE i.minx <= $east AND i.maxx >= $west AND i.miny <= $north AND i.maxy >= $south
+            WHERE {WithinBounds}
+            {(displayCanopy ? "AND f.kind NOT IN ('Forest','DenseForest','OpenCanopyForest')" : string.Empty)}
             {(lod.HasValue ? "AND f.lod=$lod" : string.Empty)}
             {(settlementsOnly ? "AND f.kind='Settlement' AND trim(f.name)<>''" : string.Empty)}
-            ORDER BY {(lod.HasValue ? "CASE WHEN f.kind='GasPipelineCrossingCandidate' THEN 0 ELSE 1 END," : string.Empty)} f.id
+            {displayForests}
+            ORDER BY {(lod.HasValue ? "CASE WHEN f.kind='GasPipelineCrossingCandidate' THEN 0 ELSE 1 END," : string.Empty)} 1
             """;
         if (lod.HasValue)
         {
@@ -267,6 +275,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 underpasses?.Roads.GetValueOrDefault(featureId)?.AsReadOnly(), underpasses?.Topology.GetValueOrDefault(featureId))
             {
+                ForestOutlineWkb = reader.IsDBNull(8) ? null : (byte[])reader[8],
                 WaterCrossingWkb = reader.IsDBNull(5) ? null : (byte[])reader[5],
                 ForestAttributes = kind is (TerrainKind.Forest or TerrainKind.DenseForest or TerrainKind.OpenCanopyForest) && !reader.IsDBNull(6)
                     ? new(ReadForestLeafType(reader.GetInt32(6)), reader.GetString(7)) : null

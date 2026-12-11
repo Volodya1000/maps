@@ -17,6 +17,8 @@ public static class PersistenceServiceCollectionExtensions
             ? new TiledElevationProvider(dataDirectory, elevationTemporaryDirectory)
             : new SqliteElevationProvider(dataDirectory, elevationTemporaryDirectory));
         services.AddSingleton<ISettingsStore>(_ => new JsonSettingsStore(settingsPath));
+        services.AddSingleton<IForestDisplaySettings>(_ => new JsonForestDisplaySettings(
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settingsPath))!, "forest-display.json")));
         services.AddSingleton<ILocationPreferencesStore>(_ => new JsonLocationPreferencesStore(
             Path.Combine(dataDirectory, "location-settings.json")));
         services.AddSingleton<ITrackingSessionStore>(_ => new JsonTrackingSessionStore(

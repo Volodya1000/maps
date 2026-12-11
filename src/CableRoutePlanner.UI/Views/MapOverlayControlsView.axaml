@@ -29,8 +29,6 @@
                         <TextBlock Classes="map-information-text" Text="{Binding Elevation}"
                                    AutomationProperties.HelpText="{Binding ElevationDescription}" />
                     </StackPanel>
-                    <TextBlock Classes="map-information-text" Text="{Binding Canopy}"
-                               IsVisible="{Binding Canopy, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" TextAlignment="Center" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                         <TextBlock Classes="map-information-text" Text="{Binding Scale}"
                                    AutomationProperties.HelpText="Приблизительный масштаб в центре, условные 96 dpi; физический экран не калиброван" />
@@ -73,6 +71,24 @@
                         Content="−"
                         Click="ZoomOutClicked" />
                 </WrapPanel>
+            </Border>
+            <Border x:Name="ForestInformation" Grid.ColumnSpan="2"
+                    x:DataType="map:MapInformationPresenter"
+                    Classes="forest-information" MaxWidth="290"
+                    HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                    IsVisible="{Binding Canopy, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="forest-caption" Text="Лес в центре карты" />
+                    <Expander Header="{Binding Canopy}" Padding="8,4"
+                              AutomationProperties.Name="Подробности измерения крон">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding CanopyHeight}" TextWrapping="Wrap"
+                                       IsVisible="{Binding CanopyHeight, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="Доля участка 20 × 20 м, покрытая кронами высотой от 2 м."
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
             </Border>
             <Button
                 x:Name="NorthButton"

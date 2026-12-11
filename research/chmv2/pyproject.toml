@@ -9,6 +9,7 @@ dependencies = [
   "pyproj==3.7.2",
   "shapely==2.1.2",
   "matplotlib==3.10.8",
+  "contourpy==1.4.0",
 ]
 [tool.uv]
 package = false

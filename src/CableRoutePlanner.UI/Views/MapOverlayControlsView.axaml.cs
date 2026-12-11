@@ -28,7 +28,11 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
 
     public void SetNorthIndicatorRotation(double angle) => _northArrowRotation.Angle = angle;
 
-    public void SetInformation(MapInformationPresenter information) => MapInformation.DataContext = information;
+    public void SetInformation(MapInformationPresenter information)
+    {
+        MapInformation.DataContext = information;
+        ForestInformation.DataContext = information;
+    }
 
     public void SetZoomButtonsVisible(bool visible)
     {

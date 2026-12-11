@@ -37,6 +37,7 @@ name = "chmv2-offline-study"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "contourpy" },
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "pyproj" },
@@ -47,6 +48,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "contourpy", specifier = "==1.4.0" },
     { name = "matplotlib", specifier = "==3.10.8" },
     { name = "numpy", specifier = "==2.3.5" },
     { name = "pyproj", specifier = "==3.7.2" },

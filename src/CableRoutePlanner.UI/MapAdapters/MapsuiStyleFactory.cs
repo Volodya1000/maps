@@ -6,6 +6,7 @@ namespace CableRoutePlanner.UI.MapAdapters;
 
 internal static class MapsuiStyleFactory
 {
+    internal const double TerrainLineWidth = 3;
     public const double CrossingSymbolMaxResolution = 5;
     public const double UnderpassLabelMaxResolution = 2;
     public const double UnderpassLineMaxResolution = 10;
@@ -23,9 +24,14 @@ internal static class MapsuiStyleFactory
         MaxVisible = DetailedBridgeMaxResolution
     };
 
+    internal static VectorStyle ForestOutline() => new() { Fill = null, Outline = null, Line = new Pen(new Color(108, 141, 100), 1) };
+
     public static int DrawingOrder(TerrainKind kind) => kind switch
     {
-        TerrainKind.DenseForest or TerrainKind.OpenCanopyForest or TerrainKind.Forest or TerrainKind.Field or TerrainKind.Marsh => 0,
+        TerrainKind.Forest => -4,
+        TerrainKind.OpenCanopyForest => -3,
+        TerrainKind.DenseForest => -2,
+        TerrainKind.Field or TerrainKind.Marsh => 0,
         TerrainKind.Lake or TerrainKind.River => 1,
         TerrainKind.Building => 2,
         TerrainKind.Clearing => 3,
@@ -126,14 +132,14 @@ internal static class MapsuiStyleFactory
         var main = new VectorStyle
         {
             Fill = new Brush(color),
-            Outline = new Pen(new Color(182, 187, 174), 0.5),
+            Outline = kind is TerrainKind.DenseForest or TerrainKind.OpenCanopyForest ? null : new Pen(new Color(182, 187, 174), 0.5),
             Line = new Pen(
                 kind == TerrainKind.Road ? new Color(195, 182, 155)
                     : detailedBridge ? new Color(77, 91, 99) : color,
                 kind == TerrainKind.Road ? roadWidth
                     : detailedBridge ? 3
                     : kind is TerrainKind.BridgeCandidate or TerrainKind.ApprovedCrossing ? Math.Max(1, roadWidth)
-                    : 3)
+                    : TerrainLineWidth)
             {
                 PenStrokeCap = PenStrokeCap.Round
             }
@@ -177,7 +183,7 @@ internal static class MapsuiStyleFactory
             VerticalAlignment = LabelStyle.VerticalAlignmentEnum.Center
         };
 
-    private static double RoadWidth(double metresPerPixel) => metresPerPixel switch
+    internal static double RoadWidth(double metresPerPixel) => metresPerPixel switch
     {
         > 20 => 0.65,
         > 5 => 0.85,

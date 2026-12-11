@@ -17,6 +17,11 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
     private RoutingOptions _saved = new();
     private bool _loadFailed;
     private bool _showLocation;
+    private readonly IForestDisplaySettings? _forestDisplay;
+
+    [Reactive] public bool ShowForestInformation { get; private set; } = true;
+    public bool HasCanopySamples { get; }
+    public ReactiveCommand<Unit, Unit> ToggleForestInformation { get; }
 
     public string UrlPathSegment => "Настройки";
     public IScreen HostScreen { get; }
@@ -87,18 +92,39 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
         get; private set;
     }
 
-    public SettingsViewModel(IScreen screen, ISettingsStore store, ILocationController? locationController = null)
+    public SettingsViewModel(IScreen screen, ISettingsStore store, ILocationController? locationController = null,
+        IForestDisplaySettings? forestDisplay = null, IGeodataRepository? geodata = null)
     {
         HostScreen = screen;
         _store = store;
         _locationController = locationController;
         ShowLocation = locationController?.IsEnabled == true;
+        _forestDisplay = forestDisplay;
+        HasCanopySamples = geodata?.Info.HasCanopySamples == true;
+        ToggleForestInformation = ReactiveCommand.Create(ToggleForest).DisposeWith(_lifetime);
         Reload();
         SetupSubscriptions();
         InitializeCommands();
         if (_locationController is not null)
         {
             _locationController.PropertyChanged += LocationControllerPropertyChanged;
+        }
+    }
+
+    private void ToggleForest()
+    {
+        try
+        {
+            bool enabled = !ShowForestInformation;
+            if (_forestDisplay is not null)
+            {
+                _forestDisplay.ShowForestInformation = enabled;
+            }
+            ShowForestInformation = enabled;
+        }
+        catch (Exception ex)
+        {
+            Status = $"Ошибка сохранения настройки карты: {ex.Message}";
         }
     }
 
@@ -162,6 +188,19 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
             MaxRouteLengthMetres = (decimal)defaults.MaxRouteLengthMetres;
             Status = $"Ошибка загрузки настроек: {ex.Message}";
             NotifyChanges();
+        }
+        LoadForestDisplay();
+    }
+
+    private void LoadForestDisplay()
+    {
+        try
+        {
+            ShowForestInformation = _forestDisplay?.ShowForestInformation ?? true;
+        }
+        catch (Exception ex)
+        {
+            Status = $"Ошибка загрузки настройки карты: {ex.Message}";
         }
     }
 

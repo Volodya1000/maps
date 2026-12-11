@@ -7,6 +7,9 @@ public sealed record MapFeature(long Id, TerrainKind Kind, byte[] Wkb, string Na
 {
     public ForestAttributes? ForestAttributes { get; init; }
 
+    /// <summary>Original OSM woodland boundary drawn above the canopy colours.</summary>
+    public byte[]? ForestOutlineWkb { get; init; }
+
     /// <summary>Mapped bridge and connected approaches used only for the water passage.</summary>
     public byte[]? WaterCrossingWkb { get; init; }
 
@@ -84,6 +87,11 @@ public interface IRoutePlanner
 public interface IPointPlacementValidator
 {
     Task ValidateAsync(GeoCoordinate coordinate, CancellationToken cancellationToken);
+}
+
+public interface IForestDisplaySettings
+{
+    bool ShowForestInformation { get; set; }
 }
 
 public interface ISettingsStore

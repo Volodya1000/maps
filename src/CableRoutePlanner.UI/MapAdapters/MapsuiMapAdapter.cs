@@ -410,6 +410,13 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             (TerrainKind Kind, IFeature Feature) prepared = (f.Kind, feature);
             return prepared;
         }).ToList();
+        foreach (MapFeature patch in features.Where(f => f.ForestOutlineWkb is not null))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            GeometryFeature outline = new(transform.Transform(reader.Read(patch.ForestOutlineWkb!)));
+            outline.Styles.Add(MapsuiStyleFactory.ForestOutline());
+            terrain.Add((TerrainKind.DenseForest, outline));
+        }
         // Dissolve duplicate/overlapping OSM linework before drawing. A single
         // bed pass followed by inserts prevents later segments covering dashes.
         foreach (IGrouping<TerrainKind, MapFeature> group in features.Where(feature => feature.Kind is

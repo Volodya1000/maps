@@ -41,6 +41,17 @@
                     Content="Открыть настройки геолокации Android"
                     IsVisible="{Binding HasLocationStatus}" />
             </StackPanel>
+            <StackPanel IsVisible="{Binding HasCanopySamples}" Spacing="6">
+                <TextBlock Classes="section-heading" Text="Карта" />
+                <ToggleSwitch
+                    AutomationProperties.Name="Показывать сведения о лесе"
+                    Command="{Binding ToggleForestInformation}"
+                    Content="Сведения о лесе"
+                    OnContent="Включены" OffContent="Выключены"
+                    IsChecked="{Binding ShowForestInformation, Mode=OneWay}" />
+                <TextBlock Classes="view-hint" TextWrapping="Wrap"
+                           Text="Показывает метку в центре карты и долю площади под кронами в лесу. Расцветка карты и расчёт маршрута сохраняются при любом положении переключателя." />
+            </StackPanel>
             <Border Classes="route-divider" />
             <TextBlock
                 Classes="section-heading"

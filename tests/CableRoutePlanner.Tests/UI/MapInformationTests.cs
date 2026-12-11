@@ -28,15 +28,36 @@ public sealed class MapInformationTests
         using IDisposable binding = information.Bind(states, new Navigator(), null, new CanopyData());
         states.OnNext(State(10, 20, 8));
         await WaitAsync(() => information.Canopy?.Contains("75%", StringComparison.Ordinal) == true);
-        Assert.Contains("12 м", information.Canopy, StringComparison.Ordinal);
+        Assert.Equal("Под кронами 75%", information.Canopy);
+        Assert.Equal("Средняя высота крон · 12 м", information.CanopyHeight);
         states.OnNext(State(10, 21, 8));
         await WaitAsync(() => information.Canopy?.Contains("0%", StringComparison.Ordinal) == true);
-        Assert.DoesNotContain("высота", information.Canopy, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(information.CanopyHeight);
         states.OnNext(State(10, 22, 8));
         Assert.Null(information.Canopy);
     }
 
-    private sealed class CanopyData : IGeodataRepository
+    [Theory]
+    [InlineData(TerrainKind.Field)]
+    [InlineData(TerrainKind.River)]
+    [InlineData(TerrainKind.Building)]
+    [InlineData(TerrainKind.Lake)]
+    [InlineData(TerrainKind.Clearing)]
+    public async Task ForestReadingRequiresWoodlandAtCrosshair(TerrainKind coveringSurface)
+    {
+        NetTopologySuite.IO.WKTReader reader = new();
+        MapFeature forest = new(1, TerrainKind.Forest, reader.Read(
+            "POLYGON ((19 9, 22 9, 22 11, 19 11, 19 9), (20 9.5, 20 10.5, 20.2 10.5, 20.2 9.5, 20 9.5))").AsBinary(), "");
+        MapFeature cover = new(2, coveringSurface,
+            reader.Read("POLYGON ((19 9, 19.5 9, 19.5 11, 19 11, 19 9))").AsBinary(), "");
+        CanopyData data = new([forest, cover]);
+        Assert.Null(await ForestMapInspector.ReadAsync(data, new(10, 19.25), 1, default));
+        Assert.Null(await ForestMapInspector.ReadAsync(data, new(10, 20.1), 1, default));
+        Assert.Null(await ForestMapInspector.ReadAsync(data, new(10, 18.9), 1, default));
+        Assert.Equal(75, (await ForestMapInspector.ReadAsync(data, new(10, 19.75), 1, default))?.CoverPercent);
+    }
+
+    private sealed class CanopyData(IReadOnlyList<MapFeature>? features = null) : IGeodataRepository
     {
         public DataPackageInfo Info { get; } = new("test", new(18, 8, 23, 12), "", false, "") { HasCanopySamples = true };
 
@@ -49,7 +70,8 @@ public sealed class MapInformationTests
             });
 
         public Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<MapFeature>>([]);
+            Task.FromResult<IReadOnlyList<MapFeature>>(features ?? [new(1, TerrainKind.Forest,
+                new NetTopologySuite.IO.WKTReader().Read("POLYGON ((19 9, 23 9, 23 11, 19 11, 19 9))").AsBinary(), "")]);
     }
 
     [AvaloniaFact]
