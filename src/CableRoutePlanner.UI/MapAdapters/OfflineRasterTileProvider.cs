@@ -16,7 +16,7 @@ namespace CableRoutePlanner.UI.MapAdapters;
 
 // Keep Mapsui's tile query, extent expansion and cache. Its Skia tile renderer
 // otherwise waits on the process-wide VisibleFeatureIterator lock used by the UI.
-internal sealed class OfflineRasterTileProvider(ILayer layer) : RasterizingTileProvider(layer, new TileRenderer())
+internal sealed class OfflineRasterTileProvider(ILayer layer, float pixelDensity = 1) : RasterizingTileProvider(layer, new TileRenderer(), pixelDensity)
 {
     private sealed class TileRenderer : MapRenderer, IRenderer
     {

@@ -1,0 +1,117 @@
+name: Belarus forest routing APK
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+    paths:
+      - '.github/workflows/forest-country.yml'
+      - 'research/chmv2/country/**'
+      - 'src/**'
+permissions:
+  contents: read
+concurrency:
+  group: forest-country-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
+
+jobs:
+  data:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.number == 89 && contains(github.event.pull_request.labels.*.name, 'build-belarus-apk') &&
+      (github.event.action == 'synchronize' || github.event.label.name == 'build-belarus-apk'))
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/country-data
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.13.9'
+          python-version: '3.12'
+      - name: Prepare the lossless canopy grid from every Belarus source tile
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          uv run --project research/chmv2 --locked python -m research.chmv2.country.prepare artifacts/belarus artifacts/country-forest-work artifacts/forest-country-data
+      - uses: actions/upload-artifact@v7
+        with:
+          name: forest-country-map
+          path: artifacts/forest-country-data
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  android:
+    needs: data
+    runs-on: ubuntu-22.04
+    timeout-minutes: 100
+    env:
+      PACKAGE: by.cablerouteplanner.forest89.b${{ github.run_id }}a${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: forest-country-map
+          path: artifacts/belarus
+      - uses: ./.github/actions/country-elevation
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - run: dotnet workload install android --skip-manifest-update
+      - name: Check direct and detour routes on the country database
+        run: |
+          gzip -dk artifacts/belarus/geodata.sqlite.gz
+          dotnet build tools/CableRoutePlanner.Verify -c Release
+          python3 research/chmv2/country/verify_routes.py artifacts/belarus
+          rm artifacts/belarus/geodata.sqlite
+      - name: Package and verify the same database for Android
+        run: |
+          python3 tools/split_android_map.py artifacts/belarus artifacts/android-belarus
+          rm artifacts/belarus/geodata.sqlite.gz
+          python3 tools/verify_bundled_geodata.py artifacts/android-belarus --output data/bundled-geodata-integrity.json
+          dotnet publish src/CableRoutePlanner.Android -c Release -p:ApplicationId="$PACKAGE" -p:GeodataDirectory="$GITHUB_WORKSPACE/artifacts/android-belarus" -o artifacts/publish
+          mv artifacts/publish/*-Signed.apk artifacts/Forest-Belarus-PR89.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify artifacts/Forest-Belarus-PR89.apk
+          python3 tools/check_apk_elevation.py artifacts/Forest-Belarus-PR89.apk --country
+          python3 tools/check_apk_map.py artifacts/Forest-Belarus-PR89.apk --manifest artifacts/belarus/manifest.json --output artifacts/forest-map-integrity.json
+          sha256sum artifacts/Forest-Belarus-PR89.apk >> "$GITHUB_STEP_SUMMARY"
+          rm -rf artifacts/publish artifacts/android-belarus src/CableRoutePlanner.Android/obj/Release src/CableRoutePlanner.Android/bin/Release
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the complete Belarus forest map twice on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disk-size: 16G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 tools/android_smoke.py --apk artifacts/Forest-Belarus-PR89.apk --package "$PACKAGE" --output artifacts/forest-country-smoke --launches 2 --full-map --wait-map-ready
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: forest-country-verification
+          path: |
+            artifacts/forest-country-smoke/
+            artifacts/forest-map-integrity.json
+            artifacts/forest-routes/
+      - uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/Forest-Belarus-PR89.apk
+          archive: false
+          if-no-files-found: error

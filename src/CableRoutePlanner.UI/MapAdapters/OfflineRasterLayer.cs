@@ -34,8 +34,8 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
     private volatile bool _disposed;
     public ILayer SourceLayer { get; }
 
-    public OfflineRasterLayer(ILayer source, IMapPreviewRepository? previews = null, Navigator? navigator = null)
-        : this(source, new BackgroundTileSource(new OfflineRasterTileProvider(source)), new FadingTileRenderFetchStrategy())
+    public OfflineRasterLayer(ILayer source, IMapPreviewRepository? previews = null, Navigator? navigator = null, double screenScale = 1)
+        : this(source, new BackgroundTileSource(new OfflineRasterTileProvider(source, (float)Math.Clamp(screenScale, 1, 2))), new FadingTileRenderFetchStrategy())
     {
         _navigator = navigator;
         if (previews?.Overview is { } image)

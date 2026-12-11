@@ -19,7 +19,7 @@ internal static class ForestMapInspector
         double halfStroke = MapsuiStyleFactory.TerrainLineWidth / 2 * resolution;
         (double west, double south) = SphericalMercator.ToLonLat(x - halfStroke, y - halfStroke);
         (double east, double north) = SphericalMercator.ToLonLat(x + halfStroke, y + halfStroke);
-        IReadOnlyList<MapFeature> nearby = await geodata.QueryMapAsync(new(west, south, east, north), 0, token).ConfigureAwait(false);
+        IReadOnlyList<MapFeature> nearby = await geodata.QueryLandCoverAsync(new(west, south, east, north), token).ConfigureAwait(false);
         Point point = new(center.Longitude, center.Latitude);
         WKBReader reader = new();
         bool forest = false;

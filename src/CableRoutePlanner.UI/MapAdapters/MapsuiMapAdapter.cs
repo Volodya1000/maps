@@ -189,7 +189,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
                 DataSource = new GeodataFeatureProvider(geodata),
                 Style = null
             };
-            _tiledBase = new OfflineRasterLayer(source, geodata as IMapPreviewRepository, control.Map.Navigator);
+            _tiledBase = new OfflineRasterLayer(source, geodata as IMapPreviewRepository, control.Map.Navigator,
+                Avalonia.Controls.TopLevel.GetTopLevel(control)?.RenderScaling ?? 1);
             control.Map.Layers.Add(_tiledBase);
             if (geodata.Info.Coverage is not null)
             {

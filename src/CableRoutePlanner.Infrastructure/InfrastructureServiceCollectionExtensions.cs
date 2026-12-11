@@ -11,6 +11,7 @@ public static class InfrastructureServiceCollectionExtensions
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
         services.AddLogging();
+        services.AddSingleton<ICanopyForestGeometry, Forests.CanopyForestGeometry>();
         services.AddSingleton<IRouteElevationAnalyzer, RouteElevationAnalyzer>();
         services.AddSingleton<IPointPlacementValidator, GeodataPointPlacementValidator>();
         services.AddSingleton<IGridGenerator, GridGenerator>();

@@ -9,7 +9,7 @@ public enum ForestLeafType
     Mixed
 }
 
-/// <summary>CHMv2 cover and mean height of canopy pixels in the local 20-metre window.</summary>
+/// <summary>CHMv2 fraction of measured pixels covered by crowns in the local 20-metre window.</summary>
 public sealed record CanopySample(double CoverPercent);
 
 /// <summary>Source-reported metadata linked to the original OSM polygon or relation.</summary>

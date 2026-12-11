@@ -58,6 +58,9 @@ public interface IGeodataRepository
 
     Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<MapFeature>> QueryLandCoverAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
+        QueryMapAsync(bounds, 0, cancellationToken);
+
     Task<IReadOnlyList<MapFeature>> QueryMapAsync(
         GeoBounds bounds,
         double metresPerPixel,

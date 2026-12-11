@@ -29,8 +29,12 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
 
     public DataPackageInfo Info { get; }
 
-    public SqliteGeodataRepository(string directory)
+    private readonly ICanopyForestGeometry? _canopyGeometry;
+    private readonly bool _packedCanopy;
+
+    public SqliteGeodataRepository(string directory, ICanopyForestGeometry? canopyGeometry = null)
     {
+        _canopyGeometry = canopyGeometry;
         string manifestPath = Path.Combine(directory, "manifest.json");
         if (!File.Exists(manifestPath))
         {
@@ -112,10 +116,12 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         }
         if (root.TryGetProperty("canopy_grid_version", out JsonElement canopyVersion))
         {
-            if (!canopyVersion.TryGetInt32(out int version) || version is not (1 or 2) || !_tables.Value.Contains("canopy_samples"))
+            if (!canopyVersion.TryGetInt32(out int version) || version is not (1 or 2 or 3)
+                || !_tables.Value.Contains(version == 3 ? "canopy_blocks" : "canopy_samples"))
             {
                 throw new PlanningException("Некорректное описание слоя крон CHMv2.");
             }
+            _packedCanopy = version == 3;
             Info = Info with { HasCanopySamples = true, Examples = ReadExamples(root) };
         }
         _underpasses = new(ReadUnderpasses);
@@ -165,6 +171,9 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
 
     public Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
         QueryInternalAsync(bounds, null, routing: true, settlementsOnly: false, cancellationToken);
+
+    public Task<IReadOnlyList<MapFeature>> QueryLandCoverAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
+        QueryInternalAsync(bounds, null, routing: false, settlementsOnly: false, cancellationToken, classifyCanopy: false);
 
     public Task<IReadOnlyList<MapFeature>> QueryMapAsync(
         GeoBounds bounds,
@@ -222,7 +231,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
     }
 
     private Task<IReadOnlyList<MapFeature>> QueryInternalAsync(
-        GeoBounds bounds, int? lod, bool routing, bool settlementsOnly, CancellationToken cancellationToken) =>
+        GeoBounds bounds, int? lod, bool routing, bool settlementsOnly, CancellationToken cancellationToken, bool classifyCanopy = true) =>
         Task.Run<IReadOnlyList<MapFeature>>(() =>
     {
         using var connection = new SqliteConnection(_connectionString);
@@ -304,6 +313,12 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             result.Add(routing && underpasses is not null ? AttachUnderpassRoof(feature, underpasses.Roofs) : feature);
         }
 
+        if (classifyCanopy && _packedCanopy && !lod.HasValue && !settlementsOnly && result.Any(feature => feature.Kind == TerrainKind.Forest))
+        {
+            reader.Close();
+            ICanopyForestGeometry geometry = _canopyGeometry ?? throw new PlanningException("Обработчик лесного слоя не подключён.");
+            return geometry.Apply(result, ReadBlocks(connection, bounds, cancellationToken), bounds, routing, cancellationToken);
+        }
         return result;
     }, cancellationToken);
 
@@ -318,6 +333,10 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             using SqliteConnection connection = new(_connectionString);
             connection.Open();
             using SqliteCommand command = connection.CreateCommand();
+            if (_packedCanopy)
+            {
+                return ReadBlockSample(connection, coordinate);
+            }
             // Both grid formats store 1/10000 degree longitude by 1/20000 degree latitude cells.
             command.CommandText = "SELECT valid,crowns FROM canopy_samples WHERE x=$x AND y=$y";
             command.Parameters.AddWithValue("$x", (int)Math.Floor(coordinate.Longitude * 10000));
