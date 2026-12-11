@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 3
+          fetch-depth: 12
       - name: Find retained country data for a packaging-only retry
         id: reuse
         if: github.event_name == 'pull_request'
@@ -80,13 +80,15 @@ jobs:
 
   android:
     needs: data
+    outputs:
+      package: ${{ steps.identity.outputs.package }}
     runs-on: ubuntu-22.04
     timeout-minutes: 100
     env:
       PACKAGE: by.cablerouteplanner.forest89.b${{ github.run_id }}a${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
-      - name: Make room for the signed APK and emulator on the hosted runner
+      - name: Make room for the signed APK on the hosted runner
         run: |
           sudo rm -rf /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
           df -h .
@@ -130,6 +132,37 @@ jobs:
           python3 tools/check_apk_elevation.py artifacts/Forest-Belarus-PR89.apk --country
           python3 tools/check_apk_map.py artifacts/Forest-Belarus-PR89.apk --manifest artifacts/belarus/manifest.json --output artifacts/forest-map-integrity.json
           sha256sum artifacts/Forest-Belarus-PR89.apk >> "$GITHUB_STEP_SUMMARY"
+      - name: Record the installed application ID for the emulator
+        id: identity
+        run: echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: forest-country-verification
+          path: |
+            artifacts/forest-map-integrity.json
+            artifacts/forest-routes/
+      - uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/Forest-Belarus-PR89.apk
+          archive: false
+          if-no-files-found: error
+
+  android-startup:
+    needs: android
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      PACKAGE: ${{ needs.android.outputs.package }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          name: Forest-Belarus-PR89.apk
+          path: artifacts
+          skip-decompress: true
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -141,20 +174,17 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          disk-size: 16G
+          ram-size: 4096M
+          cores: 4
+          disk-size: 20G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 tools/android_smoke.py --apk artifacts/Forest-Belarus-PR89.apk --package "$PACKAGE" --output artifacts/forest-country-smoke --launches 2 --full-map --wait-map-ready
+          script: |
+            adb shell df -h /data
+            adb shell head -4 /proc/meminfo
+            python3 tools/android_smoke.py --apk artifacts/Forest-Belarus-PR89.apk --package "$PACKAGE" --output artifacts/forest-country-smoke --launches 2 --full-map --wait-map-ready
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: forest-country-verification
-          path: |
-            artifacts/forest-country-smoke/
-            artifacts/forest-map-integrity.json
-            artifacts/forest-routes/
-      - uses: actions/upload-artifact@v7
-        with:
-          path: artifacts/Forest-Belarus-PR89.apk
-          archive: false
-          if-no-files-found: error
+          name: forest-country-android-startup
+          path: artifacts/forest-country-smoke/
