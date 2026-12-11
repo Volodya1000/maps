@@ -9,6 +9,7 @@ on:
       - 'src/**'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: forest-country-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -23,20 +24,53 @@ jobs:
       (github.event.pull_request.number == 89 && contains(github.event.pull_request.labels.*.name, 'build-belarus-apk') &&
       (github.event.action == 'synchronize' || github.event.label.name == 'build-belarus-apk'))
     runs-on: ubuntu-22.04
+    outputs:
+      source-run: ${{ steps.reuse.outputs.run_id || github.run_id }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+      - name: Find retained country data for a packaging-only retry
+        id: reuse
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=forest-country-map&per_page=10" \
+            --jq '.artifacts[] | select(.expired == false) | [.workflow_run.id,.workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/forest-candidates"
+          recipe() {
+            git show "$1:.github/workflows/forest-country.yml" | sed -n '/uses: .\/.github\/actions\/country-data/,/uses: actions\/upload-artifact/p' | sed '/if: steps.reuse.outputs.run_id/d'
+          }
+          while read -r run sha; do
+            git cat-file -e "$sha^{commit}" 2>/dev/null || continue
+            git diff --quiet "$sha" "$PR_HEAD" -- . ':(exclude).github/workflows/forest-country.yml' || continue
+            diff -q <(recipe "$sha") <(recipe "$PR_HEAD") >/dev/null || continue
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e \
+              --arg base "$PR_BASE" --argjson pr "$PR_NUMBER" \
+              '.path == ".github/workflows/forest-country.yml" and any(.pull_requests[]; .number == $pr and .base.sha == $base)' >/dev/null || continue
+            echo "Reusing country data from run $run at commit $sha"
+            echo "run_id=$run" >> "$GITHUB_OUTPUT"
+            break
+          done < "$RUNNER_TEMP/forest-candidates"
       - uses: ./.github/actions/country-data
+        if: steps.reuse.outputs.run_id == ''
       - uses: astral-sh/setup-uv@v10.3.3
+        if: steps.reuse.outputs.run_id == ''
         with:
           version: '0.13.9'
           python-version: '3.12'
       - name: Prepare the lossless canopy grid from every Belarus source tile
+        if: steps.reuse.outputs.run_id == ''
         env:
           OPENBLAS_NUM_THREADS: '1'
         run: |
           uv run --project research/chmv2 --locked python -m research.chmv2.country.prepare artifacts/belarus artifacts/country-forest-work artifacts/forest-country-data
       - uses: actions/upload-artifact@v7
+        if: steps.reuse.outputs.run_id == ''
         with:
           name: forest-country-map
           path: artifacts/forest-country-data
@@ -52,10 +86,19 @@ jobs:
       PACKAGE: by.cablerouteplanner.forest89.b${{ github.run_id }}a${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
+      - name: Make room for the signed APK and emulator on the hosted runner
+        run: |
+          sudo rm -rf /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h .
       - uses: actions/download-artifact@v8
         with:
           name: forest-country-map
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.data.outputs.source-run }}
           path: artifacts/belarus
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - uses: ./.github/actions/country-elevation
       - uses: actions/setup-dotnet@v6
         with:
@@ -82,11 +125,11 @@ jobs:
           python3 tools/verify_bundled_geodata.py artifacts/android-belarus --output data/bundled-geodata-integrity.json
           dotnet publish src/CableRoutePlanner.Android -c Release -p:ApplicationId="$PACKAGE" -p:GeodataDirectory="$GITHUB_WORKSPACE/artifacts/android-belarus" -o artifacts/publish
           mv artifacts/publish/*-Signed.apk artifacts/Forest-Belarus-PR89.apk
+          rm -rf artifacts/publish artifacts/android-belarus artifacts/belarus/elevation src/CableRoutePlanner.Android/obj/Release src/CableRoutePlanner.Android/bin/Release
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify artifacts/Forest-Belarus-PR89.apk
           python3 tools/check_apk_elevation.py artifacts/Forest-Belarus-PR89.apk --country
           python3 tools/check_apk_map.py artifacts/Forest-Belarus-PR89.apk --manifest artifacts/belarus/manifest.json --output artifacts/forest-map-integrity.json
           sha256sum artifacts/Forest-Belarus-PR89.apk >> "$GITHUB_STEP_SUMMARY"
-          rm -rf artifacts/publish artifacts/android-belarus src/CableRoutePlanner.Android/obj/Release src/CableRoutePlanner.Android/bin/Release
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
