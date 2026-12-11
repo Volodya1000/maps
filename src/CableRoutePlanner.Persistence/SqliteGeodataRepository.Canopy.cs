@@ -43,7 +43,8 @@ public sealed partial class SqliteGeodataRepository
                 if (_blockCache.TryAdd(key, decoded))
                 {
                     _blockOrder.Enqueue(key);
-                    if (_blockOrder.Count > 48)
+                    // Two byte planes per block; at most 16 MiB for the display/routing grids.
+                    if (_blockOrder.Count > 512)
                     {
                         _blockCache.Remove(_blockOrder.Dequeue());
                     }
@@ -58,6 +59,7 @@ public sealed partial class SqliteGeodataRepository
     {
         byte[] planes = ReadPlanes(payload);
         byte[] classes = new byte[BlockCells];
+        byte[] display = new byte[BlockCells];
         for (int row = 0; row < BlockSide; row++)
         {
             int required = MinimumValid(y * BlockSide + row);
@@ -69,10 +71,13 @@ public sealed partial class SqliteGeodataRepository
                 if (valid >= required)
                 {
                     classes[i] = crowns * 10 >= valid * 7 ? (byte)2 : (byte)1;
+                    display[i] = classes[i] == 2 ? (byte)4
+                        : crowns * 4 < valid ? (byte)1
+                        : crowns * 2 < valid ? (byte)2 : (byte)3;
                 }
             }
         }
-        return new(x, y, classes);
+        return new(x, y, classes) { DisplayClasses = display };
     }
 
     private static CanopySample? ReadBlockSample(SqliteConnection connection, GeoCoordinate coordinate)

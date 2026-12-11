@@ -313,11 +313,19 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             result.Add(routing && underpasses is not null ? AttachUnderpassRoof(feature, underpasses.Roofs) : feature);
         }
 
-        if (classifyCanopy && _packedCanopy && !lod.HasValue && !settlementsOnly && result.Any(feature => feature.Kind == TerrainKind.Forest))
+        if (classifyCanopy && _packedCanopy && (!lod.HasValue || (!routing && lod == 2))
+            && !settlementsOnly && result.Any(feature => feature.Kind == TerrainKind.Forest))
         {
             reader.Close();
+            List<CanopyBlock> blocks = ReadBlocks(connection, bounds, cancellationToken);
+            if (!routing)
+            {
+                // Display samples the grid directly; only routing builds exact vector obstacles.
+                return result.Select(feature => feature.Kind == TerrainKind.Forest
+                    ? feature with { CanopyBlocks = blocks } : feature).ToArray();
+            }
             ICanopyForestGeometry geometry = _canopyGeometry ?? throw new PlanningException("Обработчик лесного слоя не подключён.");
-            return geometry.Apply(result, ReadBlocks(connection, bounds, cancellationToken), bounds, routing, cancellationToken);
+            return geometry.Apply(result, blocks, bounds, routing, cancellationToken);
         }
         return result;
     }, cancellationToken);

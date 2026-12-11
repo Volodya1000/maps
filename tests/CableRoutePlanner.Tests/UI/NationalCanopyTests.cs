@@ -20,7 +20,7 @@ public sealed class NationalCanopyTests
         int x = 270010, y = 1080010;
         GeoCoordinate At(int column) => new((y + 0.5) / 20000, (column + 0.5) / 10000);
         Geometry woodland = GeometryFactory.Default.ToGeometry(new Envelope(27, 27.006, 54, 54.006));
-        using SqliteGeodataFixture fixture = new(new MapFeature(44, TerrainKind.Forest, woodland.AsBinary(), ""));
+        using SqliteGeodataFixture fixture = new([new MapFeature(44, TerrainKind.Forest, woodland.AsBinary(), "")], displayLod: 2);
         string database = Path.Combine(fixture.DirectoryPath, "geodata.sqlite");
         using (SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString()))
         {
@@ -36,6 +36,9 @@ public sealed class NationalCanopyTests
             SetDelta(first + 1, 1, 0);
             SetDelta(first + 2, -525, 0);
             SetDelta(first + 3, 0, -750);
+            SetDelta(first + 4, 200, 800);
+            SetDelta(first + 5, 200, 0);
+            SetDelta(first + 6, -400, -800);
             using MemoryStream buffer = new();
             using (ZLibStream compression = new(buffer, CompressionLevel.Fastest, leaveOpen: true))
             {
@@ -62,6 +65,14 @@ public sealed class NationalCanopyTests
         Assert.Equal(70, (await repository.ReadCanopyAsync(At(x + 1), default))!.CoverPercent);
         Assert.Equal(0, (await repository.ReadCanopyAsync(At(x + 2), default))!.CoverPercent);
         Assert.Null(await repository.ReadCanopyAsync(At(x + 3), default));
+        int sample = y % 128 * 128 + x % 128;
+        foreach (double resolution in new[] { 1d, 20d })
+        {
+            IReadOnlyList<MapFeature> display = await repository.QueryMapAsync(repository.Info.Bounds, resolution, default);
+            CanopyBlock displayed = Assert.Single(Assert.Single(display).CanopyBlocks);
+            byte[] bands = Assert.IsType<byte[]>(displayed.DisplayClasses);
+            Assert.Equal(new byte[] { 3, 4, 1, 0, 2, 3, 0 }, bands.AsSpan(sample, 7).ToArray());
+        }
         IReadOnlyList<MapFeature> route = await repository.QueryAsync(repository.Info.Bounds, default);
         Geometry dense = new WKBReader().Read(Assert.Single(route, f => f.Kind == TerrainKind.DenseForest).Wkb);
         Assert.False(dense.Covers(new Point(At(x).Longitude, At(x).Latitude)));

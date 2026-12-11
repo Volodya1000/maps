@@ -112,6 +112,10 @@ internal sealed class OfflineRasterTileProvider(ILayer layer, float pixelDensity
                 {
                     canvas.RestoreToCount(saveCount);
                     tile.ReleaseDrawResources();
+                    if (feature is CanopyRasterFeature && style is RasterStyle raster)
+                    {
+                        RasterStyleImages.Release(raster);
+                    }
                 }
             }
         }

@@ -8,6 +8,9 @@ public sealed record MapFeature(long Id, TerrainKind Kind, byte[] Wkb, string Na
     public RoadAttributes? RoadAttributes { get; init; }
     public ForestAttributes? ForestAttributes { get; init; }
 
+    /// <summary>Measured display bands on the original grid, clipped by this woodland's WKB.</summary>
+    public IReadOnlyList<CanopyBlock> CanopyBlocks { get; init; } = [];
+
     /// <summary>Original OSM woodland boundary drawn above the canopy colours.</summary>
     public byte[]? ForestOutlineWkb { get; init; }
 

@@ -398,7 +398,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         IReadOnlyList<MapFeature> features,
         CancellationToken cancellationToken,
         double metresPerPixel = 0,
-        bool includeAnnotations = true)
+        bool includeAnnotations = true,
+        MRect? canopyExtent = null)
     {
         var reader = new WKBReader();
         var transform = new MercatorTransformer();
@@ -446,6 +447,20 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             (TerrainKind Kind, IFeature Feature) prepared = (f.Kind, feature);
             return prepared;
         }).ToList();
+        MapFeature[] measuredForests = features.Where(feature => feature.CanopyBlocks.Count > 0).ToArray();
+        if (measuredForests.Length > 0)
+        {
+            Envelope bounds = transform.Transform(reader.Read(measuredForests[0].Wkb)).EnvelopeInternal;
+            MRect extent = canopyExtent ?? new MRect(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY);
+            terrain.Add((TerrainKind.OpenCanopyForest,
+                CanopyRasterizer.Create(measuredForests, extent, metresPerPixel, cancellationToken)));
+            foreach (MapFeature forest in measuredForests)
+            {
+                GeometryFeature outline = new(transform.Transform(reader.Read(forest.Wkb)).Boundary);
+                outline.Styles.Add(MapsuiStyleFactory.ForestOutline());
+                terrain.Add((TerrainKind.DenseForest, outline));
+            }
+        }
         foreach (MapFeature patch in features.Where(f => f.ForestOutlineWkb is not null))
         {
             cancellationToken.ThrowIfCancellationRequested();

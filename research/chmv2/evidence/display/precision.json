@@ -1,0 +1,43 @@
+{
+  "source_database_sha256": "f610d11a16d1dd10ec44b824cbc5ffee8feb99cd9606d13d7327bfdf55533a9f",
+  "source_tiles_sha256": {
+    "1203003110": "eb79eb85518f7b1d6c2e012d465dfba56954464b666c259be884dbe78f5ed9bf",
+    "1203003112": "e8b2a3f5422499cf5508d4646c2b6478bacaafedf516b0958578f47898ac08b4"
+  },
+  "measured_cells": 300000,
+  "measured_forest_cells": 56733,
+  "scope": "Minsk fixture, not a representative national or ground-truth sample",
+  "four_representatives_0_25_75_100": {
+    "mean_error_percentage_points": 3.6856361179128725,
+    "max_error_percentage_points": 25.0,
+    "false_blocked_cells": 4502,
+    "false_open_cells": 0
+  },
+  "integer_percent_floor": {
+    "mean_error_percentage_points": 0.24043757421534542,
+    "max_error_percentage_points": 0.9948979591836771,
+    "false_blocked_cells": 0,
+    "false_open_cells": 0
+  },
+  "spatial_coarsening": [
+    {
+      "step_multiplier": 2,
+      "mean_error_percentage_points": 3.8232886089764553,
+      "max_error_percentage_points": 28.698979591836732,
+      "false_blocked_cells": 1275,
+      "false_open_cells": 1737
+    },
+    {
+      "step_multiplier": 4,
+      "mean_error_percentage_points": 7.851675798683917,
+      "max_error_percentage_points": 64.58067602040816,
+      "false_blocked_cells": 1979,
+      "false_open_cells": 4304
+    }
+  ],
+  "compressed_block_payload_bytes": {
+    "exact_counts_zlib": 163071,
+    "four_bands_plus_validity_zlib": 26210,
+    "integer_percent_zlib": 98217
+  }
+}

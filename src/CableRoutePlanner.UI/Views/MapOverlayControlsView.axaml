@@ -86,6 +86,8 @@
                 <StackPanel Spacing="2">
                     <TextBlock Classes="forest-caption" Text="Лес в центре карты" />
                     <TextBlock Text="{Binding Canopy}" />
+                    <TextBlock Classes="forest-caption" Text="Светлее — реже · темнее — гуще"
+                               ToolTip.Tip="Покрытие кронами: менее 25%, 25–50%, 50–70%, от 70%. Тёмный участок маршрут обходит." />
                 </StackPanel>
             </Border>
             <Button

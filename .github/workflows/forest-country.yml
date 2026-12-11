@@ -47,7 +47,13 @@ jobs:
           }
           while read -r run sha; do
             git cat-file -e "$sha^{commit}" 2>/dev/null || continue
-            git diff --quiet "$sha" "$PR_HEAD" -- . ':(exclude).github/workflows/forest-country.yml' || continue
+            # Reader, UI and test changes do not change the measured country database.
+            # Reuse only when every preparation input and the recipe are identical.
+            git diff --quiet "$sha" "$PR_HEAD" -- \
+              research/chmv2/country research/chmv2/prepare.py research/chmv2/config.json \
+              research/chmv2/forest_package.py research/chmv2/forest_polygons.py \
+              research/chmv2/pyproject.toml research/chmv2/uv.lock \
+              tools/GeodataPreparation .github/actions/country-data || continue
             diff -q <(recipe "$sha") <(recipe "$PR_HEAD") >/dev/null || continue
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e \
               --arg base "$PR_BASE" --argjson pr "$PR_NUMBER" \
@@ -119,6 +125,7 @@ jobs:
           gzip -dk artifacts/belarus/geodata.sqlite.gz
           dotnet build tools/CableRoutePlanner.Verify -c Release
           python3 research/chmv2/country/verify_routes.py artifacts/belarus
+          python3 research/chmv2/run_display_benchmark.py artifacts/belarus artifacts/forest-country-display --country
           rm artifacts/belarus/geodata.sqlite
       - name: Package and verify the same database for Android
         run: |
@@ -141,6 +148,7 @@ jobs:
           path: |
             artifacts/forest-map-integrity.json
             artifacts/forest-routes/
+            artifacts/forest-country-display/
       - uses: actions/upload-artifact@v7
         with:
           path: artifacts/Forest-Belarus-PR89.apk
