@@ -23,6 +23,8 @@ public sealed record UnderpassTopology(long NetworkId, IReadOnlyList<long> NodeI
 /// <summary>A mapped operating subway station, independent of routing terrain.</summary>
 public sealed record MetroStation(long OsmId, string Name, GeoCoordinate Coordinate);
 
+public sealed record RouteExample(string Name, GeoCoordinate Start, GeoCoordinate End);
+
 public sealed record DataPackageInfo(
     string RegionId,
     GeoBounds Bounds,
@@ -31,6 +33,10 @@ public sealed record DataPackageInfo(
     string Status,
     GeoCoverage? Coverage = null)
 {
+    public IReadOnlyList<RouteExample> Examples { get; init; } = [];
+
+    public bool HasCanopySamples { get; init; }
+
     public bool Contains(GeoCoordinate coordinate) => Bounds.Contains(coordinate)
         && (Coverage?.Contains(coordinate) ?? true);
 }
@@ -38,6 +44,9 @@ public sealed record DataPackageInfo(
 public interface IGeodataRepository
 {
     DataPackageInfo Info { get; }
+
+    Task<CanopySample?> ReadCanopyAsync(GeoCoordinate coordinate, CancellationToken cancellationToken) =>
+        Task.FromResult<CanopySample?>(null);
 
     Task<IReadOnlyList<MetroStation>> QueryMetroStationsAsync(
         GeoBounds bounds, CancellationToken cancellationToken) =>

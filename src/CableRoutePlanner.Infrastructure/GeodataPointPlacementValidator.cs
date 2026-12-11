@@ -109,6 +109,7 @@ public sealed class GeodataPointPlacementValidator(IGeodataRepository geodata) :
 
     private static string TerrainName(TerrainKind terrain) => terrain switch
     {
+        TerrainKind.DenseForest => "густого леса",
         TerrainKind.Building => "здания",
         TerrainKind.Lake => "озера",
         TerrainKind.Marsh => "болота",

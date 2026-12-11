@@ -1,0 +1,77 @@
+name: Minsk forest experiment APK
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/forest-experiment.yml'
+      - 'research/chmv2/forest_*.py'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+jobs:
+  experiment:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 89
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.13.9'
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - run: dotnet workload install android --skip-manifest-update
+      - name: Prepare verified offline Minsk forest package
+        run: |
+          mkdir -p artifacts/source
+          base=https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3
+          for tile in 1203003110 1203003112; do
+            curl -fLsS --retry 3 "$base/chm/$tile.tif" -o "artifacts/source/$tile.tif"
+          done
+          uv run --project research/chmv2 --locked python research/chmv2/forest_package.py \
+            samples/real-geodata-fixtures/minsk artifacts/source artifacts/forest-minsk
+      - name: Build and verify the signed forest APK
+        run: |
+          dotnet publish src/CableRoutePlanner.Android -c Release -p:ApplicationId=by.cablerouteplanner.forest89.r${{ github.run_id }}a${{ github.run_attempt }} \
+            -p:GeodataDirectory="$GITHUB_WORKSPACE/artifacts/forest-minsk" -o artifacts/publish
+          cp artifacts/publish/*-Signed.apk artifacts/Forest-Minsk-PR89.apk
+          android_tools="$ANDROID_HOME/build-tools/34.0.0"
+          "$android_tools/apksigner" verify artifacts/Forest-Minsk-PR89.apk
+          "$android_tools/aapt" dump permissions artifacts/Forest-Minsk-PR89.apk > artifacts/permissions.txt
+          if grep -Fq android.permission.INTERNET artifacts/permissions.txt; then exit 1; fi
+          unzip -p artifacts/Forest-Minsk-PR89.apk assets/Data/geodata.sqlite | cmp artifacts/forest-minsk/geodata.sqlite -
+          sha256sum artifacts/Forest-Minsk-PR89.apk >> "$GITHUB_STEP_SUMMARY"
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch the experimental APK twice
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: >-
+            python3 tools/android_smoke.py --apk artifacts/Forest-Minsk-PR89.apk
+            --package by.cablerouteplanner.forest89.r${{ github.run_id }}a${{ github.run_attempt }}
+            --output artifacts/forest-smoke --launches 2 --wait-map-ready --settle-seconds 180
+      - uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/Forest-Minsk-PR89.apk
+          archive: false
+          if-no-files-found: error

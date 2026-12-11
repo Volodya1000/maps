@@ -20,4 +20,6 @@ TerrainKind = Literal[
     "Railway",
     "RailwayBridge",
     "RailwayTunnel",
+    "DenseForest",
+    "OpenCanopyForest",
 ]

@@ -24,6 +24,9 @@ public sealed class MapInformationPresenter : ReactiveObject
     private string _distance = "—";
     private double _barWidth;
 
+    private string? _canopy;
+    public string? Canopy { get => _canopy; private set => this.RaiseAndSetIfChanged(ref _canopy, value); }
+
     public string Coordinates { get => _coordinates; private set => this.RaiseAndSetIfChanged(ref _coordinates, value); }
     public string Elevation { get => _elevation; private set => this.RaiseAndSetIfChanged(ref _elevation, value); }
     public string ElevationDescription { get => _elevationDescription; private set => this.RaiseAndSetIfChanged(ref _elevationDescription, value); }
@@ -32,7 +35,7 @@ public sealed class MapInformationPresenter : ReactiveObject
     public string Distance { get => _distance; private set => this.RaiseAndSetIfChanged(ref _distance, value); }
     public double BarWidth { get => _barWidth; private set => this.RaiseAndSetIfChanged(ref _barWidth, value); }
 
-    public IDisposable Bind(IObservable<MapViewportState> states, Navigator navigator, IElevationProvider? elevations)
+    public IDisposable Bind(IObservable<MapViewportState> states, Navigator navigator, IElevationProvider? elevations, IGeodataRepository? geodata = null)
     {
         CompositeDisposable lifetime = new();
         states.Subscribe(state => Update(state, navigator)).DisposeWith(lifetime);
@@ -44,7 +47,28 @@ public sealed class MapInformationPresenter : ReactiveObject
             .Switch()
             .Subscribe(SetElevation)
             .DisposeWith(lifetime);
+        if (geodata?.Info.HasCanopySamples == true)
+        {
+            states.Select(Center).DistinctUntilChanged()
+                .Do(_ => Canopy = null)
+                .Select(center => Observable.FromAsync(token => geodata.ReadCanopyAsync(center, token))
+                    .DelaySubscription(TimeSpan.FromMilliseconds(200))
+                    .Select(DescribeCanopy)
+                    .Catch<string?, Exception>(error => Observable.Return<string?>("Ошибка чтения слоя крон · " + error.Message))
+                    .ObserveOn(RxApp.MainThreadScheduler))
+                .Switch().Subscribe(value => Canopy = value).DisposeWith(lifetime);
+        }
         return lifetime;
+    }
+
+    private static string? DescribeCanopy(CanopySample? sample)
+    {
+        if (sample is null)
+        {
+            return null;
+        }
+        string cover = $"Кроны ≥2 м в центре · окно 20 м · {sample.CoverPercent:0.#}%";
+        return sample.MeanHeightMetres is { } height ? $"{cover}\nСредняя высота крон · {height:0.#} м" : cover;
     }
 
     private void Update(MapViewportState state, Navigator navigator)

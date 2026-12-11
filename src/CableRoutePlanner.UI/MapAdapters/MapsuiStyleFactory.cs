@@ -25,7 +25,7 @@ internal static class MapsuiStyleFactory
 
     public static int DrawingOrder(TerrainKind kind) => kind switch
     {
-        TerrainKind.Forest or TerrainKind.Field or TerrainKind.Marsh => 0,
+        TerrainKind.DenseForest or TerrainKind.OpenCanopyForest or TerrainKind.Forest or TerrainKind.Field or TerrainKind.Marsh => 0,
         TerrainKind.Lake or TerrainKind.River => 1,
         TerrainKind.Building => 2,
         TerrainKind.Clearing => 3,
@@ -109,6 +109,8 @@ internal static class MapsuiStyleFactory
         }
         Color color = kind switch
         {
+            TerrainKind.DenseForest => new Color(78, 132, 93),
+            TerrainKind.OpenCanopyForest => new Color(200, 226, 164),
             TerrainKind.Forest => new Color(188, 214, 176),
             TerrainKind.Field => new Color(231, 224, 179),
             TerrainKind.Lake or TerrainKind.River => new Color(151, 196, 218),

@@ -18,5 +18,7 @@ public enum TerrainKind
     PedestrianUnderpassCandidate,
     Railway,
     RailwayBridge,
-    RailwayTunnel
+    RailwayTunnel,
+    DenseForest,
+    OpenCanopyForest
 }

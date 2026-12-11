@@ -2,6 +2,7 @@
     x:Class="CableRoutePlanner.UI.Views.MapView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="using:CableRoutePlanner.Application"
     xmlns:controls="using:CableRoutePlanner.UI.Controls"
     xmlns:local="using:CableRoutePlanner.UI.Views"
     xmlns:maps="clr-namespace:Mapsui.UI.Avalonia;assembly=Mapsui.UI.Avalonia"
@@ -18,6 +19,8 @@
             Grid.Column="0">
             <maps:MapControl
                 x:Name="MapControl" />
+            <Border x:Name="CanopyCrosshair" Classes="canopy-crosshair" IsVisible="False" IsHitTestVisible="False"
+                    AutomationProperties.Name="Центр измерения крон" />
             <local:MapOverlayControlsView
                 x:Name="MapOverlay"
                 DataContext="{Binding}" />
@@ -57,6 +60,14 @@
                                             <Button Command="{Binding CopyCoordinates}" Content="{Binding CopyPointText}" />
                                             <Button Command="{Binding ClearPoints}" Content="Очистить" />
                                         </WrapPanel>
+                                        <ItemsControl ItemsSource="{Binding DataInfo.Examples}" IsVisible="{Binding DataInfo.HasCanopySamples}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="app:RouteExample">
+                                                    <Button Content="{Binding Name}" CommandParameter="{Binding}"
+                                                            Command="{Binding $parent[local:MapView].ViewModel.LoadExample}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                         <Expander x:Name="ManualCoordinates" Header="Ввести координаты">
                                             <StackPanel Spacing="6">
                                                 <TextBox Text="{Binding LatitudeText}" Watermark="Широта, например 53.944" />

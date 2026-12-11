@@ -60,7 +60,7 @@ internal static class ForestMapLabels
         MercatorTransformer transform = new();
         Geometry? geographicCoverage = package is null ? null : CoverageGeometry(package);
         Geometry? coverage = geographicCoverage is null ? null : transform.Transform(geographicCoverage);
-        foreach (MapFeature feature in features.Where(feature => feature.Kind == TerrainKind.Forest))
+        foreach (MapFeature feature in features.Where(feature => feature.Kind is TerrainKind.Forest or TerrainKind.DenseForest or TerrainKind.OpenCanopyForest))
         {
             cancellationToken.ThrowIfCancellationRequested();
             string? text = feature.ForestAttributes?.LeafType switch

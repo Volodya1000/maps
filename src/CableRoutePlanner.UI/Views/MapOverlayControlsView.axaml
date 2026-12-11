@@ -29,6 +29,8 @@
                         <TextBlock Classes="map-information-text" Text="{Binding Elevation}"
                                    AutomationProperties.HelpText="{Binding ElevationDescription}" />
                     </StackPanel>
+                    <TextBlock Classes="map-information-text" Text="{Binding Canopy}"
+                               IsVisible="{Binding Canopy, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" TextAlignment="Center" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                         <TextBlock Classes="map-information-text" Text="{Binding Scale}"
                                    AutomationProperties.HelpText="Приблизительный масштаб в центре, условные 96 dpi; физический экран не калиброван" />

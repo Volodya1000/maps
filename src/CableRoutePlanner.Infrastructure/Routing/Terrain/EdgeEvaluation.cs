@@ -17,6 +17,8 @@ internal sealed record EdgeEvaluation(
     int GasRoadCrossings,
     bool PreferGas)
 {
+    public double OpenCanopyForest { get; init; }
+
     public double Cost(CostProfile profile) => RouteCostCalculator.Calculate(
         new SegmentTerrainFacts(
             Length,

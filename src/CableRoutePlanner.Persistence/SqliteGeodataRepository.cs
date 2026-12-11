@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CableRoutePlanner.Application;
@@ -95,8 +96,39 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         {
             throw new PlanningException("В пакете отсутствует заявленная таблица forest_attributes.");
         }
+        if (root.TryGetProperty("canopy_grid_version", out JsonElement canopyVersion))
+        {
+            if (!canopyVersion.TryGetInt32(out int version) || version != 1 || !_tables.Value.Contains("canopy_samples"))
+            {
+                throw new PlanningException("Некорректное описание слоя крон CHMv2.");
+            }
+            Info = Info with { HasCanopySamples = true, Examples = ReadExamples(root) };
+        }
         _underpasses = new(ReadUnderpasses);
         _overview = new(ReadOverview);
+    }
+
+    private ReadOnlyCollection<RouteExample> ReadExamples(JsonElement root)
+    {
+        List<RouteExample> result = [];
+        if (!root.TryGetProperty("route_examples", out JsonElement routes))
+        {
+            return result.AsReadOnly();
+        }
+        foreach (JsonElement route in routes.EnumerateArray())
+        {
+            string? name = route.GetProperty("name").GetString();
+            GeoCoordinate start = ReadPoint(route.GetProperty("start"));
+            GeoCoordinate end = ReadPoint(route.GetProperty("end"));
+            if (string.IsNullOrWhiteSpace(name) || !Info.Contains(start) || !Info.Contains(end) || start == end)
+            {
+                throw new PlanningException($"Недопустимый пример маршрута «{name}» ({start} — {end}).");
+            }
+            result.Add(new(name, start, end));
+        }
+        return result.AsReadOnly();
+
+        static GeoCoordinate ReadPoint(JsonElement point) => new(point[1].GetDouble(), point[0].GetDouble());
     }
 
     private static GeoCoverage ReadCoverage(JsonElement boundary)
@@ -236,7 +268,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
                 underpasses?.Roads.GetValueOrDefault(featureId)?.AsReadOnly(), underpasses?.Topology.GetValueOrDefault(featureId))
             {
                 WaterCrossingWkb = reader.IsDBNull(5) ? null : (byte[])reader[5],
-                ForestAttributes = kind == TerrainKind.Forest && !reader.IsDBNull(6)
+                ForestAttributes = kind is (TerrainKind.Forest or TerrainKind.DenseForest or TerrainKind.OpenCanopyForest) && !reader.IsDBNull(6)
                     ? new(ReadForestLeafType(reader.GetInt32(6)), reader.GetString(7)) : null
             };
             result.Add(routing && underpasses is not null ? AttachUnderpassRoof(feature, underpasses.Roofs) : feature);
@@ -244,6 +276,37 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
 
         return result;
     }, cancellationToken);
+
+    public Task<CanopySample?> ReadCanopyAsync(GeoCoordinate coordinate, CancellationToken cancellationToken)
+    {
+        if (!Info.HasCanopySamples || !Info.Contains(coordinate))
+        {
+            return Task.FromResult<CanopySample?>(null);
+        }
+        return Task.Run<CanopySample?>(() =>
+        {
+            using SqliteConnection connection = new(_connectionString);
+            connection.Open();
+            using SqliteCommand command = connection.CreateCommand();
+            // Format v1 stores 1/10000 degree longitude by 1/20000 degree latitude cells.
+            command.CommandText = "SELECT valid,crowns,height_sum FROM canopy_samples WHERE x=$x AND y=$y";
+            command.Parameters.AddWithValue("$x", (int)Math.Floor(coordinate.Longitude * 10000));
+            command.Parameters.AddWithValue("$y", (int)Math.Floor(coordinate.Latitude * 20000));
+            using SqliteDataReader reader = command.ExecuteReader();
+            if (!reader.Read())
+            {
+                return null;
+            }
+            int valid = reader.GetInt32(0);
+            int crowns = reader.GetInt32(1);
+            int heightSum = reader.GetInt32(2);
+            if (valid <= 0 || crowns < 0 || crowns > valid || heightSum < 2 * (long)crowns || (crowns == 0 && heightSum != 0))
+            {
+                throw new InvalidDataException($"canopy_samples: valid={valid}, crowns={crowns}, height_sum={heightSum}");
+            }
+            return new CanopySample(100d * crowns / valid, crowns == 0 ? null : (double)heightSum / crowns);
+        }, cancellationToken);
+    }
 
     private static ForestLeafType ReadForestLeafType(int value) => value switch
     {

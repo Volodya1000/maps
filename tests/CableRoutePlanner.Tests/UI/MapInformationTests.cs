@@ -21,6 +21,38 @@ namespace CableRoutePlanner.Tests;
 public sealed class MapInformationTests
 {
     [AvaloniaFact]
+    public async Task CanopyInformationShowsMeasuredZeroAndHidesMissingValuesAfterPanning()
+    {
+        using Subject<MapViewportState> states = new();
+        MapInformationPresenter information = new();
+        using IDisposable binding = information.Bind(states, new Navigator(), null, new CanopyData());
+        states.OnNext(State(10, 20, 8));
+        await WaitAsync(() => information.Canopy?.Contains("75%", StringComparison.Ordinal) == true);
+        Assert.Contains("12 м", information.Canopy, StringComparison.Ordinal);
+        states.OnNext(State(10, 21, 8));
+        await WaitAsync(() => information.Canopy?.Contains("0%", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain("высота", information.Canopy, StringComparison.OrdinalIgnoreCase);
+        states.OnNext(State(10, 22, 8));
+        Assert.Null(information.Canopy);
+    }
+
+    private sealed class CanopyData : IGeodataRepository
+    {
+        public DataPackageInfo Info { get; } = new("test", new(18, 8, 23, 12), "", false, "") { HasCanopySamples = true };
+
+        public Task<CanopySample?> ReadCanopyAsync(GeoCoordinate coordinate, CancellationToken cancellationToken) =>
+            Task.FromResult<CanopySample?>(coordinate.Longitude switch
+            {
+                < 20.5 => new(75, 12),
+                < 21.5 => new(0, null),
+                _ => null
+            });
+
+        public Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MapFeature>>([]);
+    }
+
+    [AvaloniaFact]
     public void CameraInformationUsesGroundDistanceAndActualNavigatorMaximum()
     {
         using Subject<MapViewportState> states = new();

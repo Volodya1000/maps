@@ -16,6 +16,8 @@ internal sealed class TerrainContribution
 {
     public double Forest;
 
+    public double OpenCanopyForest;
+
     public double Field;
 
     public double Clearing;
@@ -79,10 +81,12 @@ internal sealed class TerrainRules
 
     private static readonly ITerrainRule[] Defaults =
     [
+        new TraversalOnlyRule(TerrainKind.DenseForest),
         new TraversalOnlyRule(TerrainKind.Marsh),
         new TraversalOnlyRule(TerrainKind.Lake),
         new TraversalOnlyRule(TerrainKind.River),
         new TraversalOnlyRule(TerrainKind.Building),
+        new LengthTerrainRule(TerrainKind.OpenCanopyForest, (length, contribution) => contribution.OpenCanopyForest += length),
         new LengthTerrainRule(TerrainKind.Forest, (length, contribution) => contribution.Forest += length),
         new LengthTerrainRule(TerrainKind.Field, (length, contribution) => contribution.Field += length),
         new LengthTerrainRule(TerrainKind.Clearing, (length, contribution) => contribution.Clearing += length),

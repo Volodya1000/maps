@@ -50,7 +50,7 @@ internal sealed class RouteAlternativeBuilder(
             EdgeEvaluation edge = evaluator.Evaluate(route[i - 1], route[i])
                 ?? throw new PlanningException("Маршрут не прошёл проверку препятствий.");
             length += edge.Length;
-            forest += edge.Forest;
+            forest += Math.Min(edge.Length, edge.Forest + edge.OpenCanopyForest);
             field += edge.Field;
             cost += edge.Cost(profile);
             roads.UnionWith(edge.Roads);

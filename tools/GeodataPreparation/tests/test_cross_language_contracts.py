@@ -13,8 +13,11 @@ from contextlib import closing
 from pathlib import Path
 from typing import get_args
 
+import numpy as np
+from affine import Affine
 from shapely.geometry import box, mapping
 
+from research.chmv2.forest_polygons import split_forests
 from tools.GeodataPreparation.terrain_kinds import TerrainKind
 from tools.GeodataPreparation.tests.test_forest_attributes import write_forests
 from tools.split_android_map import split_package
@@ -594,6 +597,25 @@ class CrossLanguageContracts(unittest.TestCase):
         )
         v1 = self.inspect(legacy)
         produced = {feature["kind"] for feature in v3["features"] + v1["features"]}
+        # CHMv2 classes require measured canopies. Plain OSM must never emit either class.
+        canopy_kinds = {"DenseForest", "OpenCanopyForest"}
+        self.assertTrue(produced.isdisjoint(canopy_kinds))
+        canopy = self.folder / "canopy"
+        shutil.copytree(legacy, canopy)
+        database = canopy / "geodata.sqlite"
+        with closing(sqlite3.connect(database)) as connection, connection:
+            split_forests(
+                connection,
+                np.array([[2, 0]], dtype=np.uint8),
+                Affine(0.0001, 0, 27.005, 0, -0.0002, 54.0052),
+            )
+        manifest_path = canopy / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest))
+        measured = {feature["kind"] for feature in self.inspect(canopy)["features"]}
+        self.assertEqual(measured - produced, canopy_kinds)
+        produced |= measured
         self.assertEqual(produced, set(v3["terrainKinds"]))
         self.assertEqual(set(get_args(TerrainKind)), produced)
         self.assertEqual(v1["schemaVersion"], 1)

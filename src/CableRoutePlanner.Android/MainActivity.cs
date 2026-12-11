@@ -17,6 +17,7 @@ namespace CableRoutePlanner.Android;
     Label = "Кабельные маршруты",
     Theme = "@style/CableRoutePlannerTheme",
     MainLauncher = true,
+    LaunchMode = LaunchMode.SingleTop,
     Exported = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
 public sealed class MainActivity : AvaloniaMainActivity<PlannerApplication>
