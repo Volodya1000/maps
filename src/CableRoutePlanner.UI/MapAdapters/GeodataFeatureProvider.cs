@@ -40,7 +40,8 @@ internal sealed class GeodataFeatureProvider(IGeodataRepository geodata) : IProv
             features,
             CancellationToken.None,
             fetchInfo.Resolution,
-            includeAnnotations: false);
+            includeAnnotations: false,
+            canopyExtent: extent, directTile: true);
         if (prepared.Length > 0 && Interlocked.Exchange(ref _readyAnnounced, 1) == 0)
         {
             Console.WriteLine($"CRP_STARTUP stage=first-map-features elapsedMs={stopwatch.ElapsedMilliseconds}");

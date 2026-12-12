@@ -11,12 +11,14 @@ public static class PersistenceServiceCollectionExtensions
         string settingsPath,
         string? elevationTemporaryDirectory = null)
     {
-        services.AddSingleton<IGeodataRepository>(_ => new SqliteGeodataRepository(dataDirectory));
+        services.AddSingleton<IGeodataRepository>(provider => new SqliteGeodataRepository(dataDirectory, provider.GetService<ICanopyForestGeometry>()));
         services.AddSingleton<IPlaceSearch>(_ => new SqlitePlaceSearch(dataDirectory));
         services.AddSingleton<IElevationProvider>(_ => File.Exists(Path.Combine(dataDirectory, "elevation", "index.json"))
             ? new TiledElevationProvider(dataDirectory, elevationTemporaryDirectory)
             : new SqliteElevationProvider(dataDirectory, elevationTemporaryDirectory));
         services.AddSingleton<ISettingsStore>(_ => new JsonSettingsStore(settingsPath));
+        services.AddSingleton<IForestDisplaySettings>(_ => new JsonForestDisplaySettings(
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settingsPath))!, "forest-display.json")));
         services.AddSingleton<ILocationPreferencesStore>(_ => new JsonLocationPreferencesStore(
             Path.Combine(dataDirectory, "location-settings.json")));
         services.AddSingleton<ITrackingSessionStore>(_ => new JsonTrackingSessionStore(

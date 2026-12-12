@@ -15,6 +15,23 @@ namespace CableRoutePlanner.Tests;
 public sealed class TileTransitionTests
 {
     [Fact]
+    public void UnmeasuredCachedParentDoesNotCoverTheColouredPreview()
+    {
+        using FadingTileRenderFetchStrategy strategy = new() { HasCanopyPreview = true };
+        using MemoryCache<IFeature?> cache = new(8, 16);
+        GlobalSphericalMercator schema = new();
+        (double x, double y) = SphericalMercator.FromLonLat(27.948, 54.289);
+        Extent centre = new(x, y, x + 1, y + 1);
+        TileInfo parent = Assert.Single(schema.GetTileInfos(centre, 11));
+        TileInfo detail = Assert.Single(schema.GetTileInfos(centre, 12));
+        cache.Add(parent.Index, Raster(parent, SKColors.LightGreen));
+        Assert.Empty(strategy.Get(Rect(centre), schema.Resolutions[12].UnitsPerPixel, schema, cache));
+        cache.Add(detail.Index, Raster(detail, SKColors.DarkGreen));
+        IFeature fallback = Assert.Single(strategy.Get(Rect(centre), schema.Resolutions[13].UnitsPerPixel, schema, cache));
+        Assert.Equal(detail.Extent.Width, fallback.Extent!.Width);
+    }
+
+    [Fact]
     public void MissingOverviewUsesFourCachedChildrenUntilItsOwnTileIsReady()
     {
         using var strategy = new FadingTileRenderFetchStrategy();

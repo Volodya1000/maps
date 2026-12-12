@@ -24,6 +24,9 @@ public sealed class MapInformationPresenter : ReactiveObject
     private string _distance = "—";
     private double _barWidth;
 
+    private string? _canopy;
+    public string? Canopy { get => _canopy; private set => this.RaiseAndSetIfChanged(ref _canopy, value); }
+
     public string Coordinates { get => _coordinates; private set => this.RaiseAndSetIfChanged(ref _coordinates, value); }
     public string Elevation { get => _elevation; private set => this.RaiseAndSetIfChanged(ref _elevation, value); }
     public string ElevationDescription { get => _elevationDescription; private set => this.RaiseAndSetIfChanged(ref _elevationDescription, value); }
@@ -32,7 +35,7 @@ public sealed class MapInformationPresenter : ReactiveObject
     public string Distance { get => _distance; private set => this.RaiseAndSetIfChanged(ref _distance, value); }
     public double BarWidth { get => _barWidth; private set => this.RaiseAndSetIfChanged(ref _barWidth, value); }
 
-    public IDisposable Bind(IObservable<MapViewportState> states, Navigator navigator, IElevationProvider? elevations)
+    public IDisposable Bind(IObservable<MapViewportState> states, Navigator navigator, IElevationProvider? elevations, IGeodataRepository? geodata = null)
     {
         CompositeDisposable lifetime = new();
         states.Subscribe(state => Update(state, navigator)).DisposeWith(lifetime);
@@ -44,6 +47,18 @@ public sealed class MapInformationPresenter : ReactiveObject
             .Switch()
             .Subscribe(SetElevation)
             .DisposeWith(lifetime);
+        Canopy = null;
+        if (geodata?.Info.HasCanopySamples == true)
+        {
+            states.Select(state => (Center: Center(state), state.Resolution)).DistinctUntilChanged()
+                .Do(_ => Canopy = null)
+                .Select(view => Observable.FromAsync(token => ForestMapInspector.ReadAsync(geodata, view.Center, view.Resolution, token))
+                    .DelaySubscription(TimeSpan.FromMilliseconds(200))
+                    .Select(sample => sample is null ? null : $"Под кронами {sample.CoverPercent:0.#}%")
+                    .Catch<string?, Exception>(error => Observable.Return<string?>("Ошибка чтения слоя крон · " + error.Message))
+                    .ObserveOn(RxApp.MainThreadScheduler))
+                .Switch().Subscribe(value => Canopy = value).DisposeWith(lifetime);
+        }
         return lifetime;
     }
 

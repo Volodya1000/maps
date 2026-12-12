@@ -36,7 +36,7 @@ internal static class StartupBenchmark
             name => File.OpenRead(Path.Combine(assets, name)), new ConsoleProgress(stopwatch), default);
         double preparationMs = stopwatch.Elapsed.TotalMilliseconds;
         stopwatch.Restart();
-        SqliteGeodataRepository repository = new(installed);
+        SqliteGeodataRepository repository = new(installed, new CableRoutePlanner.Infrastructure.Forests.CanopyForestGeometry());
         double repositoryMs = stopwatch.Elapsed.TotalMilliseconds;
         // DEM is measured when supplied, using the same installers and order as
         // Android. UI/rendering are excluded. Each invocation is a new process.

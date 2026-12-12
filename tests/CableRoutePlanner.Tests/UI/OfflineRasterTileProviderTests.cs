@@ -45,6 +45,19 @@ public sealed class OfflineRasterTileProviderTests
     }
 
     [Fact]
+    public async Task HighDensityTileRendersForestBoundariesAtScreenResolution()
+    {
+        TileInfo tile = TileAt(15);
+        using MemoryLayer layer = CreateLayer(tile);
+        OfflineRasterTileProvider provider = new(layer, pixelDensity: 2);
+        using SKBitmap bitmap = SKBitmap.Decode(Assert.IsType<byte[]>(await provider.GetTileAsync(tile)));
+        Assert.Equal(512, bitmap.Width);
+        Assert.Equal(512, bitmap.Height);
+        Assert.Equal(new SKColor(188, 214, 176), bitmap.GetPixel(60, 60));
+        Assert.Equal(new SKColor(244, 242, 233), bitmap.GetPixel(160, 160));
+    }
+
+    [Fact]
     public async Task BackgroundTileCompletesWhileScreenHoldsTheMapsuiIterator()
     {
         TileInfo tile = TileAt(18);

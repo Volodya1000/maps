@@ -17,12 +17,16 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
     private readonly BottomSheetController _sheet = new();
     private readonly Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> _adapterFactory;
     private readonly IElevationProvider? _elevations;
+    private readonly IGeodataRepository? _geodata;
+    private readonly SettingsViewModel? _settings;
     private readonly MapInformationPresenter _information = new();
 
-    public MapView(Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> adapterFactory, IElevationProvider? elevations = null)
+    public MapView(Func<Mapsui.UI.Avalonia.MapControl, GeoBounds, IMapAdapter> adapterFactory, IElevationProvider? elevations = null, IGeodataRepository? geodata = null, SettingsViewModel? settings = null)
     {
         _adapterFactory = adapterFactory;
         _elevations = elevations;
+        _geodata = geodata;
+        _settings = settings;
         InitializeComponent();
         MapOverlay.SetInformation(_information);
         this.WhenActivated(Activate);
@@ -35,7 +39,9 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         // Detach subscriptions and cancel their tasks before disposing the adapter.
         CompositeDisposable bindings = new CompositeDisposable().DisposeWith(lifetime);
         IMapAdapter adapter = _adapterFactory(MapControl, viewModel.DataInfo.Bounds).DisposeWith(lifetime);
-        _information.Bind(adapter.ViewportStateChangedStream, MapControl.Map.Navigator, _elevations).DisposeWith(bindings);
+        bool inspectForest = _settings?.ShowForestInformation ?? true;
+        CanopyCrosshair.IsVisible = inspectForest && _geodata?.Info.HasCanopySamples == true;
+        _information.Bind(adapter.ViewportStateChangedStream, MapControl.Map.Navigator, _elevations, inspectForest ? _geodata : null).DisposeWith(bindings);
         adapter.ViewportStateChangedStream
             .Subscribe(state => viewModel.UpdateViewportState(state))
             .DisposeWith(bindings);

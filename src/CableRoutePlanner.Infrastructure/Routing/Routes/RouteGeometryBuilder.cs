@@ -70,12 +70,18 @@ internal sealed class RouteGeometryBuilder
                 && profile.Forest == 0
                 && profile.Field == 0
                 && profile.RoadCrossingMetres == 0;
+            List<Coordinate>? boundary = direct is null && _evaluator.Terrain.HasDenseForest
+                ? ForestBoundaryDetour.Find(_evaluator, start, end, profile, _postProcessor.LoadedBounds, ct) : null;
             List<Coordinate> part;
             if (lengthOnlyProfile && direct is not null)
             {
                 part = [start, end];
                 RoutingLog.LegSearchLog(_logger, _calculationId, profile.Name, leg, null, false, 0,
                     Edges.EvaluationCount, true);
+            }
+            else if (boundary is not null)
+            {
+                part = boundary;
             }
             else
             {
@@ -137,7 +143,7 @@ internal sealed class RouteGeometryBuilder
             }
             // Smooth the grid path first, then impose the mapped bridge alignment.
             // The latter remains part of the engineering geometry and is not collapsed.
-            part = _postProcessor.AlignBridgeCrossings(_postProcessor.SimplifyPath(part, profile), profile);
+            part = _postProcessor.AlignBridgeCrossings(boundary ?? _postProcessor.SimplifyPath(part, profile), profile);
             if (route.Count > 0)
             {
                 part.RemoveAt(0);

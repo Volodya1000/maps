@@ -1,0 +1,1720 @@
+{
+  "attribution": "Meta and World Resources Institute (WRI), 2026, CHMv2; CC BY 4.0; source imagery for CHM © 2016 Vantor. Derived analysis; registry accessed 2026-12-10. https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+  "tiles": [
+    {
+      "region": "central",
+      "tile": "1203003110",
+      "bytes": 173868756,
+      "sha256": "eb79eb85518f7b1d6c2e012d465dfba56954464b666c259be884dbe78f5ed9bf",
+      "shape": [
+        32768,
+        32768
+      ],
+      "crs": "EPSG:3857",
+      "dtype": [
+        "uint8"
+      ],
+      "nodata": null,
+      "compression": "Compression.deflate",
+      "blocks": [
+        [
+          512,
+          512
+        ]
+      ],
+      "projected_step_m": 1.194328566955889,
+      "mask_flags": [
+        [
+          "per_dataset"
+        ]
+      ],
+      "image_structure": {
+        "LAYOUT": "COG",
+        "COMPRESSION": "DEFLATE",
+        "INTERLEAVE": "BAND"
+      },
+      "overviews": [
+        2,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "valid_pixels_declared": 1073741824,
+      "valid_fraction_declared": 1.0,
+      "height_histogram_declared_valid_0_to_255": [
+        642007774,
+        10640902,
+        9140633,
+        9035946,
+        9058592,
+        9861991,
+        11924249,
+        11735282,
+        12568134,
+        12375675,
+        13594522,
+        16894494,
+        17173488,
+        17351119,
+        14466765,
+        17863263,
+        22084624,
+        25088496,
+        26359358,
+        29309884,
+        22984113,
+        25035534,
+        32884050,
+        16566778,
+        13244314,
+        10128457,
+        6452822,
+        2114013,
+        2834474,
+        1603915,
+        800278,
+        204671,
+        209642,
+        52367,
+        56232,
+        14072,
+        14424,
+        3166,
+        1547,
+        1383,
+        211,
+        106,
+        30,
+        34,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "acquisition_metadata": {
+        "bytes": 8658846,
+        "sha256": "454fd34693233deadc3e3b69500a0ecfcbf0323303f3abb261fb808c9596c7de",
+        "type": "FeatureCollection",
+        "crs": "GeoJSON WGS84",
+        "properties": [
+          "acq_date"
+        ],
+        "feature_count": 12,
+        "geometry_types": [
+          "MultiPolygon",
+          "Polygon"
+        ]
+      }
+    },
+    {
+      "region": "southwest",
+      "tile": "1203003222",
+      "bytes": 209186936,
+      "sha256": "01e4ffabe1314ce10861291645e5a8f3aab3c061cca19f8a93dddf9ec67fd373",
+      "shape": [
+        32768,
+        32768
+      ],
+      "crs": "EPSG:3857",
+      "dtype": [
+        "uint8"
+      ],
+      "nodata": null,
+      "compression": "Compression.deflate",
+      "blocks": [
+        [
+          512,
+          512
+        ]
+      ],
+      "projected_step_m": 1.194328566955889,
+      "mask_flags": [
+        [
+          "per_dataset"
+        ]
+      ],
+      "image_structure": {
+        "LAYOUT": "COG",
+        "COMPRESSION": "DEFLATE",
+        "INTERLEAVE": "BAND"
+      },
+      "overviews": [
+        2,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "valid_pixels_declared": 1073741824,
+      "valid_fraction_declared": 1.0,
+      "height_histogram_declared_valid_0_to_255": [
+        550460073,
+        14245833,
+        14972948,
+        15813767,
+        15889970,
+        16995386,
+        19374496,
+        17623179,
+        17534908,
+        16898610,
+        18628391,
+        23565969,
+        25015505,
+        26367065,
+        22471943,
+        28510663,
+        34740342,
+        37257840,
+        35572454,
+        34812192,
+        24171741,
+        22228393,
+        22669533,
+        8544023,
+        5418634,
+        2856899,
+        855928,
+        133150,
+        91025,
+        18277,
+        2523,
+        136,
+        28,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "acquisition_metadata": {
+        "bytes": 6794496,
+        "sha256": "296460679202dd8015f5553ee2a9014ecb4df79d864dac89e7c2e57a5ea49047",
+        "type": "FeatureCollection",
+        "crs": "GeoJSON WGS84",
+        "properties": [
+          "acq_date"
+        ],
+        "feature_count": 7,
+        "geometry_types": [
+          "MultiPolygon",
+          "Polygon"
+        ]
+      }
+    },
+    {
+      "region": "north",
+      "tile": "1203010032",
+      "bytes": 150501359,
+      "sha256": "07b49a577ac2cbaf1bb910f5d28d961593ef4f4dd54c4e21e27b4402a400e033",
+      "shape": [
+        32768,
+        32768
+      ],
+      "crs": "EPSG:3857",
+      "dtype": [
+        "uint8"
+      ],
+      "nodata": null,
+      "compression": "Compression.deflate",
+      "blocks": [
+        [
+          512,
+          512
+        ]
+      ],
+      "projected_step_m": 1.1943285669559032,
+      "mask_flags": [
+        [
+          "per_dataset"
+        ]
+      ],
+      "image_structure": {
+        "LAYOUT": "COG",
+        "COMPRESSION": "DEFLATE",
+        "INTERLEAVE": "BAND"
+      },
+      "overviews": [
+        2,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "valid_pixels_declared": 1073741824,
+      "valid_fraction_declared": 1.0,
+      "height_histogram_declared_valid_0_to_255": [
+        709446868,
+        21483812,
+        22250242,
+        22503300,
+        21600557,
+        21863250,
+        23238765,
+        20345801,
+        19822579,
+        18219140,
+        18979131,
+        21865577,
+        21003640,
+        19174727,
+        14268141,
+        14610946,
+        13617911,
+        11162877,
+        8605132,
+        7119424,
+        4255725,
+        3686925,
+        4317827,
+        2266231,
+        1955510,
+        1718520,
+        1390100,
+        544432,
+        848484,
+        607302,
+        412553,
+        144540,
+        195329,
+        65472,
+        85386,
+        24582,
+        26707,
+        6228,
+        3716,
+        3217,
+        592,
+        319,
+        187,
+        117,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "acquisition_metadata": {
+        "bytes": 6145978,
+        "sha256": "eccb493a95e1ce23265c88fcabc27bef6c765be577f143a8631f103959ec9e73",
+        "type": "FeatureCollection",
+        "crs": "GeoJSON WGS84",
+        "properties": [
+          "acq_date"
+        ],
+        "feature_count": 6,
+        "geometry_types": [
+          "MultiPolygon",
+          "Polygon"
+        ]
+      }
+    }
+  ],
+  "samples": [
+    {
+      "name": "central_open",
+      "sha256": "efcd11167d9777600ac404427af2eaca268f21cd9b5691d05e484752d2d96eea",
+      "ground_spacing_yx_m": [
+        0.6994160862445915,
+        0.7010329159630352
+      ],
+      "native_area_m2": 706051.7257125595,
+      "acquisition": {
+        "dates": [
+          "2019-04-12"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.9485069444444445,
+          0.008576388888888889,
+          0.013108333333333333,
+          0.029808333333333333
+        ],
+        "0.3/0.7": [
+          0.9521763888888889,
+          0.005852777777777778,
+          0.0121625,
+          0.029808333333333333
+        ],
+        "0.4/0.8": [
+          0.9542291666666667,
+          0.004691666666666667,
+          0.011270833333333334,
+          0.029808333333333333
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.013631172839506173,
+          "wrong_coverage_if_missing_counted_open": 0.012268055555555556,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10023333333333333,
+            "0.8": 0.12830833333333333,
+            "0.95": 0.1407
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.012029761904761904,
+          "wrong_coverage_if_missing_counted_open": 0.008420833333333334,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30023333333333335,
+            "0.8": 0.3253083333333333,
+            "0.95": 0.33636666666666665
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.029808333333333333,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 16626,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "central_sparse",
+      "sha256": "53cdc902230b368858564756d55f72c48e2697ebad02acbb9a7f2c7e47f08e7f",
+      "ground_spacing_yx_m": [
+        0.7009226656239856,
+        0.702550014446578
+      ],
+      "native_area_m2": 709103.8495584938,
+      "acquisition": {
+        "dates": [
+          "2019-09-26"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.7249458333333333,
+          0.10007291666666666,
+          0.1459909722222222,
+          0.028990277777777778
+        ],
+        "0.3/0.7": [
+          0.7710763888888889,
+          0.06394722222222222,
+          0.1359861111111111,
+          0.028990277777777778
+        ],
+        "0.4/0.8": [
+          0.7958194444444444,
+          0.04723541666666667,
+          0.12795486111111112,
+          0.028990277777777778
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.20937577160493828,
+          "wrong_coverage_if_missing_counted_open": 0.18843819444444446,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10021944444444444,
+            "0.8": 0.12749027777777777,
+            "0.95": 0.13988472222222223
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.24302281746031745,
+          "wrong_coverage_if_missing_counted_open": 0.17011597222222222,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.3002194444444444,
+            "0.8": 0.3244902777777778,
+            "0.95": 0.3355513888888889
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.028990277777777778,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 111928,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "central_medium",
+      "sha256": "e480ffaa78fffe78eb25e1e9c79028181f171254b78a13db1bf1757327bf211f",
+      "ground_spacing_yx_m": [
+        0.7001691935545805,
+        0.7017912723984433
+      ],
+      "native_area_m2": 707576.5861039598,
+      "acquisition": {
+        "dates": [
+          "2019-09-26"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.34946319444444446,
+          0.12427847222222223,
+          0.49726805555555553,
+          0.028990277777777778
+        ],
+        "0.3/0.7": [
+          0.3829763888888889,
+          0.12154166666666667,
+          0.4664916666666667,
+          0.028990277777777778
+        ],
+        "0.4/0.8": [
+          0.41379930555555555,
+          0.12465625,
+          0.4325541666666667,
+          0.028990277777777778
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.5192523148148148,
+          "wrong_coverage_if_missing_counted_open": 0.46732708333333334,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10021944444444444,
+            "0.8": 0.12749027777777777,
+            "0.95": 0.13988472222222223
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.4635863095238095,
+          "wrong_coverage_if_missing_counted_open": 0.3245104166666667,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.3002194444444444,
+            "0.8": 0.3244902777777778,
+            "0.95": 0.3355513888888889
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.028990277777777778,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 219072,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "central_dense",
+      "sha256": "d25597f058a9f7ae3f9fc3746f9e6591dbc3dcceb8fa13e344699c507ab6506a",
+      "ground_spacing_yx_m": [
+        0.7024307262692624,
+        0.7040686497677799
+      ],
+      "native_area_m2": 712165.6123197129,
+      "acquisition": {
+        "dates": [
+          "2019-07-01"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.10290972222222222,
+          0.021229166666666667,
+          0.8476868055555555,
+          0.028174305555555557
+        ],
+        "0.3/0.7": [
+          0.10838333333333333,
+          0.021479166666666667,
+          0.8419631944444445,
+          0.028174305555555557
+        ],
+        "0.4/0.8": [
+          0.11352777777777778,
+          0.022716666666666666,
+          0.83558125,
+          0.028174305555555557
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.8737407407407407,
+          "wrong_coverage_if_missing_counted_open": 0.7863666666666667,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10021180555555556,
+            "0.8": 0.12675763888888888,
+            "0.95": 0.13915208333333334
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.8669761904761905,
+          "wrong_coverage_if_missing_counted_open": 0.6068833333333333,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30021180555555554,
+            "0.8": 0.32392430555555557,
+            "0.95": 0.33498541666666665
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.028174305555555557,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 339626,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "southwest_open",
+      "sha256": "11a49deb16175cae01d2b7fc4b84e85c43bb02e691ed23dfd146b48591b52d74",
+      "ground_spacing_yx_m": [
+        0.7260748794043207,
+        0.7278847085881465
+      ],
+      "native_area_m2": 761038.274892078,
+      "acquisition": {
+        "dates": [
+          "2016-09-10"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.9467736111111111,
+          0.013854861111111111,
+          0.01201875,
+          0.027352777777777778
+        ],
+        "0.3/0.7": [
+          0.9515145833333334,
+          0.010575694444444445,
+          0.010556944444444445,
+          0.027352777777777778
+        ],
+        "0.4/0.8": [
+          0.9556152777777778,
+          0.007638888888888889,
+          0.009393055555555556,
+          0.027352777777777778
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.002591820987654321,
+          "wrong_coverage_if_missing_counted_open": 0.002332638888888889,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10020277777777778,
+            "0.8": 0.1259361111111111,
+            "0.95": 0.1383361111111111
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 4.067460317460318e-05,
+          "wrong_coverage_if_missing_counted_open": 2.8472222222222223e-05,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30020277777777776,
+            "0.8": 0.3231027777777778,
+            "0.95": 0.33416944444444446
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.027352777777777778,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 17834,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "southwest_sparse",
+      "sha256": "fd1a2aa2f56f5411f45523f97cb3d6186cc206ef9c175adfd6a34c54e878842f",
+      "ground_spacing_yx_m": [
+        0.7264574496307827,
+        0.7282701555554951
+      ],
+      "native_area_m2": 761842.4829797641,
+      "acquisition": {
+        "dates": [
+          "2019-05-31"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.7198930555555556,
+          0.07955694444444444,
+          0.17319722222222222,
+          0.027352777777777778
+        ],
+        "0.3/0.7": [
+          0.7462118055555556,
+          0.06787430555555556,
+          0.15856111111111112,
+          0.027352777777777778
+        ],
+        "0.4/0.8": [
+          0.7657631944444444,
+          0.06294583333333334,
+          0.14393819444444444,
+          0.027352777777777778
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.2263449074074074,
+          "wrong_coverage_if_missing_counted_open": 0.20371041666666667,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10020277777777778,
+            "0.8": 0.1259361111111111,
+            "0.95": 0.1383361111111111
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.29099206349206347,
+          "wrong_coverage_if_missing_counted_open": 0.20369444444444446,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30020277777777776,
+            "0.8": 0.3231027777777778,
+            "0.95": 0.33416944444444446
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.027352777777777778,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 108162,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "southwest_medium",
+      "sha256": "b5ef415c0a048bd9d59525a48be8c65b6b2bba535ef48d7c26e72c885fd6601a",
+      "ground_spacing_yx_m": [
+        0.72684009769605,
+        0.7286556860066066
+      ],
+      "native_area_m2": 762647.2848055068,
+      "acquisition": {
+        "dates": [
+          "2016-09-08"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.30097569444444444,
+          0.13723055555555555,
+          0.5344409722222222,
+          0.027352777777777778
+        ],
+        "0.3/0.7": [
+          0.32895277777777776,
+          0.1652347222222222,
+          0.4784597222222222,
+          0.027352777777777778
+        ],
+        "0.4/0.8": [
+          0.35864722222222223,
+          0.2031548611111111,
+          0.4108451388888889,
+          0.027352777777777778
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.5489027777777777,
+          "wrong_coverage_if_missing_counted_open": 0.4940125,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10020277777777778,
+            "0.8": 0.1259361111111111,
+            "0.95": 0.1383361111111111
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.5259900793650794,
+          "wrong_coverage_if_missing_counted_open": 0.36819305555555554,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30020277777777776,
+            "0.8": 0.3231027777777778,
+            "0.95": 0.33416944444444446
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.027352777777777778,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 258024,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "southwest_dense",
+      "sha256": "f4553c60191d327868298902b1e0d12c7d851be36d67c622df0d4f7da1f3a5a4",
+      "ground_spacing_yx_m": [
+        0.7253099759941717,
+        0.7271140625773711
+      ],
+      "native_area_m2": 759431.6399131455,
+      "acquisition": {
+        "dates": [
+          "2016-09-10"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.05692083333333333,
+          0.04248194444444445,
+          0.8724229166666667,
+          0.028174305555555557
+        ],
+        "0.3/0.7": [
+          0.06800625,
+          0.0447,
+          0.8591194444444444,
+          0.028174305555555557
+        ],
+        "0.4/0.8": [
+          0.07834930555555555,
+          0.05404236111111111,
+          0.8394340277777778,
+          0.028174305555555557
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.8909768518518518,
+          "wrong_coverage_if_missing_counted_open": 0.8018791666666667,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10021180555555556,
+            "0.8": 0.12675763888888888,
+            "0.95": 0.13915208333333334
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.8643085317460317,
+          "wrong_coverage_if_missing_counted_open": 0.6050159722222223,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30021180555555554,
+            "0.8": 0.32392430555555557,
+            "0.95": 0.33498541666666665
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.028174305555555557,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 336830,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "north_open",
+      "sha256": "f2e3ca0988e54c832eca162fceea580c208b2b6c0ab8ac5cdc79bf6e5931d3db",
+      "ground_spacing_yx_m": [
+        0.6848513628997485,
+        0.6863688335927421
+      ],
+      "native_area_m2": 676887.3088385761,
+      "acquisition": {
+        "dates": [
+          "2019-09-26"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.9354923611111111,
+          0.014625,
+          0.020074305555555557,
+          0.029808333333333333
+        ],
+        "0.3/0.7": [
+          0.9403208333333334,
+          0.012415972222222222,
+          0.017454861111111112,
+          0.029808333333333333
+        ],
+        "0.4/0.8": [
+          0.9438777777777778,
+          0.011559722222222223,
+          0.014754166666666667,
+          0.029808333333333333
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.009771604938271604,
+          "wrong_coverage_if_missing_counted_open": 0.008794444444444445,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10023333333333333,
+            "0.8": 0.12830833333333333,
+            "0.95": 0.1407
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.00034623015873015873,
+          "wrong_coverage_if_missing_counted_open": 0.0002423611111111111,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30023333333333335,
+            "0.8": 0.3253083333333333,
+            "0.95": 0.33636666666666665
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.029808333333333333,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 16244,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "north_sparse",
+      "sha256": "31588b7df3cc13a8a1986441e211355b59ff9490ecc454bbc64327caf0324e8e",
+      "ground_spacing_yx_m": [
+        0.6848513628997485,
+        0.6863688335927421
+      ],
+      "native_area_m2": 676887.3088385761,
+      "acquisition": {
+        "dates": [
+          "2019-09-26"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.7293180555555555,
+          0.06412430555555555,
+          0.17674930555555557,
+          0.029808333333333333
+        ],
+        "0.3/0.7": [
+          0.7466993055555555,
+          0.062022916666666664,
+          0.16146944444444444,
+          0.029808333333333333
+        ],
+        "0.4/0.8": [
+          0.7626611111111111,
+          0.062408333333333336,
+          0.14512222222222224,
+          0.029808333333333333
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.17967283950617283,
+          "wrong_coverage_if_missing_counted_open": 0.16170555555555555,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10023333333333333,
+            "0.8": 0.12830833333333333,
+            "0.95": 0.1407
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.14775595238095238,
+          "wrong_coverage_if_missing_counted_open": 0.10342916666666667,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30023333333333335,
+            "0.8": 0.3253083333333333,
+            "0.95": 0.33636666666666665
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.029808333333333333,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 81840,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "north_medium",
+      "sha256": "55f4cf36f93bece5529ff967521d4797071161fa0c8996deffa00a91e52e5dd0",
+      "ground_spacing_yx_m": [
+        0.6833613746658476,
+        0.6848689179005653
+      ],
+      "native_area_m2": 673938.6698915162,
+      "acquisition": {
+        "dates": [
+          "2019-09-26"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.3795513888888889,
+          0.07669791666666667,
+          0.5139423611111111,
+          0.029808333333333333
+        ],
+        "0.3/0.7": [
+          0.3999326388888889,
+          0.0755673611111111,
+          0.49469166666666664,
+          0.029808333333333333
+        ],
+        "0.4/0.8": [
+          0.41925069444444446,
+          0.07673125,
+          0.47420972222222224,
+          0.029808333333333333
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.5421033950617284,
+          "wrong_coverage_if_missing_counted_open": 0.48789305555555557,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10023333333333333,
+            "0.8": 0.12830833333333333,
+            "0.95": 0.1407
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.5864434523809524,
+          "wrong_coverage_if_missing_counted_open": 0.41051041666666666,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30023333333333335,
+            "0.8": 0.3253083333333333,
+            "0.95": 0.33636666666666665
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.029808333333333333,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 183400,
+      "prepared_native_external_mask_bytes": 0
+    },
+    {
+      "name": "north_dense",
+      "sha256": "c77ae9e06bad895370c20d162c9bb4a2086e520b111c36c5b3dca28680cc81a1",
+      "ground_spacing_yx_m": [
+        0.6844787134941333,
+        0.6859936994679056
+      ],
+      "native_area_m2": 676149.2422226972,
+      "acquisition": {
+        "dates": [
+          "2019-09-26"
+        ],
+        "dated_area_fraction": 1.0,
+        "undated_area_fraction": 0.0,
+        "unknown_date_intersections": 0,
+        "invalid_geometries_skipped": 0
+      },
+      "class_threshold_sensitivity_20m": {
+        "0.2/0.6": [
+          0.05389861111111111,
+          0.02903263888888889,
+          0.8872604166666667,
+          0.029808333333333333
+        ],
+        "0.3/0.7": [
+          0.06004236111111111,
+          0.03333333333333333,
+          0.8768159722222222,
+          0.029808333333333333
+        ],
+        "0.4/0.8": [
+          0.06656111111111111,
+          0.03911666666666667,
+          0.8645138888888889,
+          0.029808333333333333
+        ]
+      },
+      "artificial_missing_sensitivity": {
+        "0.1": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.9460833333333334,
+          "wrong_coverage_if_missing_counted_open": 0.851475,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.10023333333333333,
+            "0.8": 0.12830833333333333,
+            "0.95": 0.1407
+          }
+        },
+        "0.3": {
+          "kind": "artificial left strip removed; sensitivity, not observed missing data",
+          "coverage_over_remaining_valid": 0.9732847222222222,
+          "wrong_coverage_if_missing_counted_open": 0.6812993055555555,
+          "unknown_fraction_by_minimum_valid": {
+            "0.5": 0.30023333333333335,
+            "0.8": 0.3253083333333333,
+            "0.95": 0.33636666666666665
+          }
+        }
+      },
+      "observed_unknown_fraction_20m": 0.029808333333333333,
+      "native_height_payload_bytes": 1440000,
+      "prepared_native_geotiff_bytes": 268556,
+      "prepared_native_external_mask_bytes": 0
+    }
+  ]
+}

@@ -24,6 +24,7 @@ internal sealed class PreparedTerrainData
     public const double BridgeCorridorToleranceMetres = 2;
     private readonly record struct BridgeWaterMatch(long Id, Geometry Geometry, ProjectedMapFeature[] WaterObstacles, bool IsRecovered);
 
+    public bool HasDenseForest { get; }
     public LocalProjection Projection { get; }
     public IPreparedGeometry? Coverage { get; }
     public Envelope? FullyCoveredArea { get; }
@@ -43,6 +44,7 @@ internal sealed class PreparedTerrainData
         Coverage = coverage is null ? null : PreparedGeometryFactory.Prepare(coverage);
         FullyCoveredArea = fullyCoveredArea;
         Projection = projection;
+        HasDenseForest = features.Any(feature => feature.Kind == TerrainKind.DenseForest);
         foreach (MapFeature feature in features)
         {
             // Validate even objects outside a tested segment. Unsupported data must

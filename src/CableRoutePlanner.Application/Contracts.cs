@@ -8,6 +8,12 @@ public sealed record MapFeature(long Id, TerrainKind Kind, byte[] Wkb, string Na
     public RoadAttributes? RoadAttributes { get; init; }
     public ForestAttributes? ForestAttributes { get; init; }
 
+    /// <summary>Measured display bands on the original grid, clipped by this woodland's WKB.</summary>
+    public IReadOnlyList<CanopyBlock> CanopyBlocks { get; init; } = [];
+
+    /// <summary>Original OSM woodland boundary drawn above the canopy colours.</summary>
+    public byte[]? ForestOutlineWkb { get; init; }
+
     /// <summary>Mapped bridge and connected approaches used only for the water passage.</summary>
     public byte[]? WaterCrossingWkb { get; init; }
 
@@ -24,6 +30,8 @@ public sealed record UnderpassTopology(long NetworkId, IReadOnlyList<long> NodeI
 /// <summary>A mapped operating subway station, independent of routing terrain.</summary>
 public sealed record MetroStation(long OsmId, string Name, GeoCoordinate Coordinate);
 
+public sealed record RouteExample(string Name, GeoCoordinate Start, GeoCoordinate End);
+
 public sealed record DataPackageInfo(
     string RegionId,
     GeoBounds Bounds,
@@ -32,6 +40,10 @@ public sealed record DataPackageInfo(
     string Status,
     GeoCoverage? Coverage = null)
 {
+    public IReadOnlyList<RouteExample> Examples { get; init; } = [];
+
+    public bool HasCanopySamples { get; init; }
+
     public bool Contains(GeoCoordinate coordinate) => Bounds.Contains(coordinate)
         && (Coverage?.Contains(coordinate) ?? true);
 }
@@ -40,11 +52,17 @@ public interface IGeodataRepository
 {
     DataPackageInfo Info { get; }
 
+    Task<CanopySample?> ReadCanopyAsync(GeoCoordinate coordinate, CancellationToken cancellationToken) =>
+        Task.FromResult<CanopySample?>(null);
+
     Task<IReadOnlyList<MetroStation>> QueryMetroStationsAsync(
         GeoBounds bounds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<MetroStation>>([]);
 
     Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<MapFeature>> QueryLandCoverAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
+        QueryMapAsync(bounds, 0, cancellationToken);
 
     Task<IReadOnlyList<MapFeature>> QueryMapAsync(
         GeoBounds bounds,
@@ -57,7 +75,10 @@ public interface IGeodataRepository
         .Where(feature => feature.Kind == TerrainKind.Settlement && !string.IsNullOrWhiteSpace(feature.Name)).ToArray();
 }
 
-public sealed record MapPreviewImage(GeoBounds Bounds, byte[] Png);
+public sealed record MapPreviewImage(GeoBounds Bounds, byte[] Png)
+{
+    public byte[]? CanopyPng { get; init; }
+}
 
 public interface IMapPreviewRepository
 {
@@ -76,6 +97,11 @@ public interface IRoutePlanner
 public interface IPointPlacementValidator
 {
     Task ValidateAsync(GeoCoordinate coordinate, CancellationToken cancellationToken);
+}
+
+public interface IForestDisplaySettings
+{
+    bool ShowForestInformation { get; set; }
 }
 
 public interface ISettingsStore

@@ -12,6 +12,8 @@ namespace CableRoutePlanner.Infrastructure.Routing;
 internal sealed class RouteGeometryPostProcessor(
     TerrainEvaluator evaluator, PreparedTerrainData terrain, Envelope? loadedBounds = null)
 {
+    public Envelope? LoadedBounds { get; } = loadedBounds;
+
     private const double CostComparisonTolerance = 0.001;
     private const int MaximumSimplificationLookahead = 64;
     private const double BridgeAlignmentSearchDistanceMetres = 15;
@@ -195,7 +197,7 @@ internal sealed class RouteGeometryPostProcessor(
     {
         // Source bridges can extend beyond the queried rectangle. Keep the
         // already validated route instead of entering terrain we never loaded.
-        if (loadedBounds is not null && path.Any(point => !loadedBounds.Contains(point)))
+        if (LoadedBounds is not null && path.Any(point => !LoadedBounds.Contains(point)))
         {
             return null;
         }

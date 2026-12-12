@@ -32,9 +32,13 @@ public sealed partial class SqliteGeodataRepository
         using SqliteConnection connection = new(_connectionString);
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT png FROM map_overview";
-        return command.ExecuteScalar() is byte[] bytes ? new(Info.Bounds, bytes) : null;
+        command.CommandText = _canopyPreviews ? "SELECT png,canopy_png FROM map_overview" : "SELECT png,NULL FROM map_overview";
+        using SqliteDataReader reader = command.ExecuteReader();
+        return reader.Read() ? ReadPreview(reader, Info.Bounds) : null;
     }
+
+    private static MapPreviewImage ReadPreview(SqliteDataReader reader, GeoBounds bounds) =>
+        new(bounds, (byte[])reader[0]) { CanopyPng = reader.IsDBNull(1) ? null : (byte[])reader[1] };
 
     public Task<IReadOnlyList<MapPreviewImage>> QueryPreviewsAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<MapPreviewImage>>(() =>
@@ -46,8 +50,9 @@ public sealed partial class SqliteGeodataRepository
             using SqliteConnection connection = new(_connectionString);
             connection.Open();
             using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = """
-                SELECT west,south,east,north,png FROM regional_previews WHERE
+            string canopyColumn = _canopyPreviews ? "canopy_png" : "NULL";
+            command.CommandText = $"""
+                SELECT png,{canopyColumn},west,south,east,north FROM regional_previews WHERE
                 west < $east AND south < $north AND east > $west AND north > $south
                 """;
             command.Parameters.AddWithValue("$east", bounds.East);
@@ -59,8 +64,7 @@ public sealed partial class SqliteGeodataRepository
             while (reader.Read())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                images.Add(new(new(reader.GetDouble(0), reader.GetDouble(1), reader.GetDouble(2), reader.GetDouble(3)),
-                    (byte[])reader[4]));
+                images.Add(ReadPreview(reader, new(reader.GetDouble(2), reader.GetDouble(3), reader.GetDouble(4), reader.GetDouble(5))));
             }
             return images;
         }, cancellationToken);

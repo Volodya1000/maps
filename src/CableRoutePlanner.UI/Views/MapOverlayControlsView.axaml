@@ -78,6 +78,18 @@
                 <Button x:Name="ZoomInButton" Classes="place-search-action" Content="+" Click="ZoomInClicked" />
                 <Button x:Name="ZoomOutButton" Classes="place-search-action" Content="−" Click="ZoomOutClicked" />
             </StackPanel>
+            <Border x:Name="ForestInformation" Grid.ColumnSpan="2"
+                    x:DataType="map:MapInformationPresenter"
+                    Classes="forest-information" MaxWidth="290"
+                    HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                    IsVisible="{Binding Canopy, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}">
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="forest-caption" Text="Лес в центре карты" />
+                    <TextBlock Text="{Binding Canopy}" />
+                    <TextBlock Classes="forest-caption" Text="Светлее — реже · темнее — гуще"
+                               ToolTip.Tip="Покрытие кронами: менее 25%, 25–50%, 50–70%, от 70%. Тёмный участок маршрут обходит." />
+                </StackPanel>
+            </Border>
             <Button
                 x:Name="NorthButton"
                 Grid.Column="1"

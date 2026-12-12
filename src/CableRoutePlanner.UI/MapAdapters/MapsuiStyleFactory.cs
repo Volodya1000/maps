@@ -6,11 +6,13 @@ namespace CableRoutePlanner.UI.MapAdapters;
 
 internal static class MapsuiStyleFactory
 {
+    internal const double TerrainLineWidth = 3;
     public const double CrossingSymbolMaxResolution = 5;
     public const double UnderpassLabelMaxResolution = 2;
     public const double UnderpassLineMaxResolution = 10;
     internal const double DetailedRailwayMaxResolution = 2;
     internal const double DetailedBridgeMaxResolution = 10;
+    internal static Color ForestFill { get; } = new(188, 214, 176);
     public static Color MapBackground { get; } = new(244, 242, 233);
 
     public static VectorStyle BridgeApproach() => new()
@@ -23,9 +25,22 @@ internal static class MapsuiStyleFactory
         MaxVisible = DetailedBridgeMaxResolution
     };
 
+    // OSM cutlines are buffered polygons. A white fill and outline make them look like missing data.
+    internal const double CutlineMaxResolution = 10;
+    internal static VectorStyle CanopyCutline() => new()
+    {
+        Fill = new Brush(new Color(207, 226, 164, 70)),
+        Outline = null
+    };
+
+    internal static VectorStyle ForestOutline() => new() { Fill = null, Outline = null, Line = new Pen(new Color(108, 141, 100), 1) };
+
     public static int DrawingOrder(TerrainKind kind) => kind switch
     {
-        TerrainKind.Forest or TerrainKind.Field or TerrainKind.Marsh => 0,
+        TerrainKind.Forest => -4,
+        TerrainKind.OpenCanopyForest => -3,
+        TerrainKind.DenseForest => -2,
+        TerrainKind.Field or TerrainKind.Marsh => 0,
         TerrainKind.Lake or TerrainKind.River => 1,
         TerrainKind.Building => 2,
         TerrainKind.Clearing => 3,
@@ -109,7 +124,9 @@ internal static class MapsuiStyleFactory
         }
         Color color = kind switch
         {
-            TerrainKind.Forest => new Color(188, 214, 176),
+            TerrainKind.DenseForest => new Color(78, 132, 93),
+            TerrainKind.OpenCanopyForest => new Color(200, 226, 164),
+            TerrainKind.Forest => ForestFill,
             TerrainKind.Field => new Color(231, 224, 179),
             TerrainKind.Lake or TerrainKind.River => new Color(151, 196, 218),
             TerrainKind.Marsh => new Color(141, 179, 168),
@@ -124,14 +141,14 @@ internal static class MapsuiStyleFactory
         var main = new VectorStyle
         {
             Fill = new Brush(color),
-            Outline = new Pen(new Color(182, 187, 174), 0.5),
+            Outline = kind is TerrainKind.DenseForest or TerrainKind.OpenCanopyForest ? null : new Pen(new Color(182, 187, 174), 0.5),
             Line = new Pen(
                 kind == TerrainKind.Road ? new Color(195, 182, 155)
                     : detailedBridge ? new Color(77, 91, 99) : color,
                 kind == TerrainKind.Road ? roadWidth
                     : detailedBridge ? 3
                     : kind is TerrainKind.BridgeCandidate or TerrainKind.ApprovedCrossing ? Math.Max(1, roadWidth)
-                    : 3)
+                    : TerrainLineWidth)
             {
                 PenStrokeCap = PenStrokeCap.Round
             }
@@ -175,7 +192,7 @@ internal static class MapsuiStyleFactory
             VerticalAlignment = LabelStyle.VerticalAlignmentEnum.Center
         };
 
-    private static double RoadWidth(double metresPerPixel) => metresPerPixel switch
+    internal static double RoadWidth(double metresPerPixel) => metresPerPixel switch
     {
         > 20 => 0.65,
         > 5 => 0.85,

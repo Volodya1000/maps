@@ -171,6 +171,9 @@ internal sealed class TerrainEvaluator
             underpassCandidates?.ToArray() ?? [],
             roadCrossingEvents?.ToArray() ?? [],
             gasRoads?.Count ?? 0,
-            _preferGas);
+            _preferGas)
+        {
+            OpenCanopyForest = ScaledTerrainLength(contribution.OpenCanopyForest)
+        };
     }
 }

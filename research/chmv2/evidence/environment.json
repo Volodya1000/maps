@@ -1,0 +1,9 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "cpu": "",
+  "cpu_count": 5,
+  "rasterio_gdal": "3.9.3",
+  "measurement": "Sequential fresh executable: Linux /proc/self/status VmHWM after 8 full reads, includes interpreter/imports; first read and median of 7 warm repeats; OS cache uncontrolled; no phone/Win7. ru_maxrss rejected because it retains parent high-water mark across exec.",
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor"
+}

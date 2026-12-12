@@ -16,7 +16,7 @@ namespace CableRoutePlanner.UI.MapAdapters;
 
 // Keep Mapsui's tile query, extent expansion and cache. Its Skia tile renderer
 // otherwise waits on the process-wide VisibleFeatureIterator lock used by the UI.
-internal sealed class OfflineRasterTileProvider(ILayer layer) : RasterizingTileProvider(layer, new TileRenderer())
+internal sealed class OfflineRasterTileProvider(ILayer layer, float pixelDensity = 1) : RasterizingTileProvider(layer, new TileRenderer(), pixelDensity)
 {
     private sealed class TileRenderer : MapRenderer, IRenderer
     {
@@ -60,8 +60,9 @@ internal sealed class OfflineRasterTileProvider(ILayer layer) : RasterizingTileP
                 }
             }
 
-            using SKImage image = surface.Snapshot();
-            using SKData png = image.Encode(SKEncodedImageFormat.Png, 100);
+            // These lossless PNGs only live in the memory cache. Prefer latency over maximum compression.
+            using SKPixmap pixels = surface.PeekPixels();
+            using SKData png = pixels.Encode(new SKPngEncoderOptions(SKPngEncoderFilterFlags.None, 1));
             return new MemoryStream(png.ToArray(), writable: false);
         }
 
@@ -88,6 +89,22 @@ internal sealed class OfflineRasterTileProvider(ILayer layer) : RasterizingTileP
 
             foreach (IFeature feature in features)
             {
+                if (feature is CanopyTileFeature canopy)
+                {
+                    int saved = canvas.Save();
+                    try
+                    {
+                        canvas.ResetMatrix();
+                        SKSizeI size = canvas.DeviceClipBounds.Size;
+                        CanopyRasterizer.Draw(canvas, canopy.Forests, extent, size.Width, size.Height,
+                            MapsuiStyleFactory.ForestFill.ToSkia(), CancellationToken.None);
+                    }
+                    finally
+                    {
+                        canvas.RestoreToCount(saved);
+                    }
+                    continue;
+                }
                 foreach (IStyle style in feature.Styles ?? Enumerable.Empty<IStyle>())
                 {
                     if (style is not (IThemeStyle or StyleCollection) && style.ShouldBeApplied(viewport.Resolution))
@@ -112,6 +129,10 @@ internal sealed class OfflineRasterTileProvider(ILayer layer) : RasterizingTileP
                 {
                     canvas.RestoreToCount(saveCount);
                     tile.ReleaseDrawResources();
+                    if (feature is CanopyRasterFeature && style is RasterStyle raster)
+                    {
+                        RasterStyleImages.Release(raster);
+                    }
                 }
             }
         }

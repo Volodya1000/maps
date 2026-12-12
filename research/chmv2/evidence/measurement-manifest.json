@@ -1,0 +1,7 @@
+{
+  "attribution": "Meta and World Resources Institute (WRI), 2026, CHMv2; CC BY 4.0; source imagery for CHM \u00a9 2016 Vantor. Derived analysis; registry accessed 2026-12-10. https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+  "samples": 12,
+  "storage_roundtrips": 660,
+  "catalog_bytes": 36864,
+  "published": "Aggregates and de-georeferenced PNG only. No raster, exact offsets, footprints, geographic catalog or vectors."
+}

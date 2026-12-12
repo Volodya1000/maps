@@ -11,6 +11,25 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class SettingsTests : ReactiveTestScope
 {
+    [Fact]
+    public async Task ForestDisplayDefaultsOnAndPersistsIndependentlyOfRouting()
+    {
+        using TemporaryDirectory fixture = new();
+        string path = Path.Combine(fixture.DirectoryPath, "forest-display.json");
+        MemorySettings routing = new();
+        RoutingOptions original = routing.Load();
+        using SettingsViewModel settings = new(new NavigationHost(), routing, forestDisplay: new JsonForestDisplaySettings(path));
+        Assert.True(settings.ShowForestInformation);
+        await settings.ToggleForestInformation.Execute();
+        using SettingsViewModel reopened = new(new NavigationHost(), routing, forestDisplay: new JsonForestDisplaySettings(path));
+        Assert.False(reopened.ShowForestInformation);
+        await reopened.ToggleForestInformation.Execute();
+        settings.Reload();
+        Assert.True(settings.ShowForestInformation);
+        Assert.Equal(original, routing.Load());
+        Assert.False(settings.HasChanges);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(10_000_000)]

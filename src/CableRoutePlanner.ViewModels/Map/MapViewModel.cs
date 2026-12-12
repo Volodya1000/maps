@@ -275,6 +275,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         get; private set;
     }
 
+    public ReactiveCommand<RouteExample, Unit> LoadExample { get; private set; }
+
     public ReactiveCommand<Unit, Unit> AddManual
     {
         get; private set;
@@ -368,6 +370,7 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
     [MemberNotNull(
         nameof(AddPoint),
         nameof(AddManual),
+        nameof(LoadExample),
         nameof(DeletePoint),
         nameof(RemovePoint),
         nameof(SelectPoint),
@@ -393,6 +396,13 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         SaveRoute = ReactiveCommand.Create(SaveCurrentRoute, canSave).DisposeWith(_lifetime);
         CancelSaveRoute = ReactiveCommand.Create(() => { IsSavePromptOpen = false; }).DisposeWith(_lifetime);
         AddPoint = ReactiveCommand.CreateFromTask<GeoCoordinate>(AddAtAsync).DisposeWith(_lifetime);
+        LoadExample = ReactiveCommand.Create<RouteExample>(example =>
+        {
+            if (PointCount == 0 && DataInfo.Examples.Contains(example))
+            {
+                Change(() => _session.Restore([new(Guid.NewGuid(), example.Start), new(Guid.NewGuid(), example.End)]));
+            }
+        }, this.WhenAnyValue(x => x.PointCount).Select(count => count == 0)).DisposeWith(_lifetime);
         AddManual = ReactiveCommand.CreateFromTask(AddManuallyAsync).DisposeWith(_lifetime);
         RemovePoint = ReactiveCommand.Create<Guid>(id => Change(() => _session.Remove(id))).DisposeWith(_lifetime);
         SelectPoint = ReactiveCommand.Create<Guid>(SelectPointById).DisposeWith(_lifetime);

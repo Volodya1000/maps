@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CableRoutePlanner.Application;
@@ -28,8 +29,13 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
 
     public DataPackageInfo Info { get; }
 
-    public SqliteGeodataRepository(string directory)
+    private readonly ICanopyForestGeometry? _canopyGeometry;
+    private readonly bool _packedCanopy;
+    private readonly bool _canopyPreviews;
+
+    public SqliteGeodataRepository(string directory, ICanopyForestGeometry? canopyGeometry = null)
     {
+        _canopyGeometry = canopyGeometry;
         string manifestPath = Path.Combine(directory, "manifest.json");
         if (!File.Exists(manifestPath))
         {
@@ -109,8 +115,42 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         {
             throw new PlanningException("В пакете отсутствует заявленная таблица forest_attributes.");
         }
+        if (root.TryGetProperty("canopy_grid_version", out JsonElement canopyVersion))
+        {
+            if (!canopyVersion.TryGetInt32(out int version) || version is not (1 or 2 or 3)
+                || !_tables.Value.Contains(version == 3 ? "canopy_blocks" : "canopy_samples"))
+            {
+                throw new PlanningException("Некорректное описание слоя крон CHMv2.");
+            }
+            _packedCanopy = version == 3;
+            _canopyPreviews = _packedCanopy && root.TryGetProperty("canopy_previews", out JsonElement previews) && previews.GetBoolean();
+            Info = Info with { HasCanopySamples = true, Examples = ReadExamples(root) };
+        }
         _underpasses = new(ReadUnderpasses);
         _overview = new(ReadOverview);
+    }
+
+    private ReadOnlyCollection<RouteExample> ReadExamples(JsonElement root)
+    {
+        List<RouteExample> result = [];
+        if (!root.TryGetProperty("route_examples", out JsonElement routes))
+        {
+            return result.AsReadOnly();
+        }
+        foreach (JsonElement route in routes.EnumerateArray())
+        {
+            string? name = route.GetProperty("name").GetString();
+            GeoCoordinate start = ReadPoint(route.GetProperty("start"));
+            GeoCoordinate end = ReadPoint(route.GetProperty("end"));
+            if (string.IsNullOrWhiteSpace(name) || !Info.Contains(start) || !Info.Contains(end) || start == end)
+            {
+                throw new PlanningException($"Недопустимый пример маршрута «{name}» ({start} — {end}).");
+            }
+            result.Add(new(name, start, end));
+        }
+        return result.AsReadOnly();
+
+        static GeoCoordinate ReadPoint(JsonElement point) => new(point[1].GetDouble(), point[0].GetDouble());
     }
 
     private static GeoCoverage ReadCoverage(JsonElement boundary)
@@ -134,6 +174,9 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
     public Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
         QueryInternalAsync(bounds, null, routing: true, settlementsOnly: false, cancellationToken);
 
+    public Task<IReadOnlyList<MapFeature>> QueryLandCoverAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
+        QueryInternalAsync(bounds, null, routing: false, settlementsOnly: false, cancellationToken, classifyCanopy: false);
+
     public Task<IReadOnlyList<MapFeature>> QueryMapAsync(
         GeoBounds bounds,
         double metresPerPixel,
@@ -147,7 +190,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         QueryInternalAsync(bounds, DetailLevel(metresPerPixel), routing: false, settlementsOnly: true, cancellationToken);
 
     private int? DetailLevel(double metresPerPixel) =>
-        _schemaVersion < 2 || metresPerPixel <= 10 ? null : metresPerPixel > 250 ? 0 : metresPerPixel > 40 ? 1 : 2;
+        _schemaVersion < 2 || metresPerPixel <= 10 ? null : metresPerPixel > 250 ? 0 : metresPerPixel > CanopyBlock.DisplayMaxResolution ? 1 : 2;
 
     private sealed record UnderpassData(Dictionary<long, List<long>> Roads, Dictionary<long, UnderpassTopology> Topology,
         UnderpassRoofData Roofs);
@@ -190,7 +233,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
     }
 
     private Task<IReadOnlyList<MapFeature>> QueryInternalAsync(
-        GeoBounds bounds, int? lod, bool routing, bool settlementsOnly, CancellationToken cancellationToken) =>
+        GeoBounds bounds, int? lod, bool routing, bool settlementsOnly, CancellationToken cancellationToken, bool classifyCanopy = true) =>
         Task.Run<IReadOnlyList<MapFeature>>(() =>
     {
         using var connection = new SqliteConnection(_connectionString);
@@ -216,18 +259,27 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         string roadJoin = roadAttributes ? "LEFT JOIN road_attributes r ON r.feature_id=f.id" : string.Empty;
         bool forests = _hasForestAttributes && !lod.HasValue && !settlementsOnly;
         string forestJoin = forests ? "LEFT JOIN forest_attributes fa ON fa.feature_id=f.id" : string.Empty;
+        bool displayCanopy = !routing && !settlementsOnly && !lod.HasValue && _tables.Value.Contains("forest_display");
+        const string WithinBounds = "i.minx <= $east AND i.maxx >= $west AND i.miny <= $north AND i.maxy >= $south";
+        string emptyRoadColumns = roadAttributes ? "NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL," : string.Empty;
+        string displayForests = displayCanopy ? $"""
+            UNION ALL SELECT -d.id,d.kind,d.wkb,d.name,NULL,NULL,{emptyRoadColumns}d.leaf_type,d.source_id,d.outline_wkb
+            FROM forest_display_index i CROSS JOIN forest_display d ON d.id=i.id WHERE {WithinBounds}
+            """ : string.Empty;
         int forestOrdinal = roadAttributes ? 17 : 6;
         // CROSS JOIN starts with the viewport R-tree bounds even on a freshly prepared country
         // with statistics for the low-cardinality display_lod index.
         command.CommandText = $"""
             SELECT f.id,f.kind,f.wkb,f.name,{approval},{(bridges ? "b.wkb" : "NULL")}
             {(roadAttributes ? ",r.source_id,r.geometry_direction,r.surface,r.surface_value,r.direction,r.lanes_total,r.lanes_forward,r.lanes_backward,r.lanes_centre,r.conflicts,r.source_tags" : string.Empty)},
-                {(forests ? "fa.leaf_type,f.source_id" : "NULL,NULL")}
+                {(forests ? "fa.leaf_type,f.source_id" : "NULL,NULL")},NULL
             FROM {index} i CROSS JOIN {table} f ON f.id={id} {bridgeJoin} {roadJoin} {forestJoin}
-            WHERE i.minx <= $east AND i.maxx >= $west AND i.miny <= $north AND i.maxy >= $south
+            WHERE {WithinBounds}
+            {(displayCanopy ? "AND f.kind NOT IN ('Forest','DenseForest','OpenCanopyForest')" : string.Empty)}
             {(lod.HasValue ? "AND f.lod=$lod" : string.Empty)}
             {(settlementsOnly ? "AND f.kind='Settlement' AND trim(f.name)<>''" : string.Empty)}
-            ORDER BY {(lod.HasValue ? "CASE WHEN f.kind='GasPipelineCrossingCandidate' THEN 0 ELSE 1 END," : string.Empty)} f.id
+            {displayForests}
+            ORDER BY {(lod.HasValue ? "CASE WHEN f.kind='GasPipelineCrossingCandidate' THEN 0 ELSE 1 END," : string.Empty)} 1
             """;
         if (lod.HasValue)
         {
@@ -253,17 +305,66 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 underpasses?.Roads.GetValueOrDefault(featureId)?.AsReadOnly(), underpasses?.Topology.GetValueOrDefault(featureId))
             {
+                ForestOutlineWkb = reader.IsDBNull(forestOrdinal + 2) ? null : (byte[])reader[forestOrdinal + 2],
                 WaterCrossingWkb = reader.IsDBNull(5) ? null : (byte[])reader[5],
                 RoadAttributes = roadAttributes && kind is TerrainKind.Road or TerrainKind.BridgeCandidate
                     ? ReadRoadAttributes(reader) : null,
-                ForestAttributes = kind == TerrainKind.Forest && !reader.IsDBNull(forestOrdinal)
+                ForestAttributes = kind is (TerrainKind.Forest or TerrainKind.DenseForest or TerrainKind.OpenCanopyForest) && !reader.IsDBNull(forestOrdinal)
                     ? new(ReadForestLeafType(reader.GetInt32(forestOrdinal)), reader.GetString(forestOrdinal + 1)) : null
             };
             result.Add(routing && underpasses is not null ? AttachUnderpassRoof(feature, underpasses.Roofs) : feature);
         }
 
+        if (classifyCanopy && _packedCanopy && (!lod.HasValue || (!routing && lod == 2))
+            && !settlementsOnly && result.Any(feature => feature.Kind == TerrainKind.Forest))
+        {
+            reader.Close();
+            List<CanopyBlock> blocks = ReadBlocks(connection, bounds, cancellationToken);
+            if (!routing)
+            {
+                // Display samples the grid directly; only routing builds exact vector obstacles.
+                return result.Select(feature => feature.Kind == TerrainKind.Forest
+                    ? feature with { CanopyBlocks = blocks } : feature).ToArray();
+            }
+            ICanopyForestGeometry geometry = _canopyGeometry ?? throw new PlanningException("Обработчик лесного слоя не подключён.");
+            return geometry.Apply(result, blocks, bounds, routing, cancellationToken);
+        }
         return result;
     }, cancellationToken);
+
+    public Task<CanopySample?> ReadCanopyAsync(GeoCoordinate coordinate, CancellationToken cancellationToken)
+    {
+        if (!Info.HasCanopySamples || !Info.Contains(coordinate))
+        {
+            return Task.FromResult<CanopySample?>(null);
+        }
+        return Task.Run<CanopySample?>(() =>
+        {
+            using SqliteConnection connection = new(_connectionString);
+            connection.Open();
+            using SqliteCommand command = connection.CreateCommand();
+            if (_packedCanopy)
+            {
+                return ReadBlockSample(connection, coordinate);
+            }
+            // Both grid formats store 1/10000 degree longitude by 1/20000 degree latitude cells.
+            command.CommandText = "SELECT valid,crowns FROM canopy_samples WHERE x=$x AND y=$y";
+            command.Parameters.AddWithValue("$x", (int)Math.Floor(coordinate.Longitude * 10000));
+            command.Parameters.AddWithValue("$y", (int)Math.Floor(coordinate.Latitude * 20000));
+            using SqliteDataReader reader = command.ExecuteReader();
+            if (!reader.Read())
+            {
+                return null;
+            }
+            int valid = reader.GetInt32(0);
+            int crowns = reader.GetInt32(1);
+            if (valid <= 0 || crowns < 0 || crowns > valid)
+            {
+                throw new InvalidDataException($"canopy_samples: valid={valid}, crowns={crowns}");
+            }
+            return new CanopySample(100d * crowns / valid);
+        }, cancellationToken);
+    }
 
     private static ForestLeafType ReadForestLeafType(int value) => value switch
     {
