@@ -105,3 +105,61 @@ class NationalCanopyTests(unittest.TestCase):
                     (128, 127): [90, 120],
                 },
             )
+
+    def test_both_previews_preserve_osm_and_sample_across_block_edges(self):
+        import io
+
+        from country.previews import prepare_previews
+        from PIL import Image
+
+        forest = (188, 214, 176)
+        lake = (151, 196, 218)
+        original = Image.new("RGB", (6, 2), forest)
+        original.putpixel((5, 0), lake)
+        buffer = io.BytesIO()
+        original.save(buffer, format="PNG")
+        png = buffer.getvalue()
+        # Both the east/west and the north/south neighbours have separate payloads.
+        x, y = 2110 * 128, 8438 * 128
+        bounds = ((x - 2) / 10000, (y - 1) / 20000, (x + 4) / 10000, (y + 1) / 20000)
+        with sqlite3.connect(":memory:") as db:
+            db.executescript("""
+                CREATE TABLE canopy_blocks(x INTEGER,y INTEGER,payload BLOB,PRIMARY KEY(x,y));
+                CREATE TABLE map_overview(png BLOB);
+                CREATE TABLE regional_previews(west REAL,south REAL,east REAL,north REAL,png BLOB);
+                """)
+            db.execute("INSERT INTO map_overview VALUES(?)", (png,))
+            db.execute(
+                "INSERT INTO regional_previews VALUES(?,?,?,?,?)", (*bounds, png)
+            )
+            for col, counts in [(-1, [199, 200]), (0, [400, 560, 0, 800])]:
+                data = np.zeros((128, 128, 2), dtype=np.uint16)
+                cells = data[0, -2:] if col < 0 else data[0, :4]
+                cells[:, 0], cells[:, 1] = counts, 800
+                if col == 0:
+                    cells[2, 1] = 500  # insufficient support
+                db.execute(
+                    "INSERT INTO canopy_blocks VALUES(?,?,?)",
+                    (x // 128 + col, y // 128, encode(data)),
+                )
+            prepare_previews(db, bounds)
+            for table in ("map_overview", "regional_previews"):
+                base, measured = db.execute(
+                    f"SELECT png,canopy_png FROM {table}"
+                ).fetchone()
+                self.assertEqual(base, png)
+                with Image.open(io.BytesIO(measured)) as result:
+                    self.assertEqual(
+                        [result.getpixel((i, 0)) for i in range(6)],
+                        [
+                            (219, 235, 185),
+                            (171, 207, 143),
+                            (116, 173, 112),
+                            (52, 118, 78),
+                            forest,
+                            lake,
+                        ],
+                    )
+                    self.assertEqual(
+                        [result.getpixel((i, 1)) for i in range(6)], [forest] * 6
+                    )

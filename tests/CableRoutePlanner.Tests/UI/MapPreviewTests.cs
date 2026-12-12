@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using CableRoutePlanner.Persistence;
+using Microsoft.Data.Sqlite;
 using Avalonia.Headless.XUnit;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
@@ -15,6 +19,82 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class MapPreviewTests
 {
+    [AvaloniaFact]
+    public async Task CanopyAppearsBeforeDetailAndSwitchesBackToOsmWhenZoomingOut()
+    {
+        using SKBitmap bitmap = new(8, 8);
+        byte[] Png(SKColor colour)
+        {
+            bitmap.Erase(colour);
+            using SKData png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            return png.ToArray();
+        }
+
+        using SqliteGeodataFixture fixture = new([], null, bounds: new(27, 53, 28, 54));
+        string database = Path.Combine(fixture.DirectoryPath, "geodata.sqlite");
+        using (SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using SqliteCommand sql = connection.CreateCommand();
+            sql.CommandText = """
+                CREATE TABLE canopy_blocks(x INTEGER,y INTEGER,payload BLOB,PRIMARY KEY(x,y)) WITHOUT ROWID;
+                CREATE TABLE map_overview(png BLOB,canopy_png BLOB);
+                CREATE TABLE regional_previews(west REAL,south REAL,east REAL,north REAL,png BLOB,canopy_png BLOB);
+                INSERT INTO map_overview VALUES($base,$country);
+                INSERT INTO regional_previews VALUES(27,53,28,54,$region,$forest);
+                """;
+            sql.Parameters.AddWithValue("$base", Png(SKColors.Beige));
+            sql.Parameters.AddWithValue("$country", Png(SKColors.DarkGreen));
+            sql.Parameters.AddWithValue("$region", Png(SKColors.LightGreen));
+            sql.Parameters.AddWithValue("$forest", Png(SKColors.ForestGreen));
+            sql.ExecuteNonQuery();
+        }
+        string manifest = Path.Combine(fixture.DirectoryPath, "manifest.json");
+        JsonNode metadata = JsonNode.Parse(File.ReadAllText(manifest))!;
+        metadata["canopy_grid_version"] = 3;
+        metadata["canopy_previews"] = true;
+        metadata["database_sha256"] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(database)));
+        File.WriteAllText(manifest, metadata.ToJsonString());
+        SqliteGeodataRepository repository = new(fixture.DirectoryPath);
+        TaskCompletionSource<IReadOnlyList<MapFeature>> details = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Layer source = new("test") { DataSource = new GeodataFeatureProvider(new PreviewRepository([], detail: details.Task)), Style = null };
+        using OfflineRasterLayer layer = new(source, repository);
+        (double x, double y) = SphericalMercator.FromLonLat(27.5, 53.5);
+        Viewport view = new(x, y, 7, 17, 128, 128);
+        TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        layer.DataChanged += OnChange;
+        try
+        {
+            Assert.Equal(SKColors.DarkGreen, Centre(view));
+            ((Mapsui.Fetcher.IAsyncDataFetcher)layer).RefreshData(new FetchInfo(new MSection(view.ToExtent()!, view.Resolution),
+                changeType: ChangeType.Continuous));
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(SKColors.ForestGreen, Centre(view));
+            Assert.Equal(SKColors.LightGreen, Centre(view with { Resolution = 76 }));
+            Assert.Equal(SKColors.ForestGreen, Centre(view));
+        }
+        finally
+        {
+            layer.DataChanged -= OnChange;
+            details.SetResult([]);
+        }
+
+        SKColor Centre(Viewport camera)
+        {
+            using MemoryStream frame = new MapRenderer().RenderToBitmapStream(camera, [layer]);
+            using SKBitmap rendered = SKBitmap.Decode(frame.ToArray());
+            return rendered.GetPixel(64, 64);
+        }
+
+        void OnChange(object? sender, Mapsui.Fetcher.DataChangedEventArgs args)
+        {
+            if (args.Error is null && args.Info is not BruTile.TileInfo)
+            {
+                ready.TrySetResult();
+            }
+        }
+    }
+
     [AvaloniaFact]
     public async Task RotatedRegionalMosaicKeepsCentreDetailedAndReusesABoundedSetOfImages()
     {

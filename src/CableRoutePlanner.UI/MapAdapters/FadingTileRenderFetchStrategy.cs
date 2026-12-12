@@ -1,5 +1,6 @@
 using BruTile;
 using BruTile.Cache;
+using CableRoutePlanner.Application;
 using Mapsui;
 using Mapsui.Layers;
 using Mapsui.Styles;
@@ -19,6 +20,8 @@ public sealed class FadingTileRenderFetchStrategy(TimeProvider? clock = null)
     private long? _animationStarted;
     public bool IsAnimating => !_disposed && _animationStarted is { } started
         && _clock.GetElapsedTime(started) < TransitionDuration;
+    internal bool HasCanopyPreview { get; set; }
+    internal bool UseCanopyPreview { get; private set; }
     internal bool HasOpaqueExactCoverage { get; private set; }
 
     private sealed class TileState(RasterFeature original)
@@ -51,7 +54,10 @@ public sealed class FadingTileRenderFetchStrategy(TimeProvider? clock = null)
         }
         int level = BruTile.Utilities.GetNearestLevel(schema.Resolutions, resolution);
         double units = schema.Resolutions[level].UnitsPerPixel;
-        KeyValuePair<int, Resolution>[] coarser = schema.Resolutions.Where(pair => pair.Value.UnitsPerPixel > units)
+        // An unmeasured parent would hide the precoloured overview until its children arrive.
+        UseCanopyPreview = HasCanopyPreview && units <= CanopyBlock.DisplayMaxResolution;
+        KeyValuePair<int, Resolution>[] coarser = schema.Resolutions.Where(pair => pair.Value.UnitsPerPixel > units
+            && (!UseCanopyPreview || pair.Value.UnitsPerPixel <= CanopyBlock.DisplayMaxResolution))
             .OrderBy(pair => pair.Value.UnitsPerPixel).ToArray();
         var selected = new Dictionary<TileIndex, TileState>();
         List<TileInfo> missing = [];

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .blocks import run
 from .grid import process
+from .previews import prepare_previews
 
 RESEARCH = Path(__file__).resolve().parents[1]
 BASE = "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/"
@@ -115,6 +116,7 @@ def prepare(package, work, destination, workers):
                 0
             ] != len(inventory):
                 raise ValueError("Incomplete national forest inventory")
+            prepare_previews(connection, manifest["bounds"])
         output = Path(staging) / "package"
         output.mkdir()
         shutil.copytree(package / "licenses", output / "licenses")
@@ -126,6 +128,7 @@ def prepare(package, work, destination, workers):
 def write_package(package, result, manifest, source_count):
     manifest.update(
         canopy_grid_version=3,
+        canopy_previews=True,
         route_examples=json.loads(
             Path(__file__).with_name("examples.json").read_text()
         ),

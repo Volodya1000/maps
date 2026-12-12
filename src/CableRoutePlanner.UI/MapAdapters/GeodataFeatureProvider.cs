@@ -41,7 +41,7 @@ internal sealed class GeodataFeatureProvider(IGeodataRepository geodata) : IProv
             CancellationToken.None,
             fetchInfo.Resolution,
             includeAnnotations: false,
-            canopyExtent: extent);
+            canopyExtent: extent, directTile: true);
         if (prepared.Length > 0 && Interlocked.Exchange(ref _readyAnnounced, 1) == 0)
         {
             Console.WriteLine($"CRP_STARTUP stage=first-map-features elapsedMs={stopwatch.ElapsedMilliseconds}");

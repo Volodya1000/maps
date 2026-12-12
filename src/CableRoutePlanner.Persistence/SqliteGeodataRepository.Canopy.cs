@@ -18,7 +18,15 @@ public sealed partial class SqliteGeodataRepository
     private List<CanopyBlock> ReadBlocks(SqliteConnection connection, GeoBounds bounds, CancellationToken token)
     {
         using SqliteCommand query = connection.CreateCommand();
-        query.CommandText = "SELECT x,y,payload FROM canopy_blocks WHERE x BETWEEN $w AND $e AND y BETWEEN $s AND $n";
+        // With two BETWEEN predicates SQLite scans all latitudes of each selected column.
+        // Keep x fixed per seek so both parts of PRIMARY KEY(x,y) bound the read.
+        query.CommandText = """
+            WITH RECURSIVE columns(x) AS (
+                SELECT $w UNION ALL SELECT x+1 FROM columns WHERE x < $e
+            )
+            SELECT b.x,b.y,b.payload FROM columns c CROSS JOIN canopy_blocks b
+            WHERE b.x=c.x AND b.y BETWEEN $s AND $n
+            """;
         query.Parameters.AddWithValue("$w", GridX(bounds.West) / BlockSide);
         query.Parameters.AddWithValue("$e", GridX(bounds.East) / BlockSide);
         query.Parameters.AddWithValue("$s", GridY(bounds.South) / BlockSide);

@@ -75,7 +75,10 @@ public interface IGeodataRepository
         .Where(feature => feature.Kind == TerrainKind.Settlement && !string.IsNullOrWhiteSpace(feature.Name)).ToArray();
 }
 
-public sealed record MapPreviewImage(GeoBounds Bounds, byte[] Png);
+public sealed record MapPreviewImage(GeoBounds Bounds, byte[] Png)
+{
+    public byte[]? CanopyPng { get; init; }
+}
 
 public interface IMapPreviewRepository
 {

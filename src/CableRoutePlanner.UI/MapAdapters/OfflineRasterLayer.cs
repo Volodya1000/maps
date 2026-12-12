@@ -14,12 +14,13 @@ namespace CableRoutePlanner.UI.MapAdapters;
 internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFetcher
 {
     // Mapsui 4.1.9 can trim a RasterStyle cache to 32 entries at the
-    // start of each frame. Reserve one entry for the country overview.
+    // start of each frame. Reserve one entry per country overview.
     private const int MaximumRegionalImages = 31;
     private readonly BackgroundTileSource _source;
     private readonly FadingTileRenderFetchStrategy _transition;
     private readonly TileCacheLifetime _cacheLifetime;
     private readonly RasterFeature? _country;
+    private readonly RasterFeature? _canopyCountry;
     private readonly Layer? _region;
     private readonly RegionalPreviewProvider? _previewProvider;
     private readonly Navigator? _navigator;
@@ -40,7 +41,12 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         _navigator = navigator;
         if (previews?.Overview is { } image)
         {
-            _country = RegionalPreviewProvider.ToRaster(image, _previewStyle);
+            _country = RegionalPreviewProvider.ToRaster(image.Bounds, image.Png, _previewStyle);
+            if (image.CanopyPng is { } png)
+            {
+                _canopyCountry = RegionalPreviewProvider.ToRaster(image.Bounds, png, _previewStyle);
+                _transition.HasCanopyPreview = true;
+            }
             _previewProvider = new RegionalPreviewProvider(previews, _country.Extent!, _previewStyle);
             _region = new Layer("Обзор региона")
             {
@@ -48,6 +54,10 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
                 MaxVisible = RegionalPreviewProvider.MaxResolution,
                 Style = null
             };
+            if (_canopyCountry is not null)
+            {
+                _region.FetchingPostponedInMilliseconds = 0;
+            }
             _region.DataChanged += OnPreviewCompleted;
         }
     }
@@ -85,7 +95,8 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         }
         // Make the decision on the very selection that is about to be drawn:
         // an eviction or viewport change between two layers must not expose a hole.
-        if (_country is null)
+        RasterFeature? country = _transition.UseCanopyPreview ? _canopyCountry : _country;
+        if (country is null)
         {
             return features;
         }
@@ -100,18 +111,19 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         // Keep the country decoded across settled and moving frames. Reopening
         // a cold area then needs no new decode on the screen thread.
         if (_previewStyle.TileCache.Count > 1 || (_previewStyle.TileCache.Count == 1
-            && !_previewStyle.TileCache.ContainsKey(_country.Raster!)))
+            && !_previewStyle.TileCache.ContainsKey(country.Raster!)))
         {
             foreach (object key in _previewStyle.TileCache.Keys.ToArray())
             {
-                if (!ReferenceEquals(key, _country.Raster) && !regional.Any(feature => ReferenceEquals(key, feature.Raster)))
+                if (!ReferenceEquals(key, _country?.Raster) && !ReferenceEquals(key, _canopyCountry?.Raster)
+                    && !regional.Any(feature => ReferenceEquals(key, feature.Raster)))
                 {
                     RasterStyleImages.Release(_previewStyle, key);
                 }
             }
         }
         return _transition.HasOpaqueExactCoverage && camera is { Rotation: 0 }
-            ? features : regional.Prepend(_country).Concat(features);
+            ? features : regional.Prepend(country).Concat(features);
     }
 
     private RasterFeature[] SelectRegionalImages(MRect extent, double resolution, Viewport? camera)
@@ -121,11 +133,11 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         double cosine = Math.Abs(Math.Cos(radians)), sine = Math.Abs(Math.Sin(radians));
         // Render one atomically published page, not Mapsui's worker-populated
         // cache. The country always covers the periphery of the current page.
-        return _previewProvider!.PublishedFeatures
+        return _previewProvider!.PublishedFeatures(_transition.UseCanopyPreview)
             .Where(feature => feature.Extent is { } bounds && extent.Intersects(bounds) && OnScreen(bounds))
             .OrderBy(feature => DistanceSquared(feature.Extent!.Centroid))
             .ThenBy(feature => feature.Extent!.MinX).ThenBy(feature => feature.Extent!.MinY)
-            .Take(MaximumRegionalImages).ToArray();
+            .Take(_canopyCountry is null ? MaximumRegionalImages : MaximumRegionalImages - 1).ToArray();
 
         bool OnScreen(MRect bounds)
         {
@@ -158,8 +170,13 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
             {
                 return;
             }
-            _region?.RefreshData(fetchInfo);
-            if (!_initialDetailRequested || _country is null)
+            // Mapsui Layer ignores continuous changes. The offline previews are ready to
+            // read, so let its dispatcher coalesce these requests while the finger moves.
+            _region?.RefreshData(_canopyCountry is not null && fetchInfo.ChangeType == ChangeType.Continuous
+                ? new FetchInfo(fetchInfo.Section, fetchInfo.CRS) : fetchInfo);
+            // Mapsui replaces pending tile requests on viewport changes. Don't keep postponing
+            // the first detailed forest tile for the entire duration of a continuous gesture.
+            if (!_initialDetailRequested || _country is null || _canopyCountry is not null)
             {
                 _initialDetailRequested = true;
                 RefreshData(fetchInfo);

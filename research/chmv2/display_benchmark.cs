@@ -34,7 +34,7 @@ internal static class Program
             using Layer layer = new("benchmark") { DataSource = provider, Style = null };
             ITileSource source = (ITileSource)Create("OfflineRasterTileProvider", [layer, 2f]);
             GlobalSphericalMercator schema = new();
-            (double x, double y) = Mapsui.Projections.SphericalMercator.FromLonLat(country ? 27.84 : 27.499, country ? 53.878 : 53.9445);
+            (double x, double y) = Mapsui.Projections.SphericalMercator.FromLonLat(country ? 27.948 : 27.499, country ? 54.289 : 53.9445);
             foreach (int level in country ? new[] { 12, 13, 14, 15, 16 } : new[] { 14, 15, 16 })
             {
                 TileInfo center = schema.GetTileInfos(new(x, y, x + 1, y + 1), level).Single();

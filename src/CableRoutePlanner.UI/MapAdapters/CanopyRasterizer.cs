@@ -12,6 +12,12 @@ namespace CableRoutePlanner.UI.MapAdapters;
 
 internal sealed class CanopyRasterFeature(MRaster raster) : RasterFeature(raster);
 
+// Only sent to OfflineRasterTileProvider, which can paint directly into its final surface.
+internal sealed class CanopyTileFeature(MRect extent, MapFeature[] forests) : RectFeature(extent)
+{
+    public MapFeature[] Forests { get; } = forests;
+}
+
 /// <summary>Samples display pixels without polygonising or dissolving the measured grid.</summary>
 internal static class CanopyRasterizer
 {
@@ -26,36 +32,23 @@ internal static class CanopyRasterizer
         double pixelSize = Math.Max(resolution / 2, Math.Max(extent.Width, extent.Height) / MaximumImageSide);
         int width = Math.Clamp((int)Math.Ceiling(extent.Width / pixelSize), 1, MaximumImageSide);
         int height = Math.Clamp((int)Math.Ceiling(extent.Height / pixelSize), 1, MaximumImageSide);
-        Dictionary<(int X, int Y), CanopyBlock> blocks = forests.SelectMany(forest => forest.CanopyBlocks)
-            .DistinctBy(block => (block.Column, block.Row)).ToDictionary(block => (block.Column, block.Row));
-        int[] columns = new int[width];
-        for (int x = 0; x < width; x++)
-        {
-            (double longitude, _) = SphericalMercator.ToLonLat(extent.MinX + (x + 0.5) * extent.Width / width, 0);
-            columns[x] = (int)Math.Floor(longitude * CanopyBlock.ColumnsPerDegree);
-        }
-        SKColor[] pixels = new SKColor[width * height];
-        for (int y = 0; y < height; y++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            (_, double latitude) = SphericalMercator.ToLonLat(0, extent.MaxY - (y + 0.5) * extent.Height / height);
-            int row = (int)Math.Floor(latitude * CanopyBlock.RowsPerDegree);
-            for (int x = 0; x < width; x++)
-            {
-                int column = columns[x];
-                if (blocks.TryGetValue((column / CanopyBlock.Side, row / CanopyBlock.Side), out CanopyBlock? block)
-                    && block.DisplayClasses is { } bands)
-                {
-                    pixels[y * width + x] = Colours[bands[row % CanopyBlock.Side * CanopyBlock.Side + column % CanopyBlock.Side]];
-                }
-            }
-        }
-        using SKBitmap samples = new(width, height);
-        samples.Pixels = pixels;
         using SKBitmap clipped = new(width, height);
         using SKCanvas canvas = new(clipped);
         canvas.Clear(SKColors.Transparent);
-        using SKPaint paint = new() { IsAntialias = true };
+        Draw(canvas, forests, extent, width, height, SKColors.Transparent, cancellationToken);
+        using SKData png = clipped.Encode(SKEncodedImageFormat.Png, 100);
+        CanopyRasterFeature result = new(new MRaster(png.ToArray(), extent));
+        result.Styles.Add(new RasterStyle());
+        return result;
+    }
+
+    internal static void Draw(SKCanvas canvas, IReadOnlyList<MapFeature> forests, MRect extent,
+        int width, int height, SKColor unknown, CancellationToken cancellationToken)
+    {
+        using SKBitmap samples = new(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        SampleGrid(samples, forests, extent, unknown, cancellationToken);
+        using SKShader shader = samples.ToShader();
+        using SKPaint paint = new() { Shader = shader, IsAntialias = true };
         WKBReader reader = new();
         foreach (MapFeature forest in forests)
         {
@@ -69,17 +62,9 @@ internal static class CanopyRasterizer
                 {
                     AddRing(path, polygon.GetInteriorRingN(hole));
                 }
-                canvas.Save();
-                canvas.ClipPath(path, antialias: true);
-                canvas.DrawBitmap(samples, 0, 0, paint);
-                canvas.Restore();
+                canvas.DrawPath(path, paint);
             }
         }
-        using SKImage image = SKImage.FromBitmap(clipped);
-        using SKData png = image.Encode(SKEncodedImageFormat.Png, 100);
-        CanopyRasterFeature result = new(new MRaster(png.ToArray(), extent));
-        result.Styles.Add(new RasterStyle());
-        return result;
 
         void AddRing(SKPath path, LineString ring)
         {
@@ -99,6 +84,68 @@ internal static class CanopyRasterizer
                 }
             }
             path.Close();
+        }
+    }
+
+    private static void SampleGrid(SKBitmap samples, IReadOnlyList<MapFeature> forests, MRect extent,
+        SKColor unknown, CancellationToken token)
+    {
+        // A database query shares one block list among all its woodland polygons.
+        Dictionary<(int X, int Y), CanopyBlock> blocks = [];
+        foreach (IReadOnlyList<CanopyBlock> group in forests.Select(forest => forest.CanopyBlocks).Distinct())
+        {
+            foreach (CanopyBlock block in group)
+            {
+                blocks.TryAdd((block.Column, block.Row), block);
+            }
+        }
+        int width = samples.Width, height = samples.Height;
+        int[] columns = new int[width];
+        for (int x = 0; x < width; x++)
+        {
+            (double longitude, _) = SphericalMercator.ToLonLat(extent.MinX + (x + 0.5) * extent.Width / width, 0);
+            columns[x] = (int)Math.Floor(longitude * CanopyBlock.ColumnsPerDegree);
+        }
+
+        // BGRA bytes are the native word layout of SKColor on our little-endian targets.
+        using SKPixmap pixmap = samples.PeekPixels();
+        Span<SKColor> pixels = pixmap.GetPixelSpan<SKColor>();
+        int previous = int.MinValue;
+        for (int y = 0; y < height; y++)
+        {
+            token.ThrowIfCancellationRequested();
+            (_, double latitude) = SphericalMercator.ToLonLat(0, extent.MaxY - (y + 0.5) * extent.Height / height);
+            int row = (int)Math.Floor(latitude * CanopyBlock.RowsPerDegree);
+            Span<SKColor> line = pixels.Slice(y * width, width);
+            if (row == previous)
+            {
+                pixels.Slice((y - 1) * width, width).CopyTo(line);
+                continue;
+            }
+            previous = row;
+            FillRow(line, columns, row, blocks, unknown);
+        }
+    }
+
+    private static void FillRow(Span<SKColor> line, int[] columns, int row,
+        Dictionary<(int X, int Y), CanopyBlock> blocks, SKColor unknown)
+    {
+        const int Side = CanopyBlock.Side;
+        int offset = row % Side * Side;
+        int x = 0;
+        while (x < line.Length)
+        {
+            int blockX = columns[x] / Side;
+            int limit = (blockX + 1) * Side;
+            blocks.TryGetValue((blockX, row / Side), out CanopyBlock? block);
+            byte[]? bands = block?.DisplayClasses;
+            do
+            {
+                int band = bands?[offset + columns[x] % Side] ?? 0;
+                line[x] = band == 0 ? unknown : Colours[band];
+                x++;
+            }
+            while (x < line.Length && columns[x] < limit);
         }
     }
 }

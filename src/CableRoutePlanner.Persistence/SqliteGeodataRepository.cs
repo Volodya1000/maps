@@ -31,6 +31,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
 
     private readonly ICanopyForestGeometry? _canopyGeometry;
     private readonly bool _packedCanopy;
+    private readonly bool _canopyPreviews;
 
     public SqliteGeodataRepository(string directory, ICanopyForestGeometry? canopyGeometry = null)
     {
@@ -122,6 +123,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
                 throw new PlanningException("Некорректное описание слоя крон CHMv2.");
             }
             _packedCanopy = version == 3;
+            _canopyPreviews = _packedCanopy && root.TryGetProperty("canopy_previews", out JsonElement previews) && previews.GetBoolean();
             Info = Info with { HasCanopySamples = true, Examples = ReadExamples(root) };
         }
         _underpasses = new(ReadUnderpasses);
@@ -188,7 +190,7 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
         QueryInternalAsync(bounds, DetailLevel(metresPerPixel), routing: false, settlementsOnly: true, cancellationToken);
 
     private int? DetailLevel(double metresPerPixel) =>
-        _schemaVersion < 2 || metresPerPixel <= 10 ? null : metresPerPixel > 250 ? 0 : metresPerPixel > 40 ? 1 : 2;
+        _schemaVersion < 2 || metresPerPixel <= 10 ? null : metresPerPixel > 250 ? 0 : metresPerPixel > CanopyBlock.DisplayMaxResolution ? 1 : 2;
 
     private sealed record UnderpassData(Dictionary<long, List<long>> Roads, Dictionary<long, UnderpassTopology> Topology,
         UnderpassRoofData Roofs);

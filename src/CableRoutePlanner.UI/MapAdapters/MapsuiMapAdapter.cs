@@ -399,7 +399,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         CancellationToken cancellationToken,
         double metresPerPixel = 0,
         bool includeAnnotations = true,
-        MRect? canopyExtent = null)
+        MRect? canopyExtent = null, bool directTile = false)
     {
         var reader = new WKBReader();
         var transform = new MercatorTransformer();
@@ -420,7 +420,13 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
                 }
             }
         }
+        MapFeature[] measuredForests = features.Where(feature => feature.CanopyBlocks.Count > 0).ToArray();
+        bool measured = measuredForests.Length > 0;
+        bool drawGrid = directTile && canopyExtent is not null;
         List<(TerrainKind Kind, IFeature Feature)> terrain = features
+            .Where(feature => !drawGrid || feature.CanopyBlocks.Count == 0)
+            .Where(feature => !measured || feature.Kind != TerrainKind.Clearing
+                || metresPerPixel <= MapsuiStyleFactory.CutlineMaxResolution)
             .Where(feature => feature.Kind is not (TerrainKind.OverheadGasPipeline or TerrainKind.Settlement
                 or TerrainKind.Railway or TerrainKind.RailwayBridge or TerrainKind.RailwayTunnel)
                 && (feature.Kind != TerrainKind.PedestrianUnderpassCandidate || metresPerPixel <= MapsuiStyleFactory.UnderpassLineMaxResolution))
@@ -436,7 +442,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             var feature = new GeometryFeature(geometry);
             if (!terrainStyles.TryGetValue(f.Kind, out IReadOnlyList<IStyle>? styles))
             {
-                styles = MapsuiStyleFactory.ForTerrain(f.Kind, metresPerPixel);
+                styles = measured && f.Kind == TerrainKind.Clearing
+                    ? [MapsuiStyleFactory.CanopyCutline()] : MapsuiStyleFactory.ForTerrain(f.Kind, metresPerPixel);
                 terrainStyles.Add(f.Kind, styles);
             }
             foreach (IStyle style in styles)
@@ -447,8 +454,11 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             (TerrainKind Kind, IFeature Feature) prepared = (f.Kind, feature);
             return prepared;
         }).ToList();
-        MapFeature[] measuredForests = features.Where(feature => feature.CanopyBlocks.Count > 0).ToArray();
-        if (measuredForests.Length > 0)
+        if (drawGrid && measured)
+        {
+            terrain.Add((TerrainKind.OpenCanopyForest, new CanopyTileFeature(canopyExtent!, measuredForests)));
+        }
+        else if (measured)
         {
             Envelope bounds = transform.Transform(reader.Read(measuredForests[0].Wkb)).EnvelopeInternal;
             MRect extent = canopyExtent ?? new MRect(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY);
