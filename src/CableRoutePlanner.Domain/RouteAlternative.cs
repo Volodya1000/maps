@@ -13,10 +13,17 @@ public sealed record RouteAlternative(
     IReadOnlyList<UnderpassPassage>? UnderpassPassages = null,
     IReadOnlyList<ConceptualRoadCrossing>? ConceptualCrossings = null)
 {
+    public ProjectComparison? ProjectComparison { get; init; }
+
     public bool IsConceptual => ConceptualCrossings is { Count: > 0 };
 
     public void ValidateConceptualCrossings()
     {
+        if (ProjectComparison is { } study && (!IsConceptual || !Enum.IsDefined(study.Goal)
+            || !double.IsFinite(study.BuiltUpMetres) || study.BuiltUpMetres < 0 || study.BuiltUpMetres > Metrics.LengthMetres))
+        {
+            throw new ArgumentException($"RouteAlternative.ProjectComparison={study}, LengthMetres={Metrics.LengthMetres}: expected a valid goal and exposure within the proposed route.");
+        }
         int count = ConceptualCrossings?.Count ?? 0;
         RoadCrossingEvent[] events = RoadCrossingEvents?.Where(crossing => crossing.Kind == RoadCrossingKind.ConceptualOverhead).ToArray() ?? [];
         bool generalFallback = ConceptualCrossings?.All(crossing => crossing?.Witness?.Reason == EnclosureReason.RoadAfterConventionalSearch) == true;

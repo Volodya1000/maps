@@ -17,6 +17,7 @@ internal sealed record EdgeEvaluation(
     int GasRoadCrossings,
     bool PreferGas)
 {
+    public double BuiltUpMetres { get; init; }
     public double OpenCanopyForest { get; init; }
 
     public double Cost(CostProfile profile) => RouteCostCalculator.Calculate(
@@ -28,7 +29,8 @@ internal sealed record EdgeEvaluation(
             Roads.Count,
             BridgeCandidates.Count,
             Crossings.Count,
-            PreferGas ? GasRoadCrossings : 0),
+            PreferGas ? GasRoadCrossings : 0,
+            BuiltUpMetres),
         profile);
 }
 

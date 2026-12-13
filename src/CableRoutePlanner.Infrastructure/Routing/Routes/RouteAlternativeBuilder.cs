@@ -170,7 +170,7 @@ internal sealed class RouteAlternativeBuilder(
         return result.AsReadOnly();
     }
 
-    private static bool Similar(
+    internal static bool Similar(
         IReadOnlyList<GeoCoordinate> existing,
         IReadOnlyList<Coordinate> candidate,
         LocalProjection projection,

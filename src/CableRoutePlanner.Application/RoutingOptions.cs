@@ -8,6 +8,10 @@ public sealed record RoutingOptions(
     double MaxRouteLengthMetres = 1_000_000,
     bool AllowExperimentalPedestrianUnderpasses = false)
 {
+    public bool ExploreCrossingDetours { get; init; }
+    public bool ExploreForestDetours { get; init; }
+    public bool ExploreBuiltUpDetours { get; init; }
+
     public const double MinCellSizeMetres = 5;
     public const double MaxCellSizeMetres = 200;
     public const int MinNodes = 100;

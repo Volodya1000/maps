@@ -23,6 +23,10 @@ public static class RouteMetricsFormatter
             $"Разрешённых водных переходов: {metrics.ApprovedWaterCrossings}",
             $"Переходов по мостам: {metrics.PotentialBridgeCrossings}"
         ]);
+        if (route.ProjectComparison is { } comparison)
+        {
+            lines.Add($"В зоне застройки: {comparison.BuiltUpMetres:N0} м");
+        }
         if (metrics.ProposedOverheadCrossings is int proposed && proposed > 0)
         {
             lines.Add($"{ConceptualCrossingLabel} × {proposed}");
@@ -52,10 +56,48 @@ public static class RouteMetricsFormatter
         return string.Join(Environment.NewLine, lines);
     }
 
-    internal static string FormatChoiceLength(RouteAlternative route) =>
-        route.Metrics.SurfaceLengthMetres is { } surface
-            ? $"По поверхности: {surface:N0} м"
-            : $"Длина: {route.Metrics.LengthMetres:N0} м";
+    internal static string ChoiceTitle(RouteAlternative route, bool hasAlternatives)
+    {
+        if (!route.IsConceptual)
+        {
+            return hasAlternatives ? route.Name : "Маршрут";
+        }
+        if (!hasAlternatives || route.ProjectComparison is null)
+        {
+            return ConceptualCrossingLabel;
+        }
+        return "Проект · " + (route.ProjectComparison.Goal switch
+        {
+            ProjectGoal.LessForest => ProjectDetourPolicy.Forest.Name,
+            ProjectGoal.LessBuiltUp => ProjectDetourPolicy.BuiltUp.Name,
+            ProjectGoal.FewerCrossings => ProjectDetourPolicy.Crossings.Name,
+            _ => "Базовый вариант"
+        });
+    }
+
+    internal static string ChoiceCrossings(RouteAlternative route)
+    {
+        int total = route.RoadCrossingEvents?.Count ?? route.Metrics.RoadCrossings;
+        return route.Metrics.ProposedOverheadCrossings is int overhead and > 0
+            ? $"Пересечения дорог {total} · воздушных {overhead}"
+            : $"Пересечения дорог {total}";
+    }
+
+    internal static string FormatChoiceLength(RouteAlternative route, double? shortest = null)
+    {
+        if (route.Metrics.SurfaceLengthMetres is { } surface)
+        {
+            return $"По поверхности: {surface:N0} м";
+        }
+        double length = route.Metrics.LengthMetres;
+        string label = $"Длина: {length:N0} м";
+        if (shortest is not { } minimum)
+        {
+            return label;
+        }
+        double difference = Math.Round(length) - Math.Round(minimum);
+        return difference > 0 ? $"{label} (+{difference:N0} м)" : label + " · кратчайший";
+    }
 
     private static void AddLengthLines(List<string> lines, RouteAlternative route)
     {

@@ -53,8 +53,10 @@ public sealed record RouteVertexRow(
 public sealed record WaypointReorder(Guid PointId, int TargetIndex);
 
 public sealed record RouteChoice(Guid Id, string Name, string LengthText, bool IsSelected,
-    string ForestText = "", string FieldText = "", string BridgesText = "", string GasText = "")
+    string ForestText = "", string FieldText = "", string BridgesText = "", string GasText = "",
+    string CrossingsText = "", string BuiltUpText = "")
 {
+    public bool HasBuiltUp => BuiltUpText.Length > 0;
     public bool HasGas => GasText.Length > 0;
 }
 
@@ -587,18 +589,22 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         RouteChoices.Clear();
         List<RouteVertexRow> vertices = [];
         bool hasAlternatives = Alternatives.Count > 1;
+        double? shortest = hasAlternatives && Alternatives.All(candidate => candidate.IsConceptual)
+            ? Alternatives.Min(candidate => candidate.Metrics.LengthMetres) : null;
         foreach (RouteAlternative alternative in Alternatives)
         {
             RouteChoices.Add(new RouteChoice(
                 alternative.Id,
-                alternative.IsConceptual ? RouteMetricsFormatter.ConceptualCrossingLabel : hasAlternatives ? alternative.Name : "Маршрут",
-                RouteMetricsFormatter.FormatChoiceLength(alternative),
+                RouteMetricsFormatter.ChoiceTitle(alternative, hasAlternatives),
+                RouteMetricsFormatter.FormatChoiceLength(alternative, shortest),
                 alternative.Id == route?.Id,
                 $"Лес {alternative.Metrics.ForestMetres:N0} м",
                 $"Поле {alternative.Metrics.FieldMetres:N0} м",
                 $"Мосты {alternative.Metrics.PotentialBridgeCrossings}",
                 alternative.Metrics.PotentialGasPipelineCrossings > 0
-                    ? $"Газопроводы: {alternative.Metrics.PotentialGasPipelineCrossings}" : ""));
+                    ? $"Газопроводы: {alternative.Metrics.PotentialGasPipelineCrossings}" : "",
+                RouteMetricsFormatter.ChoiceCrossings(alternative),
+                alternative.ProjectComparison is { } comparison ? $"Застройка {comparison.BuiltUpMetres:N0} м" : ""));
         }
 
         if (route is not null)

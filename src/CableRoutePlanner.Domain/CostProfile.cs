@@ -7,6 +7,8 @@ public sealed record CostProfile(
     double RoadCrossingMetres,
     double Clearing)
 {
+    public double BuiltUp { get; init; }
+
     public const double MinimumClearingMultiplier = 0;
     public const double MaximumClearingMultiplier = 1;
 
@@ -29,6 +31,7 @@ public sealed record CostProfile(
             throw new ArgumentException("Название профиля должно быть непустым.", nameof(Name));
         }
 
+        ValidateNonNegative(BuiltUp, nameof(BuiltUp), "Стоимость близости к застройке");
         ValidateNonNegative(Forest, nameof(Forest), "Стоимость прохождения леса");
         ValidateNonNegative(Field, nameof(Field), "Стоимость прохождения поля");
         ValidateNonNegative(RoadCrossingMetres, nameof(RoadCrossingMetres), "Штраф за пересечение дороги");

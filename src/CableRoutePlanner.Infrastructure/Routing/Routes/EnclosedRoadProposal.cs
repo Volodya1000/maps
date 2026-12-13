@@ -253,7 +253,7 @@ internal sealed class EnclosedRoadProposal
         return route;
     }
 
-    private static void AddFallbackContacts(IReadOnlyList<GeoCoordinate> points, PreparedTerrainData terrain,
+    internal static void AddFallbackContacts(IReadOnlyList<GeoCoordinate> points, PreparedTerrainData terrain,
         LineString line, RoutingOptions options, List<EnclosedRoadProposal> proposals, CancellationToken ct)
     {
         foreach (TerrainObstacle road in terrain.Index.Query(line.EnvelopeInternal).OrderBy(road => road.Id))
