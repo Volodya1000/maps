@@ -1,0 +1,108 @@
+using Geometry = NetTopologySuite.Geometries.Geometry;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.ReactiveUI;
+using Avalonia.Threading;
+using CableRoutePlanner.Application;
+using CableRoutePlanner.Domain;
+using CableRoutePlanner.Infrastructure.Forests;
+using CableRoutePlanner.Tests;
+using CableRoutePlanner.UI;
+using CableRoutePlanner.UI.MapAdapters;
+using CableRoutePlanner.UI.Views;
+using CableRoutePlanner.ViewModels;
+using Mapsui;
+using Mapsui.Projections;
+using NetTopologySuite.Geometries;
+
+AppBuilder.Configure<PlannerApplication>().UseSkia()
+    .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+    .UseReactiveUI().SetupWithoutStarting();
+string output = args[0];
+Directory.CreateDirectory(output);
+(double cx, double cy) = SphericalMercator.FromLonLat(26.875, 54.531);
+Coordinate At(double x, double y)
+{
+    (double lon, double lat) = SphericalMercator.ToLonLat(cx + x, cy + y);
+    return new(lon, lat);
+}
+Coordinate[] shape = new (double X, double Y)[]
+{
+    (-40,-310),(-72,-270),(-76,-220),(-50,-160),(-40,-130),(-50,-90),(-78,-30),
+    (-68,80),(-60,150),(-42,220),(-20,295),(18,310),(40,220),(60,160),(68,100),
+    (58,50),(80,15),(88,-50),(50,-120),(60,-170),(88,-220),(92,-275),(40,-310),(-40,-310)
+}.Select(p => At(p.X, p.Y)).ToArray();
+Polygon polygon = new(new LinearRing(shape));
+Geometry projected = new MercatorTransformer().Transform(polygon);
+Geometry boundary = projected.Boundary;
+Dictionary<(int, int), CanopyBlock> blocks = [];
+Envelope box = polygon.EnvelopeInternal;
+for (int y = (int)(box.MinY * 20000) - 1; y <= (int)(box.MaxY * 20000) + 1; y++)
+{
+    for (int x = (int)(box.MinX * 10000) - 1; x <= (int)(box.MaxX * 10000) + 1; x++)
+    {
+        (int, int) key = (x / 128, y / 128);
+        if (!blocks.TryGetValue(key, out CanopyBlock? block))
+        {
+            block = new(key.Item1, key.Item2, new byte[128 * 128]) { DisplayClasses = new byte[128 * 128] };
+            blocks.Add(key, block);
+        }
+        (double mx, double my) = SphericalMercator.FromLonLat((x + .5) / 10000, (y + .5) / 20000);
+        double distance = boundary.Distance(new NetTopologySuite.Geometries.Point(mx, my));
+        byte band = distance < 12 ? (byte)1 : distance < 24 ? (byte)2 : distance < 38 ? (byte)3 : (byte)4;
+        int index = y % 128 * 128 + x % 128;
+        block.DisplayClasses![index] = band;
+        block.Classes[index] = band == 4 ? (byte)2 : (byte)1;
+    }
+}
+MapFeature forest = new(1, TerrainKind.Forest, polygon.AsBinary(), "") { CanopyBlocks = blocks.Values.ToArray() };
+GeoBounds bounds = new(At(-600, -650).X, At(-600, -650).Y, At(600, 650).X, At(600, 650).Y);
+CanopyForestGeometry geometry = new();
+foreach (string mode in new[] { "prepared", "grid", "tiles" })
+
+{
+    IReadOnlyList<MapFeature> features = mode == "prepared"
+        ? geometry.Apply([forest with { CanopyBlocks = [] }], blocks.Values.ToArray(), bounds, false, default)
+        : [forest];
+    CaptureData data = new(features, bounds);
+    using MapViewModel vm = TestData.CreateMapViewModel(new NavigationHost(),
+        new PlanningSession(TestData.Planner(), TestData.AllowAllValidator), new MapAreaLoader(data),
+        new MemorySettings(), new MemoryClipboard());
+    MapView view = new((control, b) => new MapsuiMapAdapter(control, b, mode == "grid" ? null : data), geodata: data) { ViewModel = vm, FontFamily = new FontFamily("DejaVu Sans") };
+    using Mapsui.UI.Avalonia.MapControl map = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+    Window window = new() { Content = view, Width = 390, Height = 850, FontFamily = new FontFamily("DejaVu Sans") };
+    window.Show();
+    Pump(15);
+    map.Map.Navigator.CenterOnAndZoomTo(new MPoint(cx, cy + 70), 1.1943285669558646, 0);
+    Pump(250);
+    using RenderTargetBitmap bitmap = new(new PixelSize(390, 850), new Vector(96, 96));
+    bitmap.Render(window);
+    bitmap.Save(Path.Combine(output, mode + ".png"));
+    Console.WriteLine($"Captured {mode}: {map.Map.Navigator.Viewport}");
+    window.Close();
+    Pump(10);
+}
+static void Pump(int count)
+{
+    for (int i = 0; i < count; i++)
+    {
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+        Thread.Sleep(20);
+    }
+}
+
+namespace CableRoutePlanner.Tests
+{
+    internal sealed class CaptureData(IReadOnlyList<MapFeature> features, GeoBounds bounds) : IGeodataRepository
+    {
+        public DataPackageInfo Info { get; } = new("synthetic-forest-edge", bounds, "Synthetic canopy fixture", false, "Evidence only") { HasCanopySamples = true };
+        public Task<IReadOnlyList<MapFeature>> QueryAsync(GeoBounds b, CancellationToken token) => Task.FromResult(features);
+        public Task<CanopySample?> ReadCanopyAsync(GeoCoordinate c, CancellationToken token) => Task.FromResult<CanopySample?>(new CanopySample(100));
+    }
+
+}
