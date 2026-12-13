@@ -33,8 +33,6 @@ internal static class MapsuiStyleFactory
         Outline = null
     };
 
-    internal static VectorStyle ForestOutline() => new() { Fill = null, Outline = null, Line = new Pen(new Color(108, 141, 100), 1) };
-
     public static int DrawingOrder(TerrainKind kind) => kind switch
     {
         TerrainKind.Forest => -4,
@@ -141,7 +139,7 @@ internal static class MapsuiStyleFactory
         var main = new VectorStyle
         {
             Fill = new Brush(color),
-            Outline = kind is TerrainKind.DenseForest or TerrainKind.OpenCanopyForest ? null : new Pen(new Color(182, 187, 174), 0.5),
+            Outline = kind is TerrainKind.Forest or TerrainKind.DenseForest or TerrainKind.OpenCanopyForest ? null : new Pen(new Color(182, 187, 174), 0.5),
             Line = new Pen(
                 kind == TerrainKind.Road ? new Color(195, 182, 155)
                     : detailedBridge ? new Color(77, 91, 99) : color,

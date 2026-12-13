@@ -1,0 +1,42 @@
+[
+  {
+    "mode": "grid",
+    "size": [
+      390,
+      850
+    ],
+    "changed_pixels": 2276,
+    "changed_bounds": [
+      129,
+      197,
+      273,
+      718
+    ],
+    "max_distance_from_boundary_pixels": 1.09
+  },
+  {
+    "mode": "prepared",
+    "size": [
+      390,
+      850
+    ],
+    "changed_pixels": 2267,
+    "changed_bounds": [
+      128,
+      197,
+      273,
+      719
+    ],
+    "max_distance_from_boundary_pixels": 1.482
+  },
+  {
+    "mode": "tiles",
+    "size": [
+      390,
+      850
+    ],
+    "changed_pixels": 0,
+    "changed_bounds": null,
+    "max_distance_from_boundary_pixels": 0
+  }
+]
