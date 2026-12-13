@@ -282,6 +282,29 @@ class CrossLanguageContracts(unittest.TestCase):
             "ClosedRoadBoundaryWithoutPermittedExits",
         )
 
+    def assert_forest_detour(self, result):
+        self.assertEqual(result["conceptualAlternativeCount"], 2)
+        original, detour = result["alternatives"]
+        self.assertEqual(detour["geometry"][0], original["geometry"][0])
+        self.assertEqual(detour["geometry"][-1], original["geometry"][-1])
+        self.assertNotEqual(detour["geometry"], original["geometry"])
+        self.assertLess(
+            detour["metrics"]["ForestMetres"], original["metrics"]["ForestMetres"]
+        )
+        self.assertLessEqual(
+            detour["metrics"]["LengthMetres"],
+            original["metrics"]["LengthMetres"] * 1.35,
+        )
+        self.assertEqual(detour["metrics"]["RoadCrossings"], 1)
+        self.assertEqual(detour["metrics"]["ProposedOverheadCrossings"], 1)
+        self.assertEqual(detour["metrics"]["ApprovedWaterCrossings"], 0)
+        (crossing,) = detour["conceptualCrossings"]
+        self.assertEqual(
+            crossing["Witness"]["SourceId"],
+            original["conceptualCrossings"][0]["Witness"]["SourceId"],
+        )
+        self.assertEqual(crossing["Witness"]["Reason"], "RoadAfterConventionalSearch")
+
     def test_real_minsk_gravel_track_offers_air_crossing_for_screenshot_coordinates(
         self,
     ):
@@ -294,11 +317,12 @@ class CrossLanguageContracts(unittest.TestCase):
         )
         scenario = self.folder / "real-scenario.json"
         output = self.folder / "real-result.json"
-        for points in (
+        scenarios = (
             ((53.955890, 27.485706), (53.956214, 27.484725)),
             ((53.955850, 27.485400), (53.955820, 27.484700)),
             ((53.956020, 27.485480), (53.956270, 27.484750)),
-        ):
+        )
+        for points, expected_count in zip(scenarios, (2, 1, 1), strict=True):
             with self.subTest(points=points):
                 scenario.write_text(
                     json.dumps(
@@ -326,7 +350,10 @@ class CrossLanguageContracts(unittest.TestCase):
                 result = json.loads(output.read_text(encoding="utf-8"))
                 self.assertEqual(result["status"], "conceptual_only")
                 self.assertEqual(result["ordinaryAlternativeCount"], 0)
-                self.assertEqual(result["conceptualAlternativeCount"], 1)
+                self.assertEqual(result["conceptualAlternativeCount"], expected_count)
+                self.assertEqual(len(result["alternatives"]), expected_count)
+                if expected_count == 2:
+                    self.assert_forest_detour(result)
                 alternative = result["alternatives"][0]
                 self.assertEqual(alternative["metrics"]["ProposedOverheadCrossings"], 1)
                 self.assertEqual(alternative["metrics"]["ApprovedWaterCrossings"], 0)
@@ -393,7 +420,7 @@ class CrossLanguageContracts(unittest.TestCase):
         result = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(result["status"], "conceptual_only")
         self.assertEqual(result["ordinaryAlternativeCount"], 0)
-        self.assertEqual(result["conceptualAlternativeCount"], 1)
+        self.assert_forest_detour(result)
         alternative = result["alternatives"][0]
         self.assertEqual(alternative["metrics"]["ProposedOverheadCrossings"], 1)
         self.assertEqual(alternative["metrics"]["ApprovedWaterCrossings"], 0)
