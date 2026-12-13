@@ -94,7 +94,7 @@ public sealed class LocationUiTests
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
         Button locationButton = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "LocationButton");
-        Assert.True(locationButton.IsEffectivelyVisible);
+        Assert.False(locationButton.IsEffectivelyVisible);
         Assert.True(view.FindControl<TabItem>("TraversalTab")!.IsVisible);
         Assert.True(view.FindControl<Control>("TrackingPanel")!.IsEffectivelyVisible);
         Button start = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "StartTraversalButton");
@@ -223,8 +223,87 @@ public sealed class LocationUiTests
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(),
             button => Equals(button.Content, "К прокладке →") && button.IsEffectivelyVisible);
         Assert.False(view.FindControl<Control>("TrackingPanel")!.IsEffectivelyVisible);
+        Assert.False(view.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Name == "LocationButton").IsEffectivelyVisible);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task AndroidGpsCenterRequiresFreshFixAndHidesImmediatelyWhenDisabled()
+    {
+        UiLocationService location = new();
+        using LocationController controller = new(location, new UiHeadingService(), new UiLocationPreferences());
+        using TrackingViewModel tracking = new(controller, new UiTrackingSessions());
+        using MapViewModel viewModel = CreateMap(tracking);
+        MapOverlayControlsView overlay = new() { ViewModel = viewModel };
+        Window window = new() { Content = overlay, Width = 360, Height = 640 };
+        window.Show();
+        Button button = overlay.FindControl<Button>("LocationButton")!;
+        Assert.False(button.IsEffectivelyVisible);
+
+        await tracking.SetLocationEnabledAsync(true);
+        Assert.False(button.IsEffectivelyVisible);
+        location.EmitState(LocationServiceState.Enabled with { IsSearching = false, FixState = LocationFixState.Fresh });
+        Assert.False(button.IsEffectivelyVisible);
+        location.EmitState(LocationServiceState.Enabled);
+        location.Emit(new LocationMeasurement(TestData.P(0, 0), 5, DateTimeOffset.UtcNow));
+        Assert.False(button.IsEffectivelyVisible);
+        location.EmitState(LocationServiceState.Enabled with { IsSearching = false, FixState = LocationFixState.Fresh });
+        Assert.True(button.IsEffectivelyVisible);
+
+        int centerRequests = 0;
+        overlay.CenterLocationRequested += () => centerRequests++;
+        using HeadlessTouch touch = new(window);
+        Point point = await touch.TargetAsync(button);
+        touch.Send(RawPointerEventType.TouchBegin, point);
+        touch.Send(RawPointerEventType.TouchEnd, point);
+        Assert.Equal(1, centerRequests);
+
+        await tracking.SetLocationEnabledAsync(false);
+        Assert.False(button.IsEffectivelyVisible);
+        await tracking.SetLocationEnabledAsync(true);
+        Assert.False(button.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(LocationFixState.Stale, SystemLocationState.Enabled, LocationPermissionState.Fine, true)]
+    [InlineData(LocationFixState.Searching, SystemLocationState.Enabled, LocationPermissionState.Fine, true)]
+    [InlineData(LocationFixState.None, SystemLocationState.Enabled, LocationPermissionState.Fine, true)]
+    [InlineData(LocationFixState.Fresh, SystemLocationState.Disabled, LocationPermissionState.Fine, false)]
+    [InlineData(LocationFixState.Fresh, SystemLocationState.Unknown, LocationPermissionState.Fine, true)]
+    [InlineData(LocationFixState.Fresh, SystemLocationState.Enabled, LocationPermissionState.Denied, false)]
+    [InlineData(LocationFixState.Fresh, SystemLocationState.Enabled, LocationPermissionState.PermanentlyDenied, false)]
+    public async Task AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(
+        LocationFixState fix, SystemLocationState system, LocationPermissionState permission, bool enabled)
+    {
+        UiLocationService location = new();
+        using LocationController controller = new(location, new UiHeadingService(), new UiLocationPreferences());
+        using TrackingViewModel tracking = new(controller, new UiTrackingSessions());
+        using MapViewModel viewModel = CreateMap(tracking);
+        MapOverlayControlsView overlay = new() { ViewModel = viewModel };
+        Window window = new() { Content = overlay, Width = 360, Height = 640 };
+        window.Show();
+        await tracking.SetLocationEnabledAsync(true);
+        location.Emit(new LocationMeasurement(TestData.P(0, 0), 5, DateTimeOffset.UtcNow));
+        location.EmitState(LocationServiceState.Enabled with
+        {
+            IsSearching = false,
+            FixState = LocationFixState.Fresh,
+            Permission = LocationPermissionState.Approximate
+        });
+        Button button = overlay.FindControl<Button>("LocationButton")!;
+        Assert.True(button.IsEffectivelyVisible);
+
+        location.EmitState(new(enabled, permission, system, fix != LocationFixState.Fresh, FixState: fix));
+
+        Assert.False(button.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    private static MapViewModel CreateMap(ITrackingViewModel tracking) => TestData.CreateMapViewModel(
+        new NavigationHost(), new PlanningSession(TestData.Planner(), TestData.AllowAllValidator),
+        new MapAreaLoader(new MemoryData()), new MemorySettings(), new MemoryClipboard(), tracking);
 
     private static LocationController CreateController() => new(
         new UiLocationService(),
@@ -251,6 +330,11 @@ public sealed class LocationUiTests
         public void OpenSystemSettings() { }
         public void Emit(LocationMeasurement measurement) =>
             ((Subject<LocationMeasurement>)Measurements).OnNext(measurement);
+        public void EmitState(LocationServiceState state)
+        {
+            State = state;
+            ((Subject<LocationServiceState>)States).OnNext(state);
+        }
         public void Dispose() { }
     }
 

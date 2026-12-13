@@ -31,6 +31,12 @@
         <Setter Property="Foreground" Value="{DynamicResource AppMapInformationBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="StackPanel.map-information-position">
+        <Setter Property="Spacing" Value="8" />
+    </Style>
+    <Style Selector="StackPanel.map-information-scale">
+        <Setter Property="Spacing" Value="12" />
+    </Style>
     <Style Selector="Border.forest-information">
         <Setter Property="Margin" Value="14,0,14,12" />
         <Setter Property="Padding" Value="12,7" />
@@ -286,6 +292,34 @@
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+    </Style>
+    <Style Selector="Button.compact-search">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector=".compact ToggleButton.point-mode">
+        <Setter Property="Width" Value="126" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Padding" Value="10,0" />
+    </Style>
+    <Style Selector=".compact Border.map-information">
+        <Setter Property="Margin" Value="0,8,0,0" />
+        <Setter Property="Padding" Value="4,5" />
+    </Style>
+    <Style Selector=".compact TextBlock.map-information-text">
+        <Setter Property="FontSize" Value="10" />
+    </Style>
+    <Style Selector=".compact StackPanel.map-information-position">
+        <Setter Property="Spacing" Value="4" />
+    </Style>
+    <Style Selector=".compact StackPanel.map-information-scale">
+        <Setter Property="Spacing" Value="6" />
+    </Style>
+    <Style Selector=".compact Button.north-button, .compact Button.location-button">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="48" />
     </Style>
     <Style Selector="ToggleButton.point-mode:checked /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />

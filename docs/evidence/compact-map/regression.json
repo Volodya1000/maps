@@ -1,0 +1,151 @@
+{
+  "before": {
+    "report": "/workspace/maps-ui-before/artifacts/regression-before-clean/_3e79deca5cd9_2026-12-13_19_46_36.trx",
+    "counters": {
+      "total": "12",
+      "executed": "12",
+      "passed": "0",
+      "failed": "12",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "results": [
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Stale, system: Enabled, permission: Fine, enabled: True)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Fresh, system: Unknown, permission: Fine, enabled: True)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Fresh, system: Disabled, permission: Fine, enabled: False)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: None, system: Enabled, permission: Fine, enabled: True)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterRequiresFreshFixAndHidesImmediatelyWhenDisabled",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.ResponsiveLayoutTests.NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(width: 320)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Searching, system: Enabled, permission: Fine, enabled: True)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.ResponsiveLayoutTests.NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(width: 393)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Fresh, system: Enabled, permission: Denied, enabled: False)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.ResponsiveLayoutTests.NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(width: 420)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.ResponsiveLayoutTests.NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(width: 360)",
+        "outcome": "Failed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Fresh, system: Enabled, permission: PermanentlyDenied, enabled: False)",
+        "outcome": "Failed"
+      }
+    ]
+  },
+  "after": {
+    "report": "artifacts/compact-map-tests-fixed/_3e79deca5cd9_2026-12-13_19_40_29.trx",
+    "counters": {
+      "total": "26",
+      "executed": "26",
+      "passed": "26",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "results": [
+      {
+        "name": "CableRoutePlanner.Tests.ResponsiveLayoutTests.NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(width: 420)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: None, system: Enabled, permission: Fine, enabled: True)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.ResponsiveLayoutTests.NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(width: 393)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Fresh, system: Enabled, permission: PermanentlyDenied, enabled: False)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Fresh, system: Enabled, permission: Denied, enabled: False)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.ResponsiveLayoutTests.NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(width: 320)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Fresh, system: Disabled, permission: Fine, enabled: False)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Fresh, system: Unknown, permission: Fine, enabled: True)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Searching, system: Enabled, permission: Fine, enabled: True)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterHidesWhenLocationIsNoLongerTracked(fix: Stale, system: Enabled, permission: Fine, enabled: True)",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.LocationUiTests.AndroidGpsCenterRequiresFreshFixAndHidesImmediatelyWhenDisabled",
+        "outcome": "Passed"
+      },
+      {
+        "name": "CableRoutePlanner.Tests.ResponsiveLayoutTests.NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(width: 360)",
+        "outcome": "Passed"
+      }
+    ]
+  },
+  "base_revision": "9594dd3",
+  "toolchain": ".NET SDK 8.0.427, Release, xUnit/Avalonia.Headless, VSTest TRX",
+  "commands": {
+    "before": "dotnet test tests/CableRoutePlanner.Tests -c Release --filter 'FullyQualifiedName~AndroidGpsCenter|FullyQualifiedName~NarrowMapPacksActions' --logger trx --results-directory artifacts/regression-before-clean",
+    "after": "dotnet test tests/CableRoutePlanner.Tests --no-restore -c Release --filter 'FullyQualifiedName~LocationUiTests|FullyQualifiedName~ResponsiveLayoutTests' --logger trx --results-directory artifacts/compact-map-tests-fixed"
+  },
+  "behavior_patch_sha256": "518f08ea8fb994ec67b8c2e486e7db4c1d7c85caabc348fbe7860adbb3d43cdf"
+}

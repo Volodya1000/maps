@@ -17,7 +17,7 @@
                 AutomationProperties.Name="Открыть поиск места">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Path Classes="place-search-icon" Data="M 8,1 A 7,7 0 1 1 8,15 A 7,7 0 1 1 8,1 M 13,13 L 19,19" />
-                    <TextBlock Text="Поиск" VerticalAlignment="Center" />
+                    <TextBlock x:Name="SearchLabel" Text="Поиск" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <Button x:Name="EditPlaceSearch" Grid.Column="1" Classes="place-search-selection"

@@ -14,6 +14,63 @@ namespace CableRoutePlanner.Tests;
 
 public sealed class ResponsiveLayoutTests
 {
+    [AvaloniaTheory]
+    [InlineData(320)]
+    [InlineData(360)]
+    [InlineData(393)]
+    [InlineData(420)]
+    public async Task NarrowMapPacksActionsAroundInformationAndKeepsSearchUsable(double width)
+    {
+        using MapViewModel viewModel = CreateViewModel();
+        MapView view = CreateView(viewModel);
+        using Mapsui.UI.Avalonia.MapControl mapControlLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+        Window window = new() { Content = view, Width = width, Height = 740 };
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Control search = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "OpenPlaceSearch");
+        Control information = view.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "MapInformation");
+        Control north = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "NorthButton");
+        Control mode = view.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+            .Single(button => button.Name == "AddPointMode");
+        Rect searchBounds = BoundsInView(search, view);
+        Rect informationBounds = BoundsInView(information, view);
+        Rect northBounds = BoundsInView(north, view);
+        Rect modeBounds = BoundsInView(mode, view);
+
+        Assert.InRange(searchBounds.Width, 48, 60);
+        Assert.True(searchBounds.Height >= 48);
+        Assert.True(modeBounds.Height >= 48);
+        Assert.True(northBounds.Height >= 48);
+        Assert.True(searchBounds.Right <= informationBounds.Left);
+        Assert.True(informationBounds.Right <= northBounds.Left);
+        Assert.Equal(searchBounds.Top, northBounds.Top);
+        Assert.True(modeBounds.Top >= searchBounds.Bottom);
+        Assert.True(modeBounds.Bottom <= 120);
+
+        await viewModel.Search.Open.Execute().ToTask();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        TextBox query = view.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "PlaceQuery");
+        Assert.True(query.IsEffectivelyVisible);
+        Assert.True(query.Bounds.Width >= width - 150);
+        Assert.False(information.IsEffectivelyVisible);
+        Assert.False(mode.IsEffectivelyVisible);
+        await viewModel.Search.Close.Execute().ToTask();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(information.IsEffectivelyVisible);
+        Assert.True(mode.IsEffectivelyVisible);
+
+        window.Width = 1024;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(search.Bounds.Width > 60);
+        window.Width = width;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(searchBounds, BoundsInView(search, view));
+        window.Close();
+    }
+
+    private static Rect BoundsInView(Control control, Control view) =>
+        new(control.TranslatePoint(default, view)!.Value, control.Bounds.Size);
+
     [AvaloniaFact]
     public void DesktopMapUsesLogicalToolTabsInsteadOfOneGlobalToolScroll()
     {

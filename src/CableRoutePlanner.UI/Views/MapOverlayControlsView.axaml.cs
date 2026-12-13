@@ -18,7 +18,7 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
     {
         InitializeComponent();
         NorthArrow.RenderTransform = _northArrowRotation;
-        SizeChanged += (_, _) => PlaceSearch.MaxHeight = Bounds.Height * 0.4;
+        SizeChanged += (_, _) => AdaptLayout();
     }
 
     public event Action? ZoomInRequested;
@@ -41,6 +41,23 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
     {
         ZoomInButton.IsVisible = visible;
         ZoomOutButton.IsVisible = visible;
+    }
+
+    private void AdaptLayout()
+    {
+        bool compact = Bounds.Width < 600;
+        Classes.Set("compact", compact);
+        PlaceSearch.SetCompact(compact);
+        PlaceSearch.MaxHeight = Bounds.Height * 0.4;
+        Grid.SetRow(SearchSlot, compact ? 0 : 1);
+        Grid.SetRow(PointToolbar, compact ? 1 : 2);
+        SearchSlot.Margin = compact ? new Thickness(8, 8, 6, 0) : new Thickness(14, 8, 14, 0);
+        InformationSlot.Margin = compact ? new Thickness(60, 0, 60, 0) : default;
+        PointToolbar.Margin = compact ? new Thickness(8, 6, 0, 0) : new Thickness(14, 6, 0, 0);
+        NorthButton.Margin = compact ? new Thickness(6, 8, 8, 0) : new Thickness(14);
+        LocationButton.Margin = compact ? new Thickness(6, 6, 8, 0) : new Thickness(14, 8, 14, 0);
+        AddModeLabel.Text = compact ? "Точки\nкасанием" : "Точки касанием";
+        BrowseModeLabel.Text = compact ? "Обзор\nкарты" : "Обзор карты";
     }
 
     private void ZoomInClicked(object? sender, RoutedEventArgs e) => ZoomInRequested?.Invoke();

@@ -79,6 +79,32 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y strace
       - run: uv sync --locked
       - run: uv run --locked python tools/check.py desktop
+      - name: Capture Windows UI before and after
+        if: runner.os == 'Windows' && github.event_name == 'pull_request'
+        env:
+          UI_CAPTURE_BASE: ${{ github.event.pull_request.base.sha }}
+          UI_CAPTURE_REVISION: ${{ github.sha }}
+        shell: pwsh
+        run: |
+          dotnet run --project tools/CableRoutePlanner.UiCapture -c Release --no-build -- samples/real-geodata-fixtures/minsk artifacts/ui-capture/after
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git fetch origin $env:UI_CAPTURE_BASE --depth=1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $baseline = Join-Path $env:RUNNER_TEMP 'ui-capture-before'
+          git worktree add --detach $baseline $env:UI_CAPTURE_BASE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $driver = Join-Path $baseline 'tools/CableRoutePlanner.UiCapture'
+          New-Item -ItemType Directory -Path $driver -Force | Out-Null
+          Copy-Item tools/CableRoutePlanner.UiCapture/* $driver -Exclude bin,obj
+          $destination = Join-Path $PWD 'artifacts/ui-capture/before'
+          $env:UI_CAPTURE_REVISION = $env:UI_CAPTURE_BASE
+          Push-Location $baseline
+          try {
+            dotnet run --project tools/CableRoutePlanner.UiCapture -c Release -- samples/real-geodata-fixtures/minsk $destination
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
