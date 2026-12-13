@@ -44,14 +44,6 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
     }
     [Reactive] public string Status { get; private set; } = "";
 
-    [Reactive] public bool ExploreForestDetours { get; set; }
-    [Reactive] public bool ExploreBuiltUpDetours { get; set; }
-    [Reactive] public bool ExploreCrossingDetours { get; set; }
-
-    public static string ProjectDetourHint =>
-        $"Дополнительный путь может быть длиннее прямой максимум на {ProjectDetourPolicy.MaximumLengthFactor - 1:P0}. "
-        + $"Застройка — участки с {ProjectDetourPolicy.MinimumBuildings} и более зданиями в радиусе {ProjectDetourPolicy.BuildingRadiusMetres:N0} м.";
-
     public bool IsLocationSupported => _locationController?.IsSupported == true;
 
     public bool ShowLocation
@@ -79,10 +71,7 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
     public string RouteLengthRangeText =>
         $"Максимальная длина маршрута, м ({MinimumRouteLengthMetres:N0}–{MaximumRouteLengthMetres:N0})";
 
-    public bool HasChanges => ExploreForestDetours != _saved.ExploreForestDetours
-        || ExploreBuiltUpDetours != _saved.ExploreBuiltUpDetours
-        || ExploreCrossingDetours != _saved.ExploreCrossingDetours
-        || CellSize != (decimal)_saved.CellSizeMetres
+    public bool HasChanges => CellSize != (decimal)_saved.CellSizeMetres
         || ReservePercent != (decimal)(_saved.ReserveFraction * 100)
         || MaxRouteLengthMetres != (decimal)_saved.MaxRouteLengthMetres;
 
@@ -140,8 +129,7 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
     }
 
     private void SetupSubscriptions() =>
-        this.WhenAnyValue(x => x.CellSize, x => x.ReservePercent, x => x.MaxRouteLengthMetres,
-                x => x.ExploreForestDetours, x => x.ExploreBuiltUpDetours, x => x.ExploreCrossingDetours)
+        this.WhenAnyValue(x => x.CellSize, x => x.ReservePercent, x => x.MaxRouteLengthMetres)
             .Subscribe(_ => NotifyChanges()).DisposeWith(_lifetime);
 
     [MemberNotNull(nameof(Save), nameof(ResetDefaults), nameof(ToggleLocation), nameof(OpenLocationSettings))]
@@ -201,9 +189,6 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
             Status = $"Ошибка загрузки настроек: {ex.Message}";
             NotifyChanges();
         }
-        ExploreForestDetours = _saved.ExploreForestDetours;
-        ExploreBuiltUpDetours = _saved.ExploreBuiltUpDetours;
-        ExploreCrossingDetours = _saved.ExploreCrossingDetours;
         LoadForestDisplay();
     }
 
@@ -241,9 +226,6 @@ public sealed class SettingsViewModel : ReactiveObject, IRoutableViewModel, IDis
             RoutingOptions options = _store.Load() with
             {
                 PreferOverheadGasCrossings = true,
-                ExploreForestDetours = ExploreForestDetours,
-                ExploreBuiltUpDetours = ExploreBuiltUpDetours,
-                ExploreCrossingDetours = ExploreCrossingDetours,
                 CellSizeMetres = (double)CellSize!.Value,
                 ReserveFraction = (double)ReservePercent!.Value / 100,
                 MaxRouteLengthMetres = (double)MaxRouteLengthMetres!.Value

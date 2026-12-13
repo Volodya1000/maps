@@ -5,7 +5,7 @@ using NetTopologySuite.Geometries;
 namespace CableRoutePlanner.Infrastructure.Routing;
 
 /// <summary>
-/// Optional second search after ordinary routing is exhausted. A provisional
+/// Automatic second search after ordinary routing is exhausted. A provisional
 /// graph may move a road contact. The final proposal must witness the actual
 /// contact, then pass the standard route builder with exploration disabled.
 /// </summary>
@@ -16,16 +16,26 @@ internal static class ProjectAlternativeSearch
         IGridPathfinder pathfinder, CancellationToken ct)
     {
         IReadOnlyList<RouteAlternative>? original = EnclosedRoadProposal.TryCreate(points, area, options, pathfinder, ct);
-        if (points.Count != 2 || (!options.ExploreForestDetours && !options.ExploreBuiltUpDetours && !options.ExploreCrossingDetours))
+        if (points.Count != 2 || !area.Terrain.HasRoads)
         {
             return original;
+        }
+
+        PreparedTerrainData terrain = area.Terrain;
+        List<RouteAlternative> results = original?.Select(route => Compare(route, ProjectGoal.Baseline)).ToList() ?? [];
+        RouteAlternative? baseline = results.FirstOrDefault();
+        bool canReduceForest = baseline is null || baseline.Metrics.ForestMetres > 0;
+        bool canReduceBuiltUp = baseline is null || baseline.ProjectComparison!.BuiltUpMetres > 0;
+        // A proposal must include at least one verified road crossing.
+        if (!canReduceForest && !canReduceBuiltUp && baseline?.Metrics.RoadCrossings == 1)
+        {
+            return results.AsReadOnly();
         }
 
         // Reuse the expanded data, but spend the mesh budget on the initial search window.
         GridMesh mesh = generator.Generate(bounds, options, area.Projection);
         Coordinate limit = area.Projection.Forward(new GeoCoordinate(bounds.North, bounds.East));
         Envelope window = new(mesh.Minimum, limit);
-        PreparedTerrainData terrain = area.Terrain;
         mesh = mesh with
         {
             Portals = terrain.TransitionPortals.Concat(options.AllowExperimentalPedestrianUnderpasses
@@ -33,20 +43,19 @@ internal static class ProjectAlternativeSearch
         };
 
         TerrainEvaluator exploratory = new(terrain, allowUnderpasses: options.AllowExperimentalPedestrianUnderpasses,
-            exploreOverhead: true, measureBuiltUp: options.ExploreBuiltUpDetours);
+            exploreOverhead: true, measureBuiltUp: canReduceBuiltUp);
         RouteGeometryBuilder search = new(pathfinder, mesh, exploratory, area.Projection, new(exploratory, terrain, window));
-        List<RouteAlternative> results = original?.Select(route => Compare(route, ProjectGoal.Baseline)).ToList() ?? [];
         double cap = Math.Min(options.MaxRouteLengthMetres,
             points[0].DistanceTo(points[1]) * ProjectDetourPolicy.MaximumLengthFactor);
-        if (options.ExploreForestDetours)
+        if (canReduceForest)
         {
             TryProfile(ProjectDetourPolicy.Forest, ProjectGoal.LessForest);
         }
-        if (options.ExploreBuiltUpDetours)
+        if (canReduceBuiltUp)
         {
             TryProfile(ProjectDetourPolicy.BuiltUp, ProjectGoal.LessBuiltUp);
         }
-        if (options.ExploreCrossingDetours)
+        if (results.All(route => route.Metrics.RoadCrossings > 1))
         {
             TryProfile(ProjectDetourPolicy.Crossings, ProjectGoal.FewerCrossings);
         }
@@ -78,15 +87,12 @@ internal static class ProjectAlternativeSearch
                 return;
             }
             proposal = Compare(proposal, goal);
-            if (original is { Count: > 0 })
-            {
-                RouteAlternative reference = results[0];
-                if (proposal.Metrics.RoadCrossings > reference.Metrics.RoadCrossings
+            if (baseline is { } reference
+                && (proposal.Metrics.RoadCrossings > reference.Metrics.RoadCrossings
                     || (profile == ProjectDetourPolicy.Forest && proposal.Metrics.ForestMetres >= reference.Metrics.ForestMetres)
-                    || (profile == ProjectDetourPolicy.BuiltUp && proposal.ProjectComparison!.BuiltUpMetres >= reference.ProjectComparison!.BuiltUpMetres))
-                {
-                    return;
-                }
+                    || (profile == ProjectDetourPolicy.BuiltUp && proposal.ProjectComparison!.BuiltUpMetres >= reference.ProjectComparison!.BuiltUpMetres)))
+            {
+                return;
             }
             if (profile == ProjectDetourPolicy.Crossings
                 && results.Any(existing => existing.Metrics.RoadCrossings <= proposal.Metrics.RoadCrossings))

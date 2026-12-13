@@ -13,50 +13,7 @@ namespace CableRoutePlanner.Tests;
 public sealed class ProjectChoiceTests
 {
     [AvaloniaFact]
-    public async Task ProjectPreferencesAreOptionalAndSurviveSaveAndReload()
-    {
-        MemorySettings settings = new();
-        using SettingsViewModel vm = new(new NavigationHost(), settings);
-        SettingsView view = new() { ViewModel = vm };
-        Window window = new() { Content = view, Width = 360, Height = 720 };
-        window.Show();
-        try
-        {
-            HeadlessTouch.Present();
-            ToggleSwitch forest = view.FindControl<ToggleSwitch>("ForestDetourToggle")!;
-            ToggleSwitch buildings = view.FindControl<ToggleSwitch>("BuiltUpDetourToggle")!;
-            ToggleSwitch roads = view.FindControl<ToggleSwitch>("CrossingDetourToggle")!;
-            Assert.NotNull(forest);
-            Assert.NotNull(buildings);
-            Assert.NotNull(roads);
-            Assert.False(forest.IsChecked);
-            Assert.False(buildings.IsChecked);
-            Assert.False(roads.IsChecked);
-
-            forest.IsChecked = true;
-            roads.IsChecked = true;
-            Assert.True(vm.CanSave);
-            await vm.Save.Execute();
-            Assert.Equal(TestData.Options with { ExploreForestDetours = true, ExploreCrossingDetours = true }, settings.Load());
-            buildings.IsChecked = true;
-            Assert.True(vm.HasChanges);
-            vm.Reload();
-            Assert.False(buildings.IsChecked);
-            Assert.True(forest.IsChecked);
-            Assert.True(roads.IsChecked);
-            Assert.False(vm.CanSave);
-            buildings.IsChecked = true;
-            await vm.Save.Execute();
-            Assert.True(settings.Load().ExploreBuiltUpDetours);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    [AvaloniaFact]
-    public async Task CompareProjectMetricsAndSelectDetourOnNarrowScreen()
+    public async Task CompareDefaultAlternativesAndSelectDetourOnNarrowScreen()
     {
         MapFeature road = TestData.Line(1, TerrainKind.Road, (85, 0), (85, 700));
         MapFeature spur = TestData.Line(2, TerrainKind.Road, (197, 145), (197, 355));
@@ -69,7 +26,6 @@ public sealed class ProjectChoiceTests
         MapFeature[] features = [road, spur, north, south, .. homes];
         PlanningSession session = new(ConceptualCrossingTests.Planner(features), TestData.AllowAllValidator);
         MemorySettings settings = new();
-        settings.Save(TestData.Options with { ExploreForestDetours = true, ExploreBuiltUpDetours = true, ExploreCrossingDetours = true });
         using MapViewModel vm = TestData.CreateMapViewModel(new NavigationHost(), session,
             new MapAreaLoader(ConceptualCrossingTests.Repository(features)), settings, new MemoryClipboard());
         await session.AddAsync(TestData.P(30, 250), default);
@@ -80,7 +36,7 @@ public sealed class ProjectChoiceTests
         try
         {
             await vm.BuildRoutes.Execute();
-            await HeadlessTouch.UntilAsync(() => vm.HasAlternatives, "Expected distinct proposals.");
+            await HeadlessTouch.UntilAsync(() => vm.HasRoute, "Expected a proposal.");
             HeadlessTouch.Present();
             Button[] cards = view.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
             Assert.Equal(4, cards.Length);

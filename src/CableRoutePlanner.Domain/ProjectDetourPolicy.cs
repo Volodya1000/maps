@@ -4,7 +4,7 @@ public enum ProjectGoal { Baseline, LessForest, LessBuiltUp, FewerCrossings }
 
 public sealed record ProjectComparison(ProjectGoal Goal, double BuiltUpMetres);
 
-/// <summary>Opt-in project studies. The length ceiling is relative to the endpoint chord.</summary>
+/// <summary>Automatic two-point alternatives. The length ceiling is relative to the endpoint chord.</summary>
 public static class ProjectDetourPolicy
 {
     public const double MaximumLengthFactor = 1.35;

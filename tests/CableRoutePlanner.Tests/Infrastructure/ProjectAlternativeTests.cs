@@ -17,19 +17,18 @@ public sealed class ProjectAlternativeTests
     };
 
     [Fact]
-    public async Task ForestOptionPreservesDirectProposalAndAddsClearCorridor()
+    public async Task DefaultSearchPreservesDirectProposalAndAddsClearCorridor()
     {
         MapFeature forest = TestData.Polygon(2, TerrainKind.Forest, 125, 210, 225, 290);
         IRoutePlanner planner = ConceptualCrossingTests.Planner(Barrier, forest);
-        RouteAlternative original = Assert.Single(await planner.PlanAsync(Endpoints, TestData.Options, default));
-        Assert.InRange(original.Metrics.ForestMetres, 99, 101);
-
-        RoutingOptions options = TestData.Options with { ExploreForestDetours = true };
-        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints, options, default);
+        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints, TestData.Options, default);
 
         Assert.Equal(2, routes.Count);
-        Assert.Equal(original.Geometry, routes[0].Geometry);
-        Assert.Equal(original.Metrics, routes[0].Metrics);
+        Assert.Equal(ProjectGoal.Baseline, routes[0].ProjectComparison!.Goal);
+        Assert.Equal(2, routes[0].Geometry.Count);
+        Assert.InRange(routes[0].Metrics.LengthMetres, 329, 331);
+        Assert.InRange(routes[0].Metrics.ForestMetres, 99, 101);
+        AssertProposal(routes[0]);
         RouteAlternative detour = routes[1];
         Assert.Equal(0, detour.Metrics.ForestMetres);
         Assert.InRange(detour.Metrics.LengthMetres, 331, 445.5);
@@ -38,14 +37,13 @@ public sealed class ProjectAlternativeTests
     }
 
     [Fact]
-    public async Task BuiltUpOptionAvoidsClusterWithoutAddingCrossings()
+    public async Task DefaultSearchAvoidsClusterWithoutAddingCrossings()
     {
         MapFeature[] buildings = Enumerable.Range(0, 8)
             .Select(i => TestData.Polygon(i + 2, TerrainKind.Building, 115 + 20 * i, 264, 125 + 20 * i, 274)).ToArray();
         IRoutePlanner planner = ConceptualCrossingTests.Planner([Barrier, .. buildings]);
 
-        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints,
-            TestData.Options with { ExploreBuiltUpDetours = true }, default);
+        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints, TestData.Options, default);
 
         Assert.Equal(2, routes.Count);
         Assert.Equal(2, routes[0].Geometry.Count);
@@ -56,13 +54,12 @@ public sealed class ProjectAlternativeTests
     }
 
     [Fact]
-    public async Task CrossingOptionGoesAroundSpurButKeepsUnavoidableWitness()
+    public async Task DefaultSearchGoesAroundSpurButKeepsUnavoidableWitness()
     {
         MapFeature spur = TestData.Line(2, TerrainKind.Road, (210, 190), (210, 305));
         IRoutePlanner planner = ConceptualCrossingTests.Planner(Barrier, spur);
 
-        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints,
-            TestData.Options with { ExploreCrossingDetours = true }, default);
+        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints, TestData.Options, default);
 
         Assert.Equal(2, routes.Count);
         Assert.Equal(2, routes[0].Metrics.ProposedOverheadCrossings);
@@ -78,7 +75,6 @@ public sealed class ProjectAlternativeTests
 
         RouteAlternative route = Assert.Single(await planner.PlanAsync(Endpoints, TestData.Options with
         {
-            ExploreForestDetours = true,
             MaxRouteLengthMetres = 332
         }, default));
 
@@ -92,8 +88,7 @@ public sealed class ProjectAlternativeTests
         MapFeature forest = TestData.Polygon(2, TerrainKind.Forest, 110, 80, 245, 420);
         IRoutePlanner planner = ConceptualCrossingTests.Planner(Barrier, forest);
 
-        RouteAlternative result = Assert.Single(await planner.PlanAsync(Endpoints,
-            TestData.Options with { ExploreForestDetours = true }, default));
+        RouteAlternative result = Assert.Single(await planner.PlanAsync(Endpoints, TestData.Options, default));
 
         Assert.InRange(result.Metrics.LengthMetres, 329, 331);
         Assert.InRange(result.Metrics.ForestMetres, 134, 136);
@@ -106,17 +101,16 @@ public sealed class ProjectAlternativeTests
         IRoutePlanner planner = ConceptualCrossingTests.Planner(Barrier, wall);
 
         PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(
-            Endpoints, TestData.Options with { ExploreBuiltUpDetours = true, ExploreForestDetours = true }, default));
+            Endpoints, TestData.Options, default));
 
         Assert.Equal(PlanningErrorReason.NoRouteInSearchArea, error.Reason);
     }
 
     [Fact]
-    public async Task OrdinaryRouteKeepsPriorityWithAllOptions()
+    public async Task OrdinaryRouteKeepsPriorityOverProposals()
     {
         IRoutePlanner planner = ConceptualCrossingTests.Planner();
-        RouteAlternative result = Assert.Single(await planner.PlanAsync(Endpoints,
-            TestData.Options with { ExploreForestDetours = true, ExploreBuiltUpDetours = true, ExploreCrossingDetours = true }, default));
+        RouteAlternative result = Assert.Single(await planner.PlanAsync(Endpoints, TestData.Options, default));
 
         Assert.False(result.IsConceptual);
         Assert.Equal(0, result.Metrics.RoadCrossings);
@@ -134,8 +128,7 @@ public sealed class ProjectAlternativeTests
             TestData.Polygon(2 + i, TerrainKind.Building, 158 + i * 10, 278, 162 + i * 10, 282)).ToArray();
         IRoutePlanner planner = ConceptualCrossingTests.Planner([Barrier, .. buildings]);
 
-        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints,
-            TestData.Options with { ExploreBuiltUpDetours = true }, default);
+        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints, TestData.Options, default);
 
         ProjectComparison baseline = Assert.IsType<ProjectComparison>(routes[0].ProjectComparison);
         Assert.Equal(ProjectGoal.Baseline, baseline.Goal);
@@ -144,13 +137,13 @@ public sealed class ProjectAlternativeTests
     }
 
     [Fact]
-    public async Task SavedChoiceKeepsItsGoalAndSettingsAndRemainsAProposal()
+    public async Task SavedChoiceKeepsItsGoalAndRemainsAProposal()
     {
         using TemporaryDirectory folder = new();
         string path = Path.Combine(folder.DirectoryPath, "routes.json");
         MapFeature spur = TestData.Line(2, TerrainKind.Road, (210, 190), (210, 305));
         IRoutePlanner planner = ConceptualCrossingTests.Planner(Barrier, spur);
-        RoutingOptions options = TestData.Options with { ExploreCrossingDetours = true };
+        RoutingOptions options = TestData.Options;
         IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(Endpoints, options, default);
         SavedRoute saved = new(Guid.NewGuid(), "Две дороги", DateTimeOffset.UtcNow,
             [new(Guid.NewGuid(), Endpoints[0]), new(Guid.NewGuid(), Endpoints[1])], routes, routes[1].Id, options);
