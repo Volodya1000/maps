@@ -38,6 +38,14 @@ Android-устройства нет. Avalonia Docs MCP недоступен в �
 
 ## Снимки
 
+[Галерея Windows: 34 снимка до/после](windows/README.md).
+
+Windows CI: 1514/1514 тестов и экспорт обеих версий — PASS
+([запуск](https://github.com/Volodya1000/maps/actions/runs/49158682684)).
+Сборка Windows 7 x86 — PASS
+([запуск](https://github.com/Volodya1000/maps/actions/runs/49158682585));
+это проверка сборки, не GUI на Windows 7.
+
 [Инструмент и воспроизведение](../../../tools/CableRoutePlanner.UiCapture/README.md).
 Windows CI сохраняет `ui-capture/before` и `ui-capture/after` в артефакте
 `desktop-Windows`, включая фактическую ОС и SHA-256 загруженной UI-сборки.

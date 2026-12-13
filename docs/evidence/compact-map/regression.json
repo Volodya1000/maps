@@ -141,11 +141,24 @@
       }
     ]
   },
-  "base_revision": "9594dd3",
+  "base_revision": "9594dd31392a3173b06e75c0517cd45db8139b71",
   "toolchain": ".NET SDK 8.0.427, Release, xUnit/Avalonia.Headless, VSTest TRX",
   "commands": {
     "before": "dotnet test tests/CableRoutePlanner.Tests -c Release --filter 'FullyQualifiedName~AndroidGpsCenter|FullyQualifiedName~NarrowMapPacksActions' --logger trx --results-directory artifacts/regression-before-clean",
     "after": "dotnet test tests/CableRoutePlanner.Tests --no-restore -c Release --filter 'FullyQualifiedName~LocationUiTests|FullyQualifiedName~ResponsiveLayoutTests' --logger trx --results-directory artifacts/compact-map-tests-fixed"
   },
-  "behavior_patch_sha256": "518f08ea8fb994ec67b8c2e486e7db4c1d7c85caabc348fbe7860adbb3d43cdf"
+  "behavior_patch_sha256": "518f08ea8fb994ec67b8c2e486e7db4c1d7c85caabc348fbe7860adbb3d43cdf",
+  "behavior_patch_base_revision": "89c8bc2801377becaff1becd0a7323b586ee00d3",
+  "tested_source_revision": "95ea5b08ea584a37bf0fa0bde64470e53940fc87",
+  "windows_ci": {
+    "run": "https://github.com/Volodya1000/maps/actions/runs/49158682684",
+    "tests": {
+      "executed": 1514,
+      "passed": 1514,
+      "failed": 0
+    },
+    "capture_merge_revision": "4536a14c3d0c76ff0fa1c9eaa701369803756bd4",
+    "png_count": 34,
+    "runner": "windows-2022"
+  }
 }

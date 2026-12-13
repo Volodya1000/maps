@@ -1,0 +1,8 @@
+{
+  "OperatingSystem": "Microsoft Windows 10.0.20348",
+  "Runtime": ".NET 8.0.33",
+  "SourceRevision": "4536a14c3d0c76ff0fa1c9eaa701369803756bd4",
+  "UiAssemblySha256": "D4E55218729DF4DCACDE04D44204F35C94D4783639E75D7AA430D2F802E9F1DA",
+  "Region": "minsk-drozdy-novinki",
+  "Notes": "Native Avalonia window, exported client content. Narrow sizes are layout previews, not Android device captures."
+}
