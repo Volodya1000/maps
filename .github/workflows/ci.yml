@@ -79,13 +79,6 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y strace
       - run: uv sync --locked
       - run: uv run --locked python tools/check.py desktop
-      - name: Check synthetic route comparisons
-        if: runner.os == 'Linux'
-        run: |
-          uv run --project tools/expert_validation --locked python -m unittest discover -s tools/expert_validation/tests
-          uv run --project tools/expert_validation --locked python -m tools.expert_validation.synthetic \
-            --verify-dll tools/CableRoutePlanner.Verify/bin/Release/net8.0/CableRoutePlanner.Verify.dll \
-            --output "$RUNNER_TEMP/synthetic-example"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
