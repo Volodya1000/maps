@@ -312,6 +312,7 @@ public sealed class LocationUiTests
     [InlineData(393, 740)]
     [InlineData(420, 740)]
     [InlineData(740, 360)]
+    [InlineData(740, 248)]
     public async Task AndroidColumnReflowsWithGpsAndKeepsControlsSeparate(double width, double height)
     {
         UiLocationService location = new();
@@ -369,6 +370,11 @@ public sealed class LocationUiTests
         location.Emit(new LocationMeasurement(TestData.P(0, 0), 5, DateTimeOffset.UtcNow));
         location.EmitState(LocationServiceState.Enabled with { IsSearching = false, FixState = LocationFixState.Fresh });
         AssertColumn(true);
+        location.Emit(new LocationMeasurement(TestData.P(20000, 20000), 5, DateTimeOffset.UtcNow));
+        AssertColumn(true);
+        Border notices = overlay.FindControl<Border>("MapNotices")!;
+        Assert.True(notices.IsEffectivelyVisible);
+        Assert.True(BoundsInView(notices, view).Right <= BoundsInView(north, view).Left);
         window.Close();
 
         void AssertColumn(bool gpsVisible)
@@ -401,6 +407,8 @@ public sealed class LocationUiTests
                 Assert.Equal(northBounds.Bottom + 8, modeBounds.Top);
             }
             Assert.True(modeBounds.Bottom <= overlay.Bounds.Height);
+            Rect handleBounds = BoundsInView(view.FindControl<Border>("SheetHandleButton")!, view);
+            Assert.True(handleBounds.Bottom <= height);
             Assert.True(modeBounds.Bottom <= BoundsInView(view.FindControl<Border>("SidePanel")!, view).Top
                 || !view.FindControl<Border>("SheetHandleButton")!.IsVisible);
         }

@@ -327,6 +327,9 @@
         <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
         <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
     </Style>
+    <Style Selector=".android TextBlock.map-notice">
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <Style Selector=".android Button.compact-search">
         <Setter Property="CornerRadius" Value="10" />
     </Style>

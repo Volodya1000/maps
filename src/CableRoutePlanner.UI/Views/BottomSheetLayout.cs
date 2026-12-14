@@ -7,6 +7,7 @@ public readonly record struct BottomSheetLayout(
     double Padding,
     string HandleText)
 {
+    internal const double CollapsedHeight = 52;
     private const double MobileBreakpoint = 760;
 
     // Leave room for the crossing and the map controls above the route statistics.
@@ -23,7 +24,7 @@ public readonly record struct BottomSheetLayout(
             ? new(
                 IsNarrow: true,
                 IsExpanded: expanded,
-                Height: expanded ? expandedHeight : 52,
+                Height: expanded ? expandedHeight : CollapsedHeight,
                 Padding: expanded ? 10 : 0,
                 HandleText: expanded
                     ? "⌄ Свернуть панель"

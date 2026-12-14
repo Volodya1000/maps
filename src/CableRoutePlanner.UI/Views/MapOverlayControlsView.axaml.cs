@@ -13,8 +13,8 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
     private readonly RotateTransform _northArrowRotation = new();
     private bool _isAndroid = OperatingSystem.IsAndroid();
 
-    // Reserve the three-action column and room for map notices above the sheet.
-    internal double MinimumMapHeight => _isAndroid ? 224 : 0;
+    // Three 48 dp actions, two 8 dp gaps, and 8 dp at the top and bottom.
+    internal double MinimumMapHeight => _isAndroid ? 176 : 0;
 
     internal double ToolbarBottom => (_isAndroid ? RightControls : PointToolbar)
         .TranslatePoint(new Avalonia.Point(0, (_isAndroid ? RightControls : PointToolbar).Bounds.Height), this)?.Y ?? 0;
@@ -55,6 +55,9 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
         Classes.Set("android", isAndroid);
         PointToolbar.IsVisible = !isAndroid;
         AndroidPointSlot.IsVisible = isAndroid;
+        Grid.SetRowSpan(RightControls, isAndroid ? 4 : 3);
+        MapNotices.Margin = isAndroid ? new Thickness(0, 0, 64, 0) : default;
+        ForestInformation.Margin = isAndroid ? new Thickness(8, 0, 64, 12) : new Thickness(14, 0, 14, 12);
         AdaptLayout();
     }
 

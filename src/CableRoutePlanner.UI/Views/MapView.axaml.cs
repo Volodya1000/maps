@@ -141,7 +141,7 @@ public partial class MapView : ReactiveUserControl<MapViewModel>
         bool narrow = layout.IsNarrow;
         if (narrow && layout.Height is { } sheetHeight)
         {
-            layout = layout with { Height = Math.Min(sheetHeight, Math.Max(0, Bounds.Height - MapOverlay.MinimumMapHeight)) };
+            layout = layout with { Height = Math.Min(sheetHeight, Math.Max(BottomSheetLayout.CollapsedHeight, Bounds.Height - MapOverlay.MinimumMapHeight)) };
         }
         MapOverlay.SetZoomButtonsVisible(!narrow && !OperatingSystem.IsAndroid());
         PointEditorScroll.VerticalScrollBarVisibility = narrow
