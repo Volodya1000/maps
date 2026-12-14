@@ -22,9 +22,24 @@ def adb(*arguments: str) -> str:
     return subprocess.check_output(["adb", *arguments], text=True, timeout=30)
 
 
-def tree(output: Path) -> ET.Element:
+def tree(output: Path) -> ET.Element | None:
+    # A density change or cold Activity launch can temporarily have no root.
+    # Remove the old dump so retries can never mistake stale geometry for ready UI.
+    adb("shell", "rm", "-f", "/sdcard/map-controls.xml")
     adb("shell", "uiautomator", "dump", "/sdcard/map-controls.xml")
-    document = adb("shell", "cat", "/sdcard/map-controls.xml")
+    result = subprocess.run(
+        ["adb", "shell", "cat", "/sdcard/map-controls.xml"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if result.returncode != 0:
+        (output / "accessibility-not-ready.txt").write_text(
+            result.stderr, encoding="utf-8"
+        )
+        return None
+    document = result.stdout
     (output / "last-accessibility.xml").write_text(document, encoding="utf-8")
     return ET.fromstring(document)
 
@@ -42,9 +57,11 @@ def find(root: ET.Element, name: str) -> ET.Element | None:
 
 def wait_for(output: Path, name: str) -> ET.Element:
     for _ in range(20):
-        node = find(tree(output), name)
-        if node is not None:
-            return node
+        root = tree(output)
+        if root is not None:
+            node = find(root, name)
+            if node is not None:
+                return node
         time.sleep(1)
     raise ValueError(f"Android accessibility control unavailable: {name}")
 
@@ -64,6 +81,8 @@ def tap(output: Path, name: str) -> None:
 
 def capture(output: Path, name: str, gps_visible: bool, points_active: bool) -> None:
     root = tree(output)
+    if root is None:
+        raise ValueError("Android accessibility tree disappeared during capture")
     compass = find(root, NORTH)
     mode = find(root, MODE)
     gps = find(root, GPS)
@@ -105,7 +124,16 @@ def main() -> None:
             )
         adb("shell", "cmd", "location", "set-location-enabled", "true")
         adb("shell", "am", "force-stop", args.package)
-        adb("shell", "monkey", "-p", args.package, "1")
+        adb("shell", "input", "keyevent", "82")
+        adb(
+            "shell",
+            "monkey",
+            "-p",
+            args.package,
+            "-c",
+            "android.intent.category.LAUNCHER",
+            "1",
+        )
         wait_for(args.output, MODE)
         capture(args.output, "gps-hidden-points-active", False, True)
         tap(args.output, MODE)
@@ -114,9 +142,10 @@ def main() -> None:
         tap(args.output, "Показывать моё местоположение")
         tap(args.output, "Карта")
         for _ in range(20):
-            adb("emu", "geo", "fix", "27.56", "53.90", "213", "8")
+            adb("emu", "geo", "fix", "27.505", "53.945", "213", "8")
             time.sleep(1)
-            if find(tree(args.output), GPS) is not None:
+            root = tree(args.output)
+            if root is not None and find(root, GPS) is not None:
                 break
         wait_for(args.output, GPS)
         capture(args.output, "gps-visible-points-inactive", True, False)
