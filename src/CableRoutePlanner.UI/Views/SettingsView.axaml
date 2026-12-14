@@ -68,7 +68,7 @@
                 FormatString="0.0"
                 Maximum="100"
                 Minimum="0" />
-            <TextBlock Text="{Binding RouteLengthRangeText}" />
+            <TextBlock Text="{Binding RouteLengthRangeText}" TextWrapping="Wrap" />
             <NumericUpDown
                 x:Name="MaxRouteLengthInput"
                 FormatString="0"

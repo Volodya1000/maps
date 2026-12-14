@@ -57,6 +57,7 @@ public sealed class GridRoutePlanner(
         Guid calculationId = Guid.NewGuid();
         Stopwatch calculationTimer = Stopwatch.StartNew();
         RoutingOptions refined = options with { CellSizeMetres = RoutingOptions.MinCellSizeMetres };
+        GeoBounds? initialBounds = null;
         GeoBounds? previousBounds = null;
         PlanningException? failure = null;
         int attempt = 0;
@@ -76,6 +77,7 @@ public sealed class GridRoutePlanner(
             {
                 break;
             }
+            initialBounds ??= bounds;
             previousBounds = bounds;
             PreparedRoutingArea area = await _areas.GetAsync(bounds, cancellationToken);
             lastArea = area;
@@ -114,7 +116,8 @@ public sealed class GridRoutePlanner(
             or PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.RouteLengthLimitExceeded)
         {
             IReadOnlyList<RouteAlternative>? proposal = await Task.Run(
-                () => EnclosedRoadProposal.TryCreate(points, lastArea, options, pathfinder, cancellationToken), cancellationToken);
+                () => ProjectAlternativeSearch.Create(points, lastArea, initialBounds ?? lastArea.Bounds, options, gridGenerator, pathfinder, cancellationToken),
+                cancellationToken);
             if (proposal is not null)
             {
                 return proposal;

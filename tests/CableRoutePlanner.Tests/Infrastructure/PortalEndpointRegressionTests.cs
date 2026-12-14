@@ -92,14 +92,31 @@ public sealed class PortalEndpointRegressionTests
         });
     }
 
-    [Theory]
-    [InlineData(TerrainKind.Building)]
-    [InlineData(TerrainKind.Road)]
-    public async Task PortalConnectorCannotCrossAnUnpermittedBarrier(TerrainKind barrierKind)
+    [Fact]
+    public async Task PortalConnectorRequiresAnIndependentOverheadWitnessForTheRoad()
     {
-        MapFeature barrier = barrierKind == TerrainKind.Building
-            ? TestData.Polygon(5, barrierKind, 160, 112, 166, 118)
-            : TestData.Line(5, barrierKind, (-500, 115), (1000, 115));
+        MapFeature road = TestData.Line(5, TerrainKind.Road, (-500, 115), (1000, 115));
+        MapFeature[] features = [.. NarrowBridgeFeatures(), road];
+        IRoutePlanner planner = TestData.Planner(features);
+
+        RouteAlternative route = Assert.Single(await planner.PlanAsync(
+            [TestData.P(163, 100), TestData.P(280, 220)], TestData.Options, default));
+
+        Assert.True(route.IsConceptual);
+        Assert.Equal(road.Id, Assert.Single(route.ConceptualCrossings!).Witness.RoadId);
+        Assert.Equal(RoadCrossingKind.ConceptualOverhead, Assert.Single(route.RoadCrossingEvents!).Kind);
+        Assert.Equal(1, route.Metrics.PotentialBridgeCrossings);
+        Assert.Equal(0, route.Metrics.ApprovedWaterCrossings);
+        route.ValidateConceptualCrossings();
+        LineString path = new(route.Geometry.Select(p => new Coordinate(p.Longitude, p.Latitude)).ToArray());
+        Assert.All(features.Where(f => f.Kind == TerrainKind.Building),
+            building => Assert.False(path.Intersects(new WKBReader().Read(building.Wkb))));
+    }
+
+    [Fact]
+    public async Task PortalConnectorCannotCrossAnUnpermittedBuilding()
+    {
+        MapFeature barrier = TestData.Polygon(5, TerrainKind.Building, 160, 112, 166, 118);
         IRoutePlanner planner = TestData.Planner([.. NarrowBridgeFeatures(), barrier]);
 
         PlanningException error = await Assert.ThrowsAsync<PlanningException>(() => planner.PlanAsync(

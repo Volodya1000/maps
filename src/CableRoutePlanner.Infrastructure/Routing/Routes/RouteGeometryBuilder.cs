@@ -67,6 +67,7 @@ internal sealed class RouteGeometryBuilder
             // a longer clearing route can cost less, even when the direct leg
             // contains no obstacle.
             bool lengthOnlyProfile = profile.Clearing == 1
+                && profile.BuiltUp == 0
                 && profile.Forest == 0
                 && profile.Field == 0
                 && profile.RoadCrossingMetres == 0;

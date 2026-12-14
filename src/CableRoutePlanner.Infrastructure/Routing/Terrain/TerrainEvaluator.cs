@@ -15,6 +15,8 @@ internal sealed class TerrainEvaluator
 {
     private readonly GeometryFactory _factory = new();
     private readonly TerrainRules _rules;
+    private readonly bool _exploreOverhead;
+    private readonly bool _measureBuiltUp;
     private readonly bool _preferGas;
     private readonly bool _allowUnderpasses;
     public PreparedTerrainData Terrain { get; }
@@ -22,9 +24,11 @@ internal sealed class TerrainEvaluator
     public IReadOnlyList<ConceptualRoadCrossing> ConceptualCrossings { get; }
 
     public TerrainEvaluator(PreparedTerrainData terrain, TerrainRules? rules = null, bool preferGas = false, bool allowUnderpasses = false,
-        IReadOnlyList<EnclosedRoadProposal>? conceptualProposals = null)
+        IReadOnlyList<EnclosedRoadProposal>? conceptualProposals = null, bool exploreOverhead = false, bool measureBuiltUp = false)
     {
         Terrain = terrain;
+        _exploreOverhead = exploreOverhead;
+        _measureBuiltUp = measureBuiltUp;
         _rules = rules ?? new TerrainRules();
         _preferGas = preferGas;
         _allowUnderpasses = allowUnderpasses;
@@ -109,6 +113,12 @@ internal sealed class TerrainEvaluator
                         bridgeCandidates.Length > 0, gasCandidateIds.Count > 0);
                     bool directSurface = RoadContactAnalyzer.AllowsDirectSurfaceCrossing(
                         obstacle.RoadAttributes, geometry, routeContext ?? line, crossing);
+                    // Only the exploratory graph can propose an as-yet unbound contact.
+                    // A fresh evaluator with exact witnesses verifies every retained segment.
+                    if (_exploreOverhead && !directSurface && !permittedByExistingRoadCrossing && !underpass)
+                    {
+                        conceptual = RoadContactAnalyzer.IsTransverse(geometry, line, crossing, overhead: true);
+                    }
                     if (!permittedByExistingRoadCrossing
                         && !directSurface
                         && !conceptual
@@ -173,6 +183,7 @@ internal sealed class TerrainEvaluator
             gasRoads?.Count ?? 0,
             _preferGas)
         {
+            BuiltUpMetres = _measureBuiltUp ? ScaledTerrainLength(BuildingExposure.Measure(Terrain, a, b)) : 0,
             OpenCanopyForest = ScaledTerrainLength(contribution.OpenCanopyForest)
         };
     }
