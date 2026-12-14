@@ -31,6 +31,12 @@
         <Setter Property="Foreground" Value="{DynamicResource AppMapInformationBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="StackPanel.map-information-position">
+        <Setter Property="Spacing" Value="8" />
+    </Style>
+    <Style Selector="StackPanel.map-information-scale">
+        <Setter Property="Spacing" Value="12" />
+    </Style>
     <Style Selector="Border.forest-information">
         <Setter Property="Margin" Value="14,0,14,12" />
         <Setter Property="Padding" Value="12,7" />
@@ -76,6 +82,14 @@
         <Setter Property="Background" Value="{DynamicResource AppCompassFaceBrush}" />
         <Setter Property="BoxShadow" Value="0 2 8 0 #33000000" />
         <Setter Property="CornerRadius" Value="23" />
+    </Style>
+    <Style Selector="Path.location-icon">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Stroke" Value="{DynamicResource AppAccentBrush}" />
+        <Setter Property="StrokeThickness" Value="2" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.location-glyph">
         <Setter Property="FontSize" Value="28" />
@@ -287,6 +301,55 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
     </Style>
+    <Style Selector="Button.compact-search">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector=".compact ToggleButton.map-action.point-mode">
+        <Setter Property="Height" Value="48" />
+    </Style>
+    <Style Selector=".android Button.north-button, .android Button.location-button, .android ToggleButton.android-map-button">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="MinWidth" Value="48" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector=".android Border.compass-face, .android Border.location-face">
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+        <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
+    </Style>
+    <Style Selector=".android TextBlock.map-notice">
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector=".android Button.compact-search">
+        <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <Style Selector=".compact Border.map-information">
+        <Setter Property="Margin" Value="0,8,0,0" />
+        <Setter Property="Padding" Value="4,5" />
+    </Style>
+    <Style Selector=".compact TextBlock.map-information-text">
+        <Setter Property="FontSize" Value="10" />
+    </Style>
+    <Style Selector=".compact StackPanel.map-information-position">
+        <Setter Property="Spacing" Value="4" />
+    </Style>
+    <Style Selector=".compact StackPanel.map-information-scale">
+        <Setter Property="Spacing" Value="6" />
+    </Style>
+    <Style Selector=".compact Button.north-button, .compact Button.location-button">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="48" />
+    </Style>
     <Style Selector="ToggleButton.point-mode:checked /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AppSurfaceBrush}" />
@@ -298,6 +361,11 @@
     </Style>
     <Style Selector="ToggleButton.point-mode:checked Path.mode-icon">
         <Setter Property="Stroke" Value="{DynamicResource AppSurfaceBrush}" />
+    </Style>
+    <Style Selector="Path.android-point-icon">
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="StrokeThickness" Value="2" />
     </Style>
     <Style Selector="Path.place-search-icon">
         <Setter Property="Width" Value="20" />

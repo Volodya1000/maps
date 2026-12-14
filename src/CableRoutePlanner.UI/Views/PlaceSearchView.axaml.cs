@@ -10,6 +10,12 @@ namespace CableRoutePlanner.UI.Views;
 
 public partial class PlaceSearchView : ReactiveUserControl<PlaceSearchViewModel>
 {
+    public void SetCompact(bool compact)
+    {
+        SearchLabel.IsVisible = !compact;
+        OpenPlaceSearch.Classes.Set("compact-search", compact);
+    }
+
     public PlaceSearchView()
     {
         InitializeComponent();

@@ -9,8 +9,8 @@
     xmlns:map="using:CableRoutePlanner.UI.MapAdapters"
     x:DataType="vm:MapViewModel"
     x:TypeArguments="vm:MapViewModel">
-    <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <Grid>
+    <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="*,Auto">
+        <Grid x:Name="InformationSlot" Grid.ColumnSpan="2">
             <Grid.IsVisible>
                 <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
                     <Binding Path="!Search.IsOpen" />
@@ -24,12 +24,12 @@
                 HorizontalAlignment="Center"
                 IsHitTestVisible="False">
                 <StackPanel Spacing="2">
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <StackPanel Classes="map-information-position" Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Classes="map-information-text" Text="{Binding Coordinates}" />
                         <TextBlock Classes="map-information-text" Text="{Binding Elevation}"
                                    AutomationProperties.HelpText="{Binding ElevationDescription}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                    <StackPanel Classes="map-information-scale" Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Classes="map-information-text" Text="{Binding Scale}"
                                    AutomationProperties.HelpText="Приблизительный масштаб в центре, условные 96 dpi; физический экран не калиброван" />
                         <TextBlock Classes="map-information-text" Text="{Binding Zoom}"
@@ -43,56 +43,57 @@
                 </StackPanel>
             </Border>
         </Grid>
-        <Grid Grid.Row="1" Margin="14,8,14,0">
+        <Grid x:Name="SearchSlot" Grid.Row="1" Margin="14,8,14,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="420" />
             </Grid.ColumnDefinitions>
             <local:PlaceSearchView x:Name="PlaceSearch" DataContext="{Binding Search}" />
         </Grid>
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-            <StackPanel
-                x:Name="PointToolbar"
-                Margin="14,6,0,0"
-                Spacing="6"
-                Orientation="Horizontal"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Top">
-                <ToggleButton
-                    x:Name="AddPointMode"
-                    Classes="map-action point-mode"
-                    IsVisible="{Binding !Search.IsOpen}"
-                    IsChecked="{Binding AddMode}"
-                    AutomationProperties.Name="Добавлять точки касанием карты"
-                    ToolTip.Tip="Включить или выключить добавление точек касанием карты">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <Panel Width="20" Height="20">
-                            <Path Classes="mode-icon" IsVisible="{Binding AddMode}"
-                                  Data="M10,18 C8,15 3.5,11.5 3.5,7.5 A6.5,6.5 0 0 1 16.5,7.5 C16.5,11.5 12,15 10,18 Z M7,7.5 H13 M10,4.5 V10.5" />
-                            <Path Classes="mode-icon" IsVisible="{Binding !AddMode}"
-                                  Data="M4,10 L6,12 V5 A1.5,1.5 0 0 1 9,5 V10 V3 A1.5,1.5 0 0 1 12,3 V10 V4.5 A1.5,1.5 0 0 1 15,4.5 V10 V7.5 A1.5,1.5 0 0 1 18,7.5 V12 Q18,18 13,18 H10 Q7,18 5,15 L2.5,11.5 Q1.5,9.5 4,10 Z" />
-                        </Panel>
-                        <TextBlock Text="Точки касанием" IsVisible="{Binding AddMode}" VerticalAlignment="Center" />
-                        <TextBlock Text="Обзор карты" IsVisible="{Binding !AddMode}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </ToggleButton>
-                <Button x:Name="ZoomInButton" Classes="place-search-action" Content="+" Click="ZoomInClicked" />
-                <Button x:Name="ZoomOutButton" Classes="place-search-action" Content="−" Click="ZoomOutClicked" />
-            </StackPanel>
-            <Border x:Name="ForestInformation" Grid.ColumnSpan="2"
-                    x:DataType="map:MapInformationPresenter"
-                    Classes="forest-information" MaxWidth="290"
-                    HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                    IsVisible="{Binding Canopy, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}">
-                <StackPanel Spacing="2">
-                    <TextBlock Classes="forest-caption" Text="Лес в центре карты" />
-                    <TextBlock Text="{Binding Canopy}" />
-                    <TextBlock Classes="forest-caption" Text="Светлее — реже · темнее — гуще"
-                               ToolTip.Tip="Покрытие кронами: менее 25%, 25–50%, 50–70%, от 70%. Тёмный участок маршрут обходит." />
+        <StackPanel
+            x:Name="PointToolbar"
+            Grid.Row="2"
+            Margin="14,6,0,0"
+            Spacing="6"
+            Orientation="Horizontal"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top">
+            <ToggleButton
+                x:Name="AddPointMode"
+                Classes="map-action point-mode"
+                IsVisible="{Binding !Search.IsOpen}"
+                IsChecked="{Binding AddMode}"
+                AutomationProperties.Name="Добавлять точки касанием карты"
+                ToolTip.Tip="Включить или выключить добавление точек касанием карты">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Panel Width="20" Height="20">
+                        <Path Classes="mode-icon" IsVisible="{Binding AddMode}"
+                              Data="M10,18 C8,15 3.5,11.5 3.5,7.5 A6.5,6.5 0 0 1 16.5,7.5 C16.5,11.5 12,15 10,18 Z M7,7.5 H13 M10,4.5 V10.5" />
+                        <Path Classes="mode-icon" IsVisible="{Binding !AddMode}"
+                              Data="M4,10 L6,12 V5 A1.5,1.5 0 0 1 9,5 V10 V3 A1.5,1.5 0 0 1 12,3 V10 V4.5 A1.5,1.5 0 0 1 15,4.5 V10 V7.5 A1.5,1.5 0 0 1 18,7.5 V12 Q18,18 13,18 H10 Q7,18 5,15 L2.5,11.5 Q1.5,9.5 4,10 Z" />
+                    </Panel>
+                    <TextBlock x:Name="AddModeLabel" Text="Точки касанием" IsVisible="{Binding AddMode}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="BrowseModeLabel" Text="Обзор карты" IsVisible="{Binding !AddMode}" VerticalAlignment="Center" />
                 </StackPanel>
-            </Border>
+            </ToggleButton>
+            <Button x:Name="ZoomInButton" Classes="place-search-action" Content="+" Click="ZoomInClicked" />
+            <Button x:Name="ZoomOutButton" Classes="place-search-action" Content="−" Click="ZoomOutClicked" />
+        </StackPanel>
+        <Border x:Name="ForestInformation" Grid.Row="2" Grid.ColumnSpan="2"
+                x:DataType="map:MapInformationPresenter"
+                Classes="forest-information" MaxWidth="290"
+                HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                IsVisible="{Binding Canopy, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}">
+            <StackPanel Spacing="2">
+                <TextBlock Classes="forest-caption" Text="Лес в центре карты" />
+                <TextBlock Text="{Binding Canopy}" />
+                <TextBlock Classes="forest-caption" Text="Светлее — реже · темнее — гуще"
+                           ToolTip.Tip="Покрытие кронами: менее 25%, 25–50%, 50–70%, от 70%. Тёмный участок маршрут обходит." />
+            </StackPanel>
+        </Border>
+        <StackPanel x:Name="RightControls" Grid.Column="1" Grid.RowSpan="3"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="8">
             <Button
                 x:Name="NorthButton"
-                Grid.Column="1"
                 Classes="north-button"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
@@ -118,24 +119,36 @@
             </Button>
             <Button
                 x:Name="LocationButton"
-                Grid.Column="1"
                 Classes="location-button"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
-                IsVisible="{Binding IsLocationSupported}"
+                IsVisible="{Binding CanCenterOnLocation}"
                 ToolTip.Tip="Показать моё местоположение"
                 AutomationProperties.Name="Показать моё местоположение"
                 Click="CenterLocationClicked">
                 <Border Classes="location-face">
-                    <TextBlock
-                        Classes="location-glyph"
-                        Text="◎" />
+                    <Path Classes="location-icon"
+                          Data="M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 M12,0 V6 M12,18 V24 M0,12 H6 M18,12 H24" />
                 </Border>
             </Button>
-        </Grid>
+            <Panel x:Name="AndroidPointSlot">
+                <ToggleButton
+                    x:Name="AndroidAddPointMode"
+                    Classes="point-mode android-map-button"
+                    IsChecked="{Binding AddMode}"
+                    IsVisible="{Binding !Search.IsOpen}"
+                    AutomationProperties.Name="Добавлять точки касанием карты"
+                    AutomationProperties.HelpText="Включить или выключить режим постановки точек касанием карты"
+                    ToolTip.Tip="Включить или выключить добавление точек касанием карты">
+                    <Path Classes="mode-icon android-point-icon"
+                          Data="M10,24 C8,21 2,15 2,10 A8,8 0 0 1 18,10 C18,15 12,21 10,24 Z M7,10 A3,3 0 1 1 13,10 A3,3 0 1 1 7,10 M23,17 V27 M18,22 H28" />
+                </ToggleButton>
+            </Panel>
+        </StackPanel>
         <Border
             x:Name="MapNotices"
             Grid.Row="3"
+            Grid.ColumnSpan="2"
             Classes="map-footer"
             IsVisible="{Binding HasMapFooter}">
             <StackPanel>

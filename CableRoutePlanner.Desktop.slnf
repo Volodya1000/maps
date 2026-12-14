@@ -10,6 +10,7 @@
       "src\\CableRoutePlanner.Domain\\CableRoutePlanner.Domain.csproj",
       "tests\\CableRoutePlanner.Tests\\CableRoutePlanner.Tests.csproj",
       "tools\\CableRoutePlanner.Verify\\CableRoutePlanner.Verify.csproj",
+      "tools\\CableRoutePlanner.UiCapture\\CableRoutePlanner.UiCapture.csproj",
       "src\\CableRoutePlanner.Persistence\\CableRoutePlanner.Persistence.csproj"
     ]
   }

@@ -130,6 +130,18 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
 
     public bool IsLocationSupported => _tracking?.IsLocationSupported == true;
 
+    public bool CanCenterOnLocation => IsLocationSupported
+        && _tracking is
+        {
+            IsLocationEnabled: true, CurrentLocation: not null,
+            LocationState:
+            {
+                IsEnabled: true, SystemLocation: SystemLocationState.Enabled,
+                Permission: LocationPermissionState.Fine or LocationPermissionState.Approximate,
+                FixState: LocationFixState.Fresh
+            }
+        };
+
     public string LocationCoverageStatus => _tracking?.CoverageStatus ?? "";
 
     public bool HasLocationCoverageWarning => !string.IsNullOrWhiteSpace(LocationCoverageStatus);
@@ -470,6 +482,12 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
 
     private void TrackingPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(ITrackingViewModel.IsLocationEnabled)
+            or nameof(ITrackingViewModel.CurrentLocation) or nameof(ITrackingViewModel.LocationState))
+        {
+            this.RaisePropertyChanged(nameof(CanCenterOnLocation));
+        }
+
         if (e.PropertyName == nameof(ITrackingViewModel.CoverageStatus))
         {
             this.RaisePropertyChanged(nameof(LocationCoverageStatus));

@@ -182,7 +182,7 @@ public sealed class MapInformationTests
     [InlineData(412, 860)]
     [InlineData(800, 420)]
     [InlineData(1280, 850)]
-    public void InformationFitsAboveControlsAndPassesClicksToMap(int width, int height)
+    public void InformationAvoidsControlsAndPassesClicksToMap(int width, int height)
     {
         using MapViewModel viewModel = TestData.CreateMapViewModel(new NavigationHost(),
             new PlanningSession(TestData.Planner(), TestData.AllowAllValidator),
@@ -198,7 +198,6 @@ public sealed class MapInformationTests
         MapInformationPresenter information = Assert.IsType<MapInformationPresenter>(panel.DataContext);
         HeadlessTouch.Present();
         Assert.NotEqual("—", information.Coordinates);
-        Assert.NotEqual("—", information.Coordinates);
         Point origin = panel.TranslatePoint(default, window)!.Value;
         Assert.InRange(origin.X, 0, width - panel.Bounds.Width);
         Assert.InRange(panel.Bounds.Bottom, 1, map.Bounds.Height);
@@ -209,8 +208,8 @@ public sealed class MapInformationTests
             {
                 continue;
             }
-            Point buttonTop = button.TranslatePoint(default, window)!.Value;
-            Assert.True(buttonTop.Y >= origin.Y + panel.Bounds.Height);
+            Rect buttonBounds = new(button.TranslatePoint(default, window)!.Value, button.Bounds.Size);
+            Assert.False(buttonBounds.Intersects(new Rect(origin, panel.Bounds.Size)));
         }
 
         double before = map.Map.Navigator.Viewport.Resolution;
@@ -231,7 +230,7 @@ public sealed class MapInformationTests
         // The passive information area must preserve point-adding and camera gestures underneath.
         Button search = overlay.FindControl<PlaceSearchView>("PlaceSearch")!.FindControl<Button>("OpenPlaceSearch")!;
         Avalonia.Controls.Primitives.ToggleButton mode = overlay.FindControl<Avalonia.Controls.Primitives.ToggleButton>("AddPointMode")!;
-        Assert.Equal(search.Bounds.Size, mode.Bounds.Size);
+        Assert.Equal(search.Bounds.Height, mode.Bounds.Height);
         Assert.Equal(search.TranslatePoint(default, window)!.Value.X, mode.TranslatePoint(default, window)!.Value.X);
         Point modePoint = mode.TranslatePoint(new Point(mode.Bounds.Width / 2, mode.Bounds.Height / 2), window)!.Value;
         Point mapPoint = panel.TranslatePoint(new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2), window)!.Value;
