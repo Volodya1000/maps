@@ -54,8 +54,13 @@ public sealed class LocationUiTests
         Assert.True(toggle.IsEffectivelyVisible);
         Assert.Equal("Показывать моё местоположение", toggle.Content);
 
-        toggle.IsChecked = true;
-        await viewModel.ToggleLocation.Execute(Unit.Default).ToTask();
+        using HeadlessTouch touch = new(window);
+        await Task.Yield();
+        HeadlessTouch.Present();
+        // Fluent places the actual switch track below the content header.
+        Point target = toggle.TranslatePoint(new Point(20, toggle.Bounds.Height - 16), window)!.Value;
+        touch.Send(RawPointerEventType.TouchBegin, target);
+        touch.Send(RawPointerEventType.TouchEnd, target);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.True(viewModel.ShowLocation);
         window.Close();

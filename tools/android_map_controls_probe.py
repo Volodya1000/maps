@@ -16,6 +16,7 @@ from pathlib import Path
 MODE = "Добавлять точки касанием карты"
 GPS = "Показать моё местоположение"
 NORTH = "Вернуть карту к северу"
+LOCATION_SETTING = "Показывать моё местоположение"
 
 
 def adb(*arguments: str) -> str:
@@ -79,6 +80,28 @@ def tap(output: Path, name: str) -> None:
     time.sleep(1)
 
 
+def enable_location(output: Path) -> None:
+    node = wait_for(output, LOCATION_SETTING)
+    if node.get("checked") != "true":
+        left, _, _, bottom = bounds(node)
+        # Fluent 11.3 places the 40x20 track below the header with 6 dp padding.
+        # The overall control centre can be transparent header space.
+        adb("shell", "input", "tap", str(left + 20), str(bottom - 16))
+    for _ in range(20):
+        root = tree(output)
+        if root is not None:
+            (output / "gps-setting.xml").write_bytes(
+                ET.tostring(root, encoding="utf-8")
+            )
+            setting = find(root, LOCATION_SETTING)
+            if setting is not None and setting.get("checked") == "true":
+                return
+        time.sleep(1)
+    raise ValueError(
+        "GPS setting did not become checked after tapping the switch track"
+    )
+
+
 def capture(output: Path, name: str, gps_visible: bool, points_active: bool) -> None:
     root = tree(output)
     if root is None:
@@ -139,7 +162,7 @@ def main() -> None:
         tap(args.output, MODE)
         capture(args.output, "gps-hidden-points-inactive", False, False)
         tap(args.output, "Настройки")
-        tap(args.output, "Показывать моё местоположение")
+        enable_location(args.output)
         tap(args.output, "Карта")
         for _ in range(20):
             adb("emu", "geo", "fix", "27.505", "53.945", "213", "8")

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from tools import android_map_controls_probe as probe
 
@@ -59,3 +59,64 @@ class AndroidMapControlsProbeTests(unittest.TestCase):
                 self.assertIsNotNone(root)
                 self.assertIsNotNone(probe.find(root, "ready"))
             self.assertTrue((output / "last-accessibility.xml").is_file())
+
+    def test_enables_gps_by_tapping_switch_track_and_checks_result(self):
+        before = ET.Element(
+            "node",
+            {
+                "text": probe.LOCATION_SETTING,
+                "checked": "false",
+                "bounds": "[28,200][300,255]",
+            },
+        )
+        ready = ET.Element("hierarchy")
+        ET.SubElement(
+            ready, "node", {"text": probe.LOCATION_SETTING, "checked": "true"}
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            with (
+                patch.object(probe, "wait_for", return_value=before),
+                patch.object(probe, "tree", side_effect=[None, ready]),
+                patch.object(probe.time, "sleep"),
+                patch.object(probe, "adb") as device,
+            ):
+                probe.enable_location(Path(directory))
+                self.assertIn(
+                    call("shell", "input", "tap", "48", "239"), device.mock_calls
+                )
+            self.assertTrue((Path(directory) / "gps-setting.xml").is_file())
+
+    def test_does_not_report_gps_enabled_when_switch_stays_unchecked(self):
+        root = ET.Element("hierarchy")
+        setting = ET.SubElement(
+            root,
+            "node",
+            {
+                "text": probe.LOCATION_SETTING,
+                "checked": "false",
+                "bounds": "[28,200][300,255]",
+            },
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            with (
+                patch.object(probe, "wait_for", return_value=setting),
+                patch.object(probe, "tree", return_value=root),
+                patch.object(probe.time, "sleep"),
+                patch.object(probe, "adb"),
+            ):
+                with self.assertRaises(ValueError):
+                    probe.enable_location(Path(directory))
+
+    def test_keeps_already_enabled_gps_without_toggling_it_off(self):
+        root = ET.Element("hierarchy")
+        setting = ET.SubElement(
+            root, "node", {"text": probe.LOCATION_SETTING, "checked": "true"}
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            with (
+                patch.object(probe, "wait_for", return_value=setting),
+                patch.object(probe, "tree", return_value=root),
+                patch.object(probe, "adb") as device,
+            ):
+                probe.enable_location(Path(directory))
+                device.assert_not_called()
