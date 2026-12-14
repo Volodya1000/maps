@@ -11,14 +11,20 @@ namespace CableRoutePlanner.UI.Views;
 public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
 {
     private readonly RotateTransform _northArrowRotation = new();
+    private bool _isAndroid = OperatingSystem.IsAndroid();
 
-    internal double ToolbarBottom => PointToolbar.TranslatePoint(new Avalonia.Point(0, PointToolbar.Bounds.Height), this)?.Y ?? 0;
+    // Reserve the three-action column and room for map notices above the sheet.
+    internal double MinimumMapHeight => _isAndroid ? 224 : 0;
+
+    internal double ToolbarBottom => (_isAndroid ? RightControls : PointToolbar)
+        .TranslatePoint(new Avalonia.Point(0, (_isAndroid ? RightControls : PointToolbar).Bounds.Height), this)?.Y ?? 0;
 
     public MapOverlayControlsView()
     {
         InitializeComponent();
         NorthArrow.RenderTransform = _northArrowRotation;
         SizeChanged += (_, _) => AdaptLayout();
+        SetAndroidLayout(_isAndroid);
     }
 
     public event Action? ZoomInRequested;
@@ -43,21 +49,29 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
         ZoomOutButton.IsVisible = visible;
     }
 
+    internal void SetAndroidLayout(bool isAndroid)
+    {
+        _isAndroid = isAndroid;
+        Classes.Set("android", isAndroid);
+        PointToolbar.IsVisible = !isAndroid;
+        AndroidPointSlot.IsVisible = isAndroid;
+        AdaptLayout();
+    }
+
     private void AdaptLayout()
     {
-        bool compact = Bounds.Width < 600;
+        bool compact = _isAndroid || Bounds.Width < 600;
         Classes.Set("compact", compact);
         PlaceSearch.SetCompact(compact);
         PlaceSearch.MaxHeight = Bounds.Height * 0.4;
         Grid.SetRow(SearchSlot, compact ? 0 : 1);
         Grid.SetRow(PointToolbar, compact ? 1 : 2);
         SearchSlot.Margin = compact ? new Thickness(8, 8, 6, 0) : new Thickness(14, 8, 14, 0);
-        InformationSlot.Margin = compact ? new Thickness(60, 0, 60, 0) : default;
+        InformationSlot.Margin = compact ? new Thickness(64, 0, 64, 0) : default;
         PointToolbar.Margin = compact ? new Thickness(8, 6, 0, 0) : new Thickness(14, 6, 0, 0);
-        NorthButton.Margin = compact ? new Thickness(6, 8, 8, 0) : new Thickness(14);
-        LocationButton.Margin = compact ? new Thickness(6, 6, 8, 0) : new Thickness(14, 8, 14, 0);
-        AddModeLabel.Text = compact ? "Точки\nкасанием" : "Точки касанием";
-        BrowseModeLabel.Text = compact ? "Обзор\nкарты" : "Обзор карты";
+        RightControls.Margin = compact ? new Thickness(8, 8, 8, 0) : new Thickness(14, 14, 14, 0);
+        NorthButton.Margin = default;
+        LocationButton.Margin = default;
     }
 
     private void ZoomInClicked(object? sender, RoutedEventArgs e) => ZoomInRequested?.Invoke();

@@ -230,7 +230,10 @@ jobs:
             python3 tools/android_rotation_probe.py --package "$ANDROID_APPLICATION_ID"
             --apk artifacts/CableRoutePlanner-CI-Minsk.apk
             ${{ github.event_name == 'pull_request' && '--base-apk-directory artifacts/rotation-base-apk --original-apk-directory artifacts/rotation-original-apk' || '' }}
-            --output artifacts/android-smoke/rotation
+            --output artifacts/android-smoke/rotation &&
+            python3 tools/android_map_controls_probe.py --package "$ANDROID_APPLICATION_ID"
+            --apk artifacts/CableRoutePlanner-CI-Minsk.apk --revision "${{ github.sha }}"
+            --output artifacts/android-smoke/map-controls
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -4,8 +4,13 @@ using System.Reactive;
 using System.Reactive.Linq;
 using System.Reactive.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
+using Avalonia.Automation;
+using Avalonia.Media;
 using Avalonia.Input.Raw;
 using Avalonia.Headless.XUnit;
+using Avalonia.Headless;
 using Avalonia.VisualTree;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
@@ -300,6 +305,169 @@ public sealed class LocationUiTests
         Assert.False(button.IsEffectivelyVisible);
         window.Close();
     }
+
+    [AvaloniaTheory]
+    [InlineData(320, 640)]
+    [InlineData(360, 740)]
+    [InlineData(393, 740)]
+    [InlineData(420, 740)]
+    [InlineData(740, 360)]
+    public async Task AndroidColumnReflowsWithGpsAndKeepsControlsSeparate(double width, double height)
+    {
+        UiLocationService location = new();
+        using LocationController controller = new(location, new UiHeadingService(), new UiLocationPreferences());
+        using TrackingViewModel tracking = new(controller, new UiTrackingSessions());
+        using MapViewModel viewModel = CreateMap(tracking);
+        MapView view = new((control, bounds) => new CableRoutePlanner.UI.MapAdapters.MapsuiMapAdapter(control, bounds))
+        {
+            ViewModel = viewModel
+        };
+        using Mapsui.UI.Avalonia.MapControl mapLifetime = view.FindControl<Mapsui.UI.Avalonia.MapControl>("MapControl")!;
+        MapOverlayControlsView overlay = view.FindControl<MapOverlayControlsView>("MapOverlay")!;
+        overlay.SetAndroidLayout(true);
+        Window window = new() { Content = view, Width = width, Height = height };
+        window.Show();
+        Button north = overlay.FindControl<Button>("NorthButton")!;
+        Button gps = overlay.FindControl<Button>("LocationButton")!;
+        ToggleButton mode = overlay.FindControl<ToggleButton>("AndroidAddPointMode")!;
+        Control information = overlay.FindControl<Border>("MapInformation")!;
+        Button search = overlay.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "OpenPlaceSearch");
+        Assert.False(overlay.FindControl<ToggleButton>("AddPointMode")!.IsEffectivelyVisible);
+        Assert.Equal("Добавлять точки касанием карты", AutomationProperties.GetName(mode));
+
+        // Off -> searching -> fresh fix -> stale -> fresh -> off. Every transition
+        // goes through the real controller and bindings, never a visibility override.
+        AssertColumn(false);
+        await tracking.SetLocationEnabledAsync(true);
+        AssertColumn(false);
+        location.Emit(new LocationMeasurement(TestData.P(0, 0), 5, DateTimeOffset.UtcNow));
+        location.EmitState(LocationServiceState.Enabled with { IsSearching = false, FixState = LocationFixState.Fresh });
+        AssertColumn(true);
+        location.EmitState(LocationServiceState.Enabled with { IsSearching = false, FixState = LocationFixState.Stale });
+        AssertColumn(false);
+        location.Emit(new LocationMeasurement(TestData.P(0, 0), 5, DateTimeOffset.UtcNow));
+        location.EmitState(LocationServiceState.Enabled with { IsSearching = false, FixState = LocationFixState.Fresh });
+        AssertColumn(true);
+        await tracking.SetLocationEnabledAsync(false);
+        AssertColumn(false);
+
+        await viewModel.Search.Open.Execute().ToTask();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(mode.IsEffectivelyVisible);
+        Assert.False(information.IsEffectivelyVisible);
+        TextBox query = overlay.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "PlaceQuery");
+        Assert.True(query.IsEffectivelyVisible);
+        Assert.True(BoundsInView(query, view).Right <= BoundsInView(north, view).Left);
+        await viewModel.Search.Close.Execute().ToTask();
+        AssertColumn(false);
+
+        // Expanded sheet must leave the whole column above its upper edge.
+        view.FindControl<Border>("SheetHandleButton")!.Focus();
+        window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Enter, Avalonia.Input.RawInputModifiers.None);
+        AssertColumn(false);
+        await tracking.SetLocationEnabledAsync(true);
+        location.Emit(new LocationMeasurement(TestData.P(0, 0), 5, DateTimeOffset.UtcNow));
+        location.EmitState(LocationServiceState.Enabled with { IsSearching = false, FixState = LocationFixState.Fresh });
+        AssertColumn(true);
+        window.Close();
+
+        void AssertColumn(bool gpsVisible)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Rect northBounds = BoundsInView(north, view);
+            Rect modeBounds = BoundsInView(mode, view);
+            Rect informationBounds = BoundsInView(information, view);
+            Rect searchBounds = BoundsInView(search, view);
+            Assert.True(mode.IsEffectivelyVisible);
+            Assert.Equal(gpsVisible, gps.IsEffectivelyVisible);
+            Assert.Equal(new Size(48, 48), northBounds.Size);
+            Assert.Equal(northBounds.Size, modeBounds.Size);
+            Assert.Equal(north.CornerRadius, mode.CornerRadius);
+            Assert.Equal(northBounds.Left, modeBounds.Left);
+            Assert.Equal(searchBounds.Top, northBounds.Top);
+            Assert.True(searchBounds.Right + 8 <= informationBounds.Left);
+            Assert.True(informationBounds.Right + 8 <= northBounds.Left);
+            Assert.InRange(Math.Abs(width / 2 - informationBounds.Center.X), 0, 0.5);
+            if (gpsVisible)
+            {
+                Rect gpsBounds = BoundsInView(gps, view);
+                Assert.Equal(northBounds.Size, gpsBounds.Size);
+                Assert.Equal(northBounds.Left, gpsBounds.Left);
+                Assert.Equal(northBounds.Bottom + 8, gpsBounds.Top);
+                Assert.Equal(gpsBounds.Bottom + 8, modeBounds.Top);
+            }
+            else
+            {
+                Assert.Equal(northBounds.Bottom + 8, modeBounds.Top);
+            }
+            Assert.True(modeBounds.Bottom <= overlay.Bounds.Height);
+            Assert.True(modeBounds.Bottom <= BoundsInView(view.FindControl<Border>("SidePanel")!, view).Top
+                || !view.FindControl<Border>("SheetHandleButton")!.IsVisible);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task AndroidPointButtonTogglesModeAndContrastingVectorIconThroughTouch()
+    {
+        using LocationController controller = CreateController();
+        using TrackingViewModel tracking = new(controller, new UiTrackingSessions());
+        using MapViewModel viewModel = CreateMap(tracking);
+        MapOverlayControlsView overlay = new() { ViewModel = viewModel };
+        overlay.SetAndroidLayout(true);
+        Window window = new() { Content = overlay, Width = 393, Height = 740 };
+        window.Show();
+        ToggleButton mode = overlay.FindControl<ToggleButton>("AndroidAddPointMode")!;
+        Avalonia.Controls.Shapes.Path icon = Assert.Single(mode.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+        ContentPresenter face = mode.GetVisualDescendants().OfType<ContentPresenter>()
+            .Single(presenter => presenter.Name == "PART_ContentPresenter");
+        Assert.True(viewModel.AddMode);
+        Assert.Equal(Color.Parse("#176B55"), Assert.IsType<SolidColorBrush>(face.Background).Color);
+        Assert.Equal(Colors.White, Assert.IsType<SolidColorBrush>(icon.Stroke).Color);
+        using HeadlessTouch touch = new(window);
+        Point target = await touch.TargetAsync(mode);
+        touch.Send(RawPointerEventType.TouchBegin, target);
+        touch.Send(RawPointerEventType.TouchEnd, target);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(viewModel.AddMode);
+        Assert.False(mode.IsChecked);
+        Assert.Equal(Colors.White, Assert.IsType<SolidColorBrush>(face.Background).Color);
+        Assert.Equal(Color.Parse("#176B55"), Assert.IsType<SolidColorBrush>(icon.Stroke).Color);
+        touch.Send(RawPointerEventType.TouchBegin, target);
+        touch.Send(RawPointerEventType.TouchEnd, target);
+        Assert.True(viewModel.AddMode);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(360)]
+    [InlineData(1280)]
+    public async Task WindowsKeepsLeftPointButtonWithFullText(double width)
+    {
+        using LocationController controller = CreateController();
+        using TrackingViewModel tracking = new(controller, new UiTrackingSessions());
+        using MapViewModel viewModel = CreateMap(tracking);
+        MapOverlayControlsView overlay = new() { ViewModel = viewModel };
+        overlay.SetAndroidLayout(false);
+        Window window = new() { Content = overlay, Width = width, Height = 740 };
+        window.Show();
+        ToggleButton mode = overlay.FindControl<ToggleButton>("AddPointMode")!;
+        Assert.True(mode.IsEffectivelyVisible);
+        Assert.False(overlay.FindControl<ToggleButton>("AndroidAddPointMode")!.IsEffectivelyVisible);
+        Assert.Equal(168, mode.Bounds.Width);
+        Assert.Equal(width < 600 ? 8 : 14, BoundsInView(mode, overlay).Left);
+        Assert.Contains(mode.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "Точки касанием");
+        using HeadlessTouch touch = new(window);
+        Point target = await touch.TargetAsync(mode);
+        touch.Send(RawPointerEventType.TouchBegin, target);
+        touch.Send(RawPointerEventType.TouchEnd, target);
+        Assert.False(viewModel.AddMode);
+        Assert.Contains(mode.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "Обзор карты");
+        Assert.Contains(mode.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>(), icon => icon.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    private static Rect BoundsInView(Control control, Control view) =>
+        new(control.TranslatePoint(default, view)!.Value, control.Bounds.Size);
 
     private static MapViewModel CreateMap(ITrackingViewModel tracking) => TestData.CreateMapViewModel(
         new NavigationHost(), new PlanningSession(TestData.Planner(), TestData.AllowAllValidator),
