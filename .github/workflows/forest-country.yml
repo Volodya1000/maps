@@ -65,7 +65,7 @@ jobs:
           done < "$RUNNER_TEMP/forest-candidates"
       - uses: ./.github/actions/country-data
         if: steps.reuse.outputs.run_id == ''
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
         if: steps.reuse.outputs.run_id == ''
         with:
           version: '0.13.9'
