@@ -40,7 +40,7 @@ jobs:
       - name: Make room for national canopy preparation
         if: inputs.include_forest
         run: sudo rm -rf /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
         id: reuse-uv
         if: inputs.country_data_run_id != ''
         with:
@@ -58,7 +58,7 @@ jobs:
           uv run --locked python tools/reuse_country_package.py "$SOURCE_RUN" artifacts/belarus
       - uses: ./.github/actions/country-data
         if: inputs.country_data_run_id == ''
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
         if: inputs.include_forest && inputs.country_data_run_id == ''
         with:
           version: '0.13.9'
