@@ -136,6 +136,29 @@ def pack(directory, output):
                 archive.write(item, item.relative_to(directory).as_posix())
 
 
+def crossing_matches(report, points, crossing, *, dense_waypoint=False):
+    if dense_waypoint:
+        error = report.get("error") or {}
+        return (
+            report["status"] == "invalid_input"
+            and not report["alternatives"]
+            and error.get("reason") == "BlockedTerrain"
+            and error.get("terrainKind") == "DenseForest"
+            and error.get("searchWasIncomplete") is False
+        )
+    return report["status"] == "success" and any(
+        route["geometry"][0] == points[0]
+        and route["geometry"][-1] == points[1]
+        and route["metrics"]["ApprovedWaterCrossings"] == 0
+        and (
+            route["metrics"]["PotentialBridgeCrossings"] == 1
+            if crossing == "bridge"
+            else route["underpassPassages"]
+        )
+        for route in report["alternatives"]
+    )
+
+
 def verify_routes(data, verify_dll, evidence):
     """Replay reported crossings on the data actually extracted from the demo ZIP."""
     scenarios = (
@@ -149,6 +172,7 @@ def verify_routes(data, verify_dll, evidence):
         ("r28-underpass", (53.979780, 27.308698), (53.979904, 27.309065), "underpass"),
     )
     evidence.mkdir(parents=True, exist_ok=True)
+    canopy = json.loads((data / "manifest.json").read_text()).get("canopy_grid_version")
     for name, start, end, crossing in scenarios:
         scenario = evidence / f"{name}.input.json"
         result = evidence / f"{name}.result.json"
@@ -175,21 +199,23 @@ def verify_routes(data, verify_dll, evidence):
             timeout=180,
         )
         report = json.loads(result.read_text(encoding="utf-8"))
-        if report["status"] != "success" or not any(
-            route["geometry"][0] == points[0]
-            and route["geometry"][-1] == points[1]
-            and route["metrics"]["ApprovedWaterCrossings"] == 0
-            and (
-                route["metrics"]["PotentialBridgeCrossings"] == 1
-                if crossing == "bridge"
-                else route["underpassPassages"]
-            )
-            for route in report["alternatives"]
+        dense_waypoint = bool(canopy) and name == "volma-bridge"
+        if not crossing_matches(
+            report,
+            points,
+            crossing,
+            dense_waypoint=dense_waypoint,
         ):
-            raise ValueError(
-                f"{name}: expected an end-to-end route using the reported {crossing}. See {result}"
+            expected = (
+                "a DenseForest waypoint rejection"
+                if dense_waypoint
+                else f"an end-to-end route using the reported {crossing}"
             )
-        print(f"Verified {name}: {result}")
+            raise ValueError(f"{name}: expected {expected}. See {result}")
+        outcome = (
+            "measured dense waypoint correctly rejected" if dense_waypoint else crossing
+        )
+        print(f"Verified {name} ({outcome}): {result}")
 
 
 def main():

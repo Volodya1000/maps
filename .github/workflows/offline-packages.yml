@@ -11,6 +11,10 @@ on:
         description: Include measured forest density for all Belarus (disable only for plain OSM builds)
         type: boolean
         default: true
+      country_data_run_id:
+        description: Optional verified forest-data run ID for a packaging retry
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -25,21 +29,42 @@ jobs:
     if: inputs.mode != 'geodata'
     runs-on: ubuntu-22.04
     timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
       - name: Make room for national canopy preparation
         if: inputs.include_forest
         run: sudo rm -rf /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
-      - uses: ./.github/actions/country-data
       - uses: astral-sh/setup-uv@v10.3.3
-        if: inputs.include_forest
+        id: reuse-uv
+        if: inputs.country_data_run_id != ''
+        with:
+          version: '0.13.9'
+          python-version: '3.12'
+      - name: Reuse matching verified country data for a packaging retry
+        id: reuse-country-data
+        if: inputs.country_data_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.country_data_run_id }}
+          INCLUDE_FOREST: ${{ inputs.include_forest }}
+        run: |
+          test "$INCLUDE_FOREST" = true
+          uv run --locked python tools/reuse_country_package.py "$SOURCE_RUN" artifacts/belarus
+      - uses: ./.github/actions/country-data
+        if: inputs.country_data_run_id == ''
+      - uses: astral-sh/setup-uv@v10.3.3
+        if: inputs.include_forest && inputs.country_data_run_id == ''
         with:
           version: '0.13.9'
           python-version: '3.12'
       - name: Add measured forest density from every Belarus CHMv2 source tile
-        if: inputs.include_forest
+        if: inputs.include_forest && inputs.country_data_run_id == ''
         env:
           OPENBLAS_NUM_THREADS: '1'
         run: |
