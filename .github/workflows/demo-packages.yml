@@ -6,11 +6,16 @@ on:
         description: Immutable commit selected by the manual parent run
         required: true
         type: string
+      include_forest:
+        description: Require the complete national measured forest layer
+        type: boolean
+        default: true
 permissions:
   contents: read
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
+  CANOPY_CHECK: ${{ inputs.include_forest && '--require-canopy' || '--no-require-canopy' }}
 jobs:
   windows:
     if: github.event_name == 'workflow_dispatch'
@@ -65,7 +70,7 @@ jobs:
         run: |
           python -m tools.verify_offline_demo pack artifacts/demo-app "artifacts/downloads/$env:DEMO_FILE"
           if ($LASTEXITCODE -ne 0) { throw 'ZIP creation failed' }
-          python -m tools.verify_offline_demo verify "artifacts/downloads/$env:DEMO_FILE" --windows --reference artifacts/belarus --destination artifacts/demo-extracted
+          python -m tools.verify_offline_demo verify "artifacts/downloads/$env:DEMO_FILE" --windows --reference artifacts/belarus --destination artifacts/demo-extracted "$env:CANOPY_CHECK"
           if ($LASTEXITCODE -ne 0) { throw 'Final ZIP verification failed' }
           New-Item -ItemType Directory -Path artifacts/demo-evidence -Force | Out-Null
           dotnet restore tools/CableRoutePlanner.Verify --locked-mode
@@ -108,7 +113,7 @@ jobs:
   android:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       DEMO_FILE: Maps-Belarus-Android-${{ inputs.source_sha }}.apk
       # Match the existing PR preview signing model without repository secrets.
@@ -117,6 +122,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha }}
+      - name: Make room for full country and canopy assets
+        run: sudo rm -rf /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -148,7 +155,9 @@ jobs:
         run: |
           keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/preview.keystore" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=CableRoutePlanner Preview,O=Test,C=BY'
       - name: Reuse bounded country asset packaging
-        run: python3 tools/split_android_map.py artifacts/belarus artifacts/android-belarus
+        run: |
+          python3 tools/split_android_map.py artifacts/belarus artifacts/android-belarus
+          rm artifacts/belarus/geodata.sqlite.gz
       - name: Verify exact bundled SQLite and embed its trusted identity
         run: python3 tools/verify_bundled_geodata.py artifacts/android-belarus --output data/bundled-geodata-integrity.json
       - name: Publish signed full Belarus APK without changing version
@@ -160,16 +169,21 @@ jobs:
           mapfile -t signed_apks < <(find "$publish_dir" -maxdepth 1 -type f -name '*-Signed.apk')
           test "${#signed_apks[@]}" -eq 1
           cp "${signed_apks[0]}" "artifacts/downloads/$DEMO_FILE"
+          rm -rf artifacts/android-belarus src/CableRoutePlanner.Android/obj/Release src/CableRoutePlanner.Android/bin/Release
           apk="artifacts/downloads/$DEMO_FILE"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk" > artifacts/demo-evidence/signature.txt
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "$apk" > artifacts/demo-evidence/permissions.txt
           if grep -F 'android.permission.INTERNET' artifacts/demo-evidence/permissions.txt; then exit 1; fi
           python3 tools/check_apk_elevation.py "$apk" --country
-          python3 tools/check_apk_map.py "$apk" --manifest artifacts/belarus/manifest.json --output artifacts/demo-evidence/map-integrity.json
-          python3 -m tools.verify_offline_demo verify "$apk" --reference artifacts/belarus --destination artifacts/demo-extracted
+          python3 tools/check_apk_map.py "$apk" --manifest artifacts/belarus/manifest.json "$CANOPY_CHECK" --output artifacts/demo-evidence/map-integrity.json
+          python3 -m tools.verify_offline_demo verify "$apk" --reference artifacts/belarus --destination artifacts/demo-extracted "$CANOPY_CHECK"
           dotnet restore tools/CableRoutePlanner.Verify --locked-mode
           dotnet run --project tools/CableRoutePlanner.Verify -c Release --no-restore -- --inspect artifacts/demo-extracted/Data artifacts/demo-evidence/country.json
+          if [ "$CANOPY_CHECK" = '--require-canopy' ]; then
+            python3 research/chmv2/country/verify_routes.py artifacts/demo-extracted/Data --output artifacts/demo-evidence/forest-routes
+          fi
           rm -r artifacts/demo-extracted
+          rm -rf artifacts/android-belarus artifacts/belarus/elevation src/CableRoutePlanner.Android/obj/Release src/CableRoutePlanner.Android/bin/Release
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -181,7 +195,9 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          disk-size: 8G
+          disk-size: 20G
+          ram-size: 4096M
+          cores: 4
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: python3 tools/android_smoke.py --apk "artifacts/downloads/$DEMO_FILE" --package "$ANDROID_APPLICATION_ID" --output artifacts/demo-evidence/android --launches 2 --full-map --wait-map-ready
@@ -223,6 +239,7 @@ jobs:
       - name: Show three verified downloads from the exact selected commit
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
+          INCLUDE_FOREST: ${{ inputs.include_forest }}
         run: |
           python3 - <<'PYTHON' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -234,6 +251,7 @@ jobs:
           assert len(records) == 3 and {item['file'] for item in records} == expected
           assert all(item['source_sha'] == sha and item['bytes'] > 0 and item['url'] for item in records)
           print(f'## Offline Belarus demo\n\nFull source SHA: `{sha}`\n')
+          print(f"Measured forest canopy included: {os.environ['INCLUDE_FOREST']}\n")
           print('| Download | Bytes | SHA-256 |\n| --- | ---: | --- |')
           for item in records:
               print(f"| [{item['file']}]({item['url']}) | {item['bytes']} | `{item['sha256']}` |")

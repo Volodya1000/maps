@@ -10,6 +10,8 @@ import subprocess
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from tools.verify_country_canopy import check_canopy
+
 LICENSE_FILES = (
     "NOTICE.txt",
     "licenses/NOTICE.txt",
@@ -23,7 +25,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def verify_archive(path, reference, destination, *, windows):
+def verify_archive(path, reference, destination, *, windows, require_canopy=False):
     expected_manifest = (reference / "manifest.json").read_bytes()
     manifest = json.loads(expected_manifest)
     if (
@@ -117,6 +119,10 @@ def verify_archive(path, reference, destination, *, windows):
             != manifest["database_sha256"].lower()
         ):
             raise ValueError("Final archive database SHA-256 differs from manifest")
+        if require_canopy:
+            check_canopy(destination / "Data/geodata.sqlite", manifest)
+            if not (destination / "Data/licenses/CHMv2.md").read_bytes():
+                raise ValueError("Bundled CHMv2 attribution is empty")
 
 
 def pack(directory, output):
@@ -194,6 +200,7 @@ def main():
     verify.add_argument("--reference", type=Path, required=True)
     verify.add_argument("--destination", type=Path, required=True)
     verify.add_argument("--windows", action="store_true")
+    verify.add_argument("--require-canopy", action=argparse.BooleanOptionalAction)
     package = commands.add_parser("pack")
     package.add_argument("directory", type=Path)
     package.add_argument("output", type=Path)
@@ -209,7 +216,11 @@ def main():
     args = parser.parse_args()
     if args.command == "verify":
         verify_archive(
-            args.archive, args.reference, args.destination, windows=args.windows
+            args.archive,
+            args.reference,
+            args.destination,
+            windows=args.windows,
+            require_canopy=args.require_canopy,
         )
         print(f"Verified exact producer data in {args.archive}")
     elif args.command == "pack":

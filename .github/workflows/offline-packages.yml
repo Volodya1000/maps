@@ -7,6 +7,10 @@ on:
         type: choice
         default: demo
         options: [demo, installers, geodata]
+      include_forest:
+        description: Include measured forest density for all Belarus (disable only for plain OSM builds)
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -15,16 +19,34 @@ concurrency:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
+  CANOPY_CHECK: ${{ inputs.include_forest && '--require-canopy' || '--no-require-canopy' }}
 jobs:
   geodata:
     if: inputs.mode != 'geodata'
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+      - name: Make room for national canopy preparation
+        if: inputs.include_forest
+        run: sudo rm -rf /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
       - uses: ./.github/actions/country-data
+      - uses: astral-sh/setup-uv@v10.3.3
+        if: inputs.include_forest
+        with:
+          version: '0.13.9'
+          python-version: '3.12'
+      - name: Add measured forest density from every Belarus CHMv2 source tile
+        if: inputs.include_forest
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          uv run --project research/chmv2 --locked python -m research.chmv2.country.prepare artifacts/belarus artifacts/country-forest-work artifacts/forest-country-data
+          rm -r artifacts/belarus
+          mv artifacts/forest-country-data artifacts/belarus
+          rm -r artifacts/country-forest-work
       - uses: ./.github/actions/country-elevation
       - uses: actions/upload-artifact@v7
         with:
@@ -39,15 +61,18 @@ jobs:
     uses: ./.github/workflows/demo-packages.yml
     with:
       source_sha: ${{ github.sha }}
+      include_forest: ${{ inputs.include_forest }}
   android:
     if: inputs.mode == 'installers'
     needs: geodata
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+      - name: Make room for full country and canopy assets
+        run: sudo rm -rf /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -93,7 +118,9 @@ jobs:
           cp src/CableRoutePlanner.Android/bin/Release/net8.0-android/publish/by.cablerouteplanner.app-Signed.apk "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Minsk.apk"
       - run: dotnet clean src/CableRoutePlanner.Android -c Release
       - name: Split country map into bounded Android assets
-        run: python3 tools/split_android_map.py artifacts/belarus artifacts/android-belarus
+        run: |
+          python3 tools/split_android_map.py artifacts/belarus artifacts/android-belarus
+          rm artifacts/belarus/geodata.sqlite.gz
       - name: Verify exact bundled SQLite and embed its trusted identity
         run: python3 tools/verify_bundled_geodata.py artifacts/android-belarus --output data/bundled-geodata-integrity.json
       - name: Build full Belarus APK
@@ -103,8 +130,9 @@ jobs:
       - run: |
           mkdir -p artifacts/apk
           cp src/CableRoutePlanner.Android/bin/Release/net8.0-android/publish/by.cablerouteplanner.app-Signed.apk "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk"
+          rm -rf artifacts/android-belarus src/CableRoutePlanner.Android/obj/Release src/CableRoutePlanner.Android/bin/Release
           python3 tools/check_apk_elevation.py "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" --country
-          python3 tools/check_apk_map.py "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" --manifest artifacts/belarus/manifest.json --output artifacts/apk/map-integrity.json
+          python3 tools/check_apk_map.py "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" --manifest artifacts/belarus/manifest.json "$CANOPY_CHECK" --output artifacts/apk/map-integrity.json
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" > artifacts/apk/permissions.txt
           if rg 'android.permission.INTERNET' artifacts/apk/permissions.txt; then exit 1; fi
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "artifacts/apk/CableRoutePlanner-${RELEASE_VERSION}-Belarus.apk" > artifacts/apk/signature.txt
@@ -153,6 +181,8 @@ jobs:
           dotnet test CableRoutePlanner.Desktop.slnf -c Release --no-restore
           dotnet run --project tools/CableRoutePlanner.Verify -c Release --no-restore -- --inspect artifacts/belarus artifacts/belarus-package-check.json
           dotnet publish src/CableRoutePlanner.Desktop -c Release -r win-x64 --self-contained true -p:GeodataDirectory="$pwd/artifacts/belarus" -o artifacts/win-x64
+          python -m tools.verify_country_canopy artifacts/win-x64/Data "$env:CANOPY_CHECK" --output artifacts/canopy-integrity.json
+          if ($LASTEXITCODE -ne 0) { throw "Published canopy verification failed" }
           & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DAppVersion=$env:RELEASE_VERSION" tools/Packaging/windows.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed" }
       - name: Verify offline installer and desktop startup
@@ -172,6 +202,7 @@ jobs:
           path: |
             artifacts/installer/*.exe
             artifacts/belarus-package-check.json
+            artifacts/canopy-integrity.json
           compression-level: 0
   android-smoke:
     needs: android
@@ -197,7 +228,9 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
-          disk-size: 8192M
+          disk-size: 20G
+          ram-size: 4096M
+          cores: 4
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
@@ -209,7 +242,9 @@ jobs:
           name: full-belarus-startup-evidence
           path: artifacts/full-android-smoke/
   release:
-    if: inputs.mode == 'installers'
+    # National canopy APKs exceed GitHub Releases' 2 GiB per-file limit.
+    # Keep their verified installers available in this run's Actions artifacts.
+    if: inputs.mode == 'installers' && !inputs.include_forest
     needs: [android-smoke, windows]
     permissions:
       contents: write
@@ -217,6 +252,15 @@ jobs:
     uses: ./.github/workflows/publish-preview.yml
     with:
       source_run_id: ${{ github.run_id }}
+
+  installer-downloads:
+    if: inputs.mode == 'installers' && inputs.include_forest
+    needs: [android-smoke, windows]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Explain where the verified large installers are available
+        run: |
+          echo 'Full Belarus with measured forest density passed installation checks. Download full-belarus-apk and full-belarus-windows-installer from this run. GitHub Releases cannot store these files because each asset is limited to 2 GiB.' >> "$GITHUB_STEP_SUMMARY"
 
   publish-geodata:
     if: inputs.mode == 'geodata'

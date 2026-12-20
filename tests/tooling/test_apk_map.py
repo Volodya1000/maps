@@ -61,6 +61,11 @@ class ApkMapIntegrityTests(unittest.TestCase):
             hashlib.sha256(self.apk.read_bytes()).hexdigest(), report["apk_sha256"]
         )
 
+    def test_ordinary_country_map_cannot_pass_when_canopy_is_required(self):
+        self.package()
+        with self.assertRaises(ValueError):
+            verify(self.apk, self.manifest, require_canopy=True)
+
     def test_matching_checksum_cannot_authorize_invalid_sqlite_in_apk(self):
         self.database = b"SQLite format 3\0" + bytes(4096)
         self.expected = hashlib.sha256(self.database).hexdigest()
