@@ -172,7 +172,9 @@ def verify_routes(data, verify_dll, evidence):
         ("r28-underpass", (53.979780, 27.308698), (53.979904, 27.309065), "underpass"),
     )
     evidence.mkdir(parents=True, exist_ok=True)
-    canopy = json.loads((data / "manifest.json").read_text()).get("canopy_grid_version")
+    canopy = json.loads((data / "manifest.json").read_text(encoding="utf-8")).get(
+        "canopy_grid_version"
+    )
     for name, start, end, crossing in scenarios:
         scenario = evidence / f"{name}.input.json"
         result = evidence / f"{name}.result.json"
