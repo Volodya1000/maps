@@ -529,8 +529,19 @@ class CountryWorkflowTests(unittest.TestCase):
         mode = events["workflow_dispatch"]["inputs"]["mode"]
         self.assertEqual("demo", mode["default"])
         self.assertEqual(["demo", "installers", "geodata"], mode["options"])
-        for job in ("android", "windows", "release"):
+        for job in ("android", "windows"):
             self.assertEqual("inputs.mode == 'installers'", workflow["jobs"][job]["if"])
+        self.assertEqual(
+            "inputs.mode == 'installers' && !inputs.include_forest",
+            workflow["jobs"]["release"]["if"],
+        )
+        self.assertEqual(
+            "inputs.mode == 'installers' && inputs.include_forest",
+            workflow["jobs"]["installer-downloads"]["if"],
+        )
+        forest = events["workflow_dispatch"]["inputs"]["include_forest"]
+        self.assertIs(forest["default"], True)
+        self.assertEqual("boolean", forest["type"])
         self.assertEqual("inputs.mode == 'demo'", workflow["jobs"]["demo"]["if"])
         self.assertEqual(
             "inputs.mode == 'geodata'", workflow["jobs"]["publish-geodata"]["if"]

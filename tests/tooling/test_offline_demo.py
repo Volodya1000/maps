@@ -88,6 +88,16 @@ class OfflineDemoTests(unittest.TestCase):
                         (destination / "CableRoutePlanner.Desktop.exe").is_file()
                     )
 
+    def test_windows_country_without_canopy_cannot_pass_a_forest_build(self):
+        with self.assertRaises(ValueError):
+            verify_archive(
+                self.archive(True),
+                self.reference,
+                self.root / "forest-required",
+                windows=True,
+                require_canopy=True,
+            )
+
     def test_minsk_reference_cannot_authorize_a_demo(self):
         self.manifest["region_id"] = "minsk"
         content = json.dumps(self.manifest).encode()

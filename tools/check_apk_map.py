@@ -12,13 +12,15 @@ from pathlib import Path
 
 if __package__:
     from .verify_bundled_geodata import check_database
+    from .verify_country_canopy import check_canopy
 else:
     from verify_bundled_geodata import check_database
+    from verify_country_canopy import check_canopy
 
 PREFIX = "assets/Data/"
 
 
-def verify(apk: Path, manifest: Path) -> dict:
+def verify(apk: Path, manifest: Path, *, require_canopy=False) -> dict:
     expected_manifest = manifest.read_bytes()
     metadata = json.loads(expected_manifest)
     expected = metadata.get("database_sha256") if isinstance(metadata, dict) else None
@@ -81,6 +83,11 @@ def verify(apk: Path, manifest: Path) -> dict:
                         digest.update(block)
                         output.write(block)
         integrity = check_database(database, expected)
+        canopy = check_canopy(database, metadata) if require_canopy else None
+        if require_canopy:
+            with zipfile.ZipFile(apk) as archive:
+                if not archive.read(PREFIX + "licenses/CHMv2.md"):
+                    raise ValueError("Bundled CHMv2 attribution is empty")
     actual = digest.hexdigest()
     if actual != expected:
         raise ValueError(
@@ -95,6 +102,7 @@ def verify(apk: Path, manifest: Path) -> dict:
         database_sha256=actual,
         database_bytes=database_bytes,
         sqlite_integrity=integrity,
+        canopy=canopy,
         chunks=len(names),
         gzip_bytes=sum(info.file_size for info in chunks),
         apk_map_bytes=sum(info.compress_size for info in chunks),
@@ -106,9 +114,10 @@ def main() -> None:
     parser.add_argument("apk", type=Path)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--require-canopy", action=argparse.BooleanOptionalAction)
     args = parser.parse_args()
     try:
-        report = verify(args.apk, args.manifest)
+        report = verify(args.apk, args.manifest, require_canopy=args.require_canopy)
     except (OSError, ValueError, EOFError, sqlite3.Error, zipfile.BadZipFile) as error:
         parser.exit(1, f"APK map verification failed: {error}\n")
     encoded = json.dumps(report, indent=2) + "\n"
