@@ -69,9 +69,9 @@ def validate_source(run, jobs, root=ROOT):
     if changed.returncode:
         raise ValueError("Country preparation inputs changed; prepare the data again")
     old = subprocess.check_output(
-        ["git", "show", f"{sha}:{WORKFLOW}"], cwd=root, text=True
+        ["git", "show", f"{sha}:{WORKFLOW}"], cwd=root, text=True, encoding="utf-8"
     )
-    current = (root / WORKFLOW).read_text()
+    current = (root / WORKFLOW).read_text(encoding="utf-8")
     if recipe(yaml.safe_load(old)) != recipe(yaml.safe_load(current)):
         raise ValueError("Country preparation recipe changed; prepare the data again")
 
@@ -107,7 +107,9 @@ def main():
         ],
         check=True,
     )
-    manifest = json.loads((args.destination / "manifest.json").read_text())
+    manifest = json.loads(
+        (args.destination / "manifest.json").read_text(encoding="utf-8")
+    )
     if (
         manifest.get("region_id") != "belarus"
         or manifest.get("canopy_grid_version") != 3

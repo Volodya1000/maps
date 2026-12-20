@@ -68,7 +68,10 @@ def check_canopy(database, manifest):
         raise ValueError(
             "Full Belarus measured canopy grid v3 and previews are required"
         )
-    tiles = {item["tile"] for item in json.loads(INVENTORY.read_text())["results"]}
+    tiles = {
+        item["tile"]
+        for item in json.loads(INVENTORY.read_text(encoding="utf-8"))["results"]
+    }
     if not any(
         source.get("name") == "Meta/WRI CHMv2"
         and source.get("source_tiles") == len(tiles)
@@ -118,7 +121,7 @@ if __name__ == "__main__":
             raise ValueError("Bundled CHMv2 attribution is empty")
         result = check_canopy(
             args.package / "geodata.sqlite",
-            json.loads((args.package / "manifest.json").read_text()),
+            json.loads((args.package / "manifest.json").read_text(encoding="utf-8")),
         )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps({"canopy": result}, indent=2) + "\n")
