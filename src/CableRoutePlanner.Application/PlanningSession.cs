@@ -37,6 +37,7 @@ public sealed class PlanningSession(
         }
 
         var point = new Waypoint(Guid.NewGuid(), coordinate);
+        EnsureDistinctNeighbors([.. _points, point]);
         _points.Add(point);
         Revision++;
         return point;
@@ -57,15 +58,20 @@ public sealed class PlanningSession(
             throw new PlanningException("Рабочий маршрут заменён. Изменение точки отменено.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        _points[index] = _points[index] with
+        Waypoint moved = _points[index] with
         {
             Coordinate = coordinate
         };
+        Waypoint[] updated = _points.ToArray();
+        updated[index] = moved;
+        EnsureDistinctNeighbors(updated);
+        _points[index] = moved;
         Revision++;
     }
 
     public void Remove(Guid id)
     {
+        EnsureDistinctNeighbors(_points.Where(point => point.Id != id).ToArray());
         if (_points.RemoveAll(p => p.Id == id) > 0)
         {
             Revision++;
@@ -79,9 +85,13 @@ public sealed class PlanningSession(
             throw new PlanningException("Некорректный порядок точек.");
         }
 
-        Waypoint point = _points[oldIndex];
-        _points.RemoveAt(oldIndex);
-        _points.Insert(newIndex, point);
+        List<Waypoint> reordered = new(_points);
+        Waypoint point = reordered[oldIndex];
+        reordered.RemoveAt(oldIndex);
+        reordered.Insert(newIndex, point);
+        EnsureDistinctNeighbors(reordered);
+        _points.Clear();
+        _points.AddRange(reordered);
         Revision++;
     }
 
@@ -95,6 +105,7 @@ public sealed class PlanningSession(
     {
         SavedRoute.ValidatePoints(points);
         Waypoint[] snapshot = points.ToArray();
+        EnsureDistinctNeighbors(snapshot);
         _points.Clear();
         _points.AddRange(snapshot);
         _replacementRevision++;
@@ -137,6 +148,16 @@ public sealed class PlanningSession(
         if (Revision != revision)
         {
             throw new PlanningException("Точки изменились во время расчёта. Постройте маршруты заново.");
+        }
+    }
+
+    private static void EnsureDistinctNeighbors(IReadOnlyList<Waypoint> points)
+    {
+        if (WaypointSequence.FindCoincidentNeighbor(points) is { } index)
+        {
+            throw new PlanningException(
+                $"Точки {index} и {index + 1} совпадают ({points[index].Coordinate}). Укажите разные координаты.",
+                PlanningErrorReason.CoincidentWaypoints);
         }
     }
 }

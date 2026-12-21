@@ -119,7 +119,8 @@ public enum PlanningErrorReason
     GridConnectionUnavailable,
     NoRouteInSearchArea,
     ResourceLimit,
-    RouteLengthLimitExceeded
+    RouteLengthLimitExceeded,
+    CoincidentWaypoints
 }
 
 public sealed record ProfileSearchFailure(string Profile, PlanningException Error);
