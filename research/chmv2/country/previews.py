@@ -11,9 +11,22 @@ from .blocks import N, decode
 # The opaque, unantialiased Forest fill from GeodataPreparation/map_preview.py.
 FOREST = (188, 214, 176)
 PALETTE = np.array(
-    [FOREST, (219, 235, 185), (171, 207, 143), (116, 173, 112), (52, 118, 78)],
+    [
+        FOREST,
+        (228, 241, 189),
+        (208, 233, 165),
+        (185, 223, 144),
+        (160, 210, 127),
+        (133, 197, 113),
+        (104, 182, 103),
+        (75, 165, 97),
+        (49, 137, 90),
+        (27, 107, 75),
+        (11, 75, 57),
+    ],
     dtype=np.uint8,
 )
+BAND_COUNT = len(PALETTE) - 1
 NATIVE_RESOLUTION = 40075016.68557849 / (1024 * 32768)
 
 
@@ -55,17 +68,10 @@ def paint(db, bounds, png):
                 continue
             i, j = rows[y][iy], cols[ix]
             crowns, valid = decode(payload)[ys[i] % N, xs[j] % N].astype(int).T
-            bands = np.select(
-                [
-                    valid < required[i],
-                    crowns * 10 >= valid * 7,
-                    crowns * 2 >= valid,
-                    crowns * 4 >= valid,
-                ],
-                [0, 4, 3, 2],
-                default=1,
-            )
-            rgb[i, j] = PALETTE[bands]
+            # As in CanopyRasterizer, leave unsupported measurements in the OSM colour.
+            measured = valid >= required[i]
+            bands = 1 + crowns[measured] * BAND_COUNT // valid[measured]
+            rgb[i[measured], j[measured]] = PALETTE[np.minimum(bands, BAND_COUNT)]
 
     output = io.BytesIO()
     Image.fromarray(rgb).save(output, format="PNG")

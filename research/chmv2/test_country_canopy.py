@@ -114,14 +114,41 @@ class NationalCanopyTests(unittest.TestCase):
 
         forest = (188, 214, 176)
         lake = (151, 196, 218)
-        original = Image.new("RGB", (6, 2), forest)
-        original.putpixel((5, 0), lake)
+        # (Crown count, valid count, expected RGB) for each source column.
+        samples = [
+            (0, 800, (228, 241, 189)),
+            (80, 800, (208, 233, 165)),
+            (160, 800, (185, 223, 144)),
+            (240, 800, (160, 210, 127)),
+            (320, 800, (133, 197, 113)),
+            (400, 800, (104, 182, 103)),
+            (479, 800, (104, 182, 103)),
+            (480, 800, (75, 165, 97)),
+            (559, 800, (75, 165, 97)),
+            (560, 800, (49, 137, 90)),
+            (639, 800, (49, 137, 90)),
+            (640, 800, (27, 107, 75)),
+            (719, 800, (27, 107, 75)),
+            (720, 800, (11, 75, 57)),
+            (800, 800, (11, 75, 57)),
+            (500, 500, forest),  # insufficient support even with 100% cover
+            (0, 0, forest),
+            (800, 800, lake),
+        ]
+        width = len(samples)
+        original = Image.new("RGB", (width, 2), forest)
+        original.putpixel((width - 1, 0), lake)
         buffer = io.BytesIO()
         original.save(buffer, format="PNG")
         png = buffer.getvalue()
         # Both the east/west and the north/south neighbours have separate payloads.
         x, y = 2110 * 128, 8438 * 128
-        bounds = ((x - 2) / 10000, (y - 1) / 20000, (x + 4) / 10000, (y + 1) / 20000)
+        bounds = (
+            (x - 2) / 10000,
+            (y - 1) / 20000,
+            (x + width - 2) / 10000,
+            (y + 1) / 20000,
+        )
         with sqlite3.connect(":memory:") as db:
             db.executescript("""
                 CREATE TABLE canopy_blocks(x INTEGER,y INTEGER,payload BLOB,PRIMARY KEY(x,y));
@@ -132,12 +159,11 @@ class NationalCanopyTests(unittest.TestCase):
             db.execute(
                 "INSERT INTO regional_previews VALUES(?,?,?,?,?)", (*bounds, png)
             )
-            for col, counts in [(-1, [199, 200]), (0, [400, 560, 0, 800])]:
+            counts = [(crowns, valid) for crowns, valid, _ in samples]
+            for col, values in [(-1, counts[:2]), (0, counts[2:])]:
                 data = np.zeros((128, 128, 2), dtype=np.uint16)
-                cells = data[0, -2:] if col < 0 else data[0, :4]
-                cells[:, 0], cells[:, 1] = counts, 800
-                if col == 0:
-                    cells[2, 1] = 500  # insufficient support
+                cells = data[0, -2:] if col < 0 else data[0, : len(values)]
+                cells[:] = values
                 db.execute(
                     "INSERT INTO canopy_blocks VALUES(?,?,?)",
                     (x // 128 + col, y // 128, encode(data)),
@@ -150,16 +176,10 @@ class NationalCanopyTests(unittest.TestCase):
                 self.assertEqual(base, png)
                 with Image.open(io.BytesIO(measured)) as result:
                     self.assertEqual(
-                        [result.getpixel((i, 0)) for i in range(6)],
-                        [
-                            (219, 235, 185),
-                            (171, 207, 143),
-                            (116, 173, 112),
-                            (52, 118, 78),
-                            forest,
-                            lake,
-                        ],
+                        [result.getpixel((i, 0)) for i in range(width)],
+                        [rgb for _, _, rgb in samples],
                     )
                     self.assertEqual(
-                        [result.getpixel((i, 1)) for i in range(6)], [forest] * 6
+                        [result.getpixel((i, 1)) for i in range(width)],
+                        [forest] * width,
                     )

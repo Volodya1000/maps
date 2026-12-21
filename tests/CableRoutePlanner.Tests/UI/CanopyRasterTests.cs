@@ -16,26 +16,27 @@ namespace CableRoutePlanner.Tests;
 public sealed class CanopyRasterTests
 {
     [Fact]
-    public void FourColoursRespectHolesUnknownMeasurementsAndBlockSeams()
+    public void TenShadesRespectHolesUnknownMeasurementsAndBlockSeams()
     {
         const int X = 270076, Y = 1080010;
         Coordinate At(double x, double y) => new((X + x) / 10000, (Y + y) / 20000);
         LinearRing Box(double left, double bottom, double right, double top) => new(
             [At(left, bottom), At(right, bottom), At(right, top), At(left, top), At(left, bottom)]);
-        Polygon forest = new(Box(0, 0, 7, 4), [Box(1.2, 2.2, 1.8, 2.8)]);
+        byte[] bands = [1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 0];
+        Polygon forest = new(Box(0, 0, bands.Length, 4), [Box(1.2, 2.2, 1.8, 2.8)]);
         CanopyBlock left = new(X / 128, Y / 128, new byte[128 * 128]) { DisplayClasses = new byte[128 * 128] };
         CanopyBlock right = new(X / 128 + 1, Y / 128, new byte[128 * 128]) { DisplayClasses = new byte[128 * 128] };
         for (int y = Y; y < Y + 4; y++)
         {
-            for (int x = X; x < X + 7; x++)
+            for (int x = X; x < X + bands.Length; x++)
             {
                 CanopyBlock block = x / 128 == left.Column ? left : right;
-                block.DisplayClasses![y % 128 * 128 + x % 128] = x - X < 5 ? (byte)Math.Min(x - X + 1, 4) : (byte)0;
+                block.DisplayClasses![y % 128 * 128 + x % 128] = bands[x - X];
             }
         }
         MapFeature measured = new(1, TerrainKind.Forest, forest.AsBinary(), "") { CanopyBlocks = [left, right] };
         (double west, double south) = SphericalMercator.FromLonLat(At(-1, -1).X, At(-1, -1).Y);
-        (double east, double north) = SphericalMercator.FromLonLat(At(8, 5).X, At(8, 5).Y);
+        (double east, double north) = SphericalMercator.FromLonLat(At(bands.Length + 1, 5).X, At(bands.Length + 1, 5).Y);
         MRect extent = new(west, south, east, north);
         CanopyRasterFeature raster = CanopyRasterizer.Create([measured], extent, extent.Width / 450, default);
         using SKBitmap bitmap = SKBitmap.Decode(raster.Raster!.Data);
@@ -45,13 +46,19 @@ public sealed class CanopyRasterTests
             return bitmap.GetPixel((int)((mx - west) / extent.Width * bitmap.Width),
                 (int)((north - my) / extent.Height * bitmap.Height));
         }
-        Assert.Equal(new SKColor(219, 235, 185), ColourAt(0.5, 1));
-        Assert.Equal(new SKColor(171, 207, 143), ColourAt(1.5, 1));
-        Assert.Equal(new SKColor(116, 173, 112), ColourAt(2.5, 1));
-        Assert.Equal(new SKColor(52, 118, 78), ColourAt(3.5, 1));
+        Assert.Equal(new SKColor(228, 241, 189), ColourAt(0.5, 1));
+        Assert.Equal(new SKColor(208, 233, 165), ColourAt(1.5, 1));
+        Assert.Equal(new SKColor(185, 223, 144), ColourAt(2.5, 1));
+        Assert.Equal(new SKColor(160, 210, 127), ColourAt(3.5, 1));
         Assert.Equal(ColourAt(3.5, 1), ColourAt(4.5, 1));
+        Assert.Equal(new SKColor(133, 197, 113), ColourAt(5.5, 1));
+        Assert.Equal(new SKColor(104, 182, 103), ColourAt(6.5, 1));
+        Assert.Equal(new SKColor(75, 165, 97), ColourAt(7.5, 1));
+        Assert.Equal(new SKColor(49, 137, 90), ColourAt(8.5, 1));
+        Assert.Equal(new SKColor(27, 107, 75), ColourAt(9.5, 1));
+        Assert.Equal(new SKColor(11, 75, 57), ColourAt(10.5, 1));
         Assert.Equal(0, ColourAt(1.5, 2.5).Alpha);
-        Assert.Equal(0, ColourAt(5.5, 1).Alpha);
+        Assert.Equal(0, ColourAt(11.5, 1).Alpha);
         Assert.Equal(0, ColourAt(-0.5, 1).Alpha);
 
         MapFeature field = new(2, TerrainKind.Field, new Polygon(Box(2, 0, 3, 1)).AsBinary(), "");
@@ -96,7 +103,7 @@ public sealed class CanopyRasterTests
             [At(west, north), At(east, north), At(east, south), At(west, south), At(west, north)]);
         Polygon woodland = new(Box(-1, -1, 513, 257), [Box(32, 32, 64, 64)]);
         List<CanopyBlock> blocks = [];
-        byte[] dense = Enumerable.Repeat((byte)4, CanopyBlock.Side * CanopyBlock.Side).ToArray();
+        byte[] dense = Enumerable.Repeat((byte)10, CanopyBlock.Side * CanopyBlock.Side).ToArray();
         for (int i = (int)(At(0, 0).X * 10000) / 128; i <= (int)(At(512, 0).X * 10000) / 128; i++)
         {
             for (int j = (int)(At(0, 256).Y * 20000) / 128; j <= (int)(At(0, 0).Y * 20000) / 128; j++)
@@ -111,7 +118,7 @@ public sealed class CanopyRasterTests
         OfflineRasterTileProvider provider = new(layer, 2);
         using SKBitmap a = SKBitmap.Decode(Assert.IsType<byte[]>(await provider.GetTileAsync(left)));
         using SKBitmap b = SKBitmap.Decode(Assert.IsType<byte[]>(await provider.GetTileAsync(right)));
-        SKColor green = new(52, 118, 78);
+        SKColor green = new(11, 75, 57);
         Assert.Equal(new SKColor(244, 242, 233), a.GetPixel(96, 96));
         Assert.Equal(new SKColor(151, 196, 218), a.GetPixel(200, 170));
         Assert.All(Enumerable.Range(0, 512), column => Assert.Equal(green, a.GetPixel(column, 320)));
