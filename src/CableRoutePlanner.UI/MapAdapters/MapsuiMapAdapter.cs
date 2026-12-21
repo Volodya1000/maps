@@ -401,7 +401,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         CancellationToken cancellationToken,
         double metresPerPixel = 0,
         bool includeAnnotations = true,
-        MRect? canopyExtent = null, bool directTile = false)
+        MRect? canopyExtent = null, bool directTile = false, IReadOnlyList<MapTrail>? trails = null)
     {
         var reader = new WKBReader();
         var transform = new MercatorTransformer();
@@ -425,10 +425,10 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         MapFeature[] measuredForests = features.Where(feature => feature.CanopyBlocks.Count > 0).ToArray();
         bool measured = measuredForests.Length > 0;
         bool drawGrid = directTile && canopyExtent is not null;
-        List<(TerrainKind Kind, IFeature Feature)> terrain = features
+        List<(int Order, IFeature Feature)> terrain = features
             .Where(feature => !drawGrid || feature.CanopyBlocks.Count == 0)
             .Where(feature => !measured || feature.Kind != TerrainKind.Clearing
-                || metresPerPixel <= MapsuiStyleFactory.CutlineMaxResolution)
+                || metresPerPixel <= MapsuiStyleFactory.TrailAndCutlineMaxResolution)
             .Where(feature => feature.Kind is not (TerrainKind.OverheadGasPipeline or TerrainKind.Settlement
                 or TerrainKind.Railway or TerrainKind.RailwayBridge or TerrainKind.RailwayTunnel)
                 && (feature.Kind != TerrainKind.PedestrianUnderpassCandidate || metresPerPixel <= MapsuiStyleFactory.UnderpassLineMaxResolution))
@@ -444,8 +444,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             var feature = new GeometryFeature(geometry);
             if (!terrainStyles.TryGetValue(f.Kind, out IReadOnlyList<IStyle>? styles))
             {
-                styles = measured && f.Kind == TerrainKind.Clearing
-                    ? [MapsuiStyleFactory.CanopyCutline()] : MapsuiStyleFactory.ForTerrain(f.Kind, metresPerPixel);
+                styles = MapsuiStyleFactory.ForTerrain(f.Kind, metresPerPixel);
                 terrainStyles.Add(f.Kind, styles);
             }
             foreach (IStyle style in styles)
@@ -453,18 +452,18 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
                 feature.Styles.Add(style);
             }
 
-            (TerrainKind Kind, IFeature Feature) prepared = (f.Kind, feature);
+            (int Order, IFeature Feature) prepared = (MapsuiStyleFactory.DrawingOrder(f.Kind), feature);
             return prepared;
         }).ToList();
         if (drawGrid && measured)
         {
-            terrain.Add((TerrainKind.OpenCanopyForest, new CanopyTileFeature(canopyExtent!, measuredForests)));
+            terrain.Add((MapsuiStyleFactory.DrawingOrder(TerrainKind.OpenCanopyForest), new CanopyTileFeature(canopyExtent!, measuredForests)));
         }
         else if (measured)
         {
             Envelope bounds = transform.Transform(reader.Read(measuredForests[0].Wkb)).EnvelopeInternal;
             MRect extent = canopyExtent ?? new MRect(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY);
-            terrain.Add((TerrainKind.OpenCanopyForest,
+            terrain.Add((MapsuiStyleFactory.DrawingOrder(TerrainKind.OpenCanopyForest),
                 CanopyRasterizer.Create(measuredForests, extent, metresPerPixel, cancellationToken)));
         }
         // Dissolve duplicate/overlapping OSM linework before drawing. A single
@@ -482,7 +481,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             {
                 railway.Styles.Add(style);
             }
-            terrain.Add((group.Key, railway));
+            terrain.Add((MapsuiStyleFactory.DrawingOrder(group.Key), railway));
         }
         if (metresPerPixel <= MapsuiStyleFactory.DetailedBridgeMaxResolution)
         {
@@ -499,13 +498,29 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
                     {
                         GeometryFeature feature = new(transform.Transform(approaches));
                         feature.Styles.Add(MapsuiStyleFactory.BridgeApproach());
-                        terrain.Add((TerrainKind.Road, feature));
+                        terrain.Add((MapsuiStyleFactory.DrawingOrder(TerrainKind.Road), feature));
                     }
                 }
             }
         }
 
-        IFeature[] preparedTerrain = terrain.OrderBy(item => MapsuiStyleFactory.DrawingOrder(item.Kind))
+        if (trails is { Count: > 0 })
+        {
+            // Stable ordering places the dashes above cutlines but below roads and crossing symbols.
+            IReadOnlyList<IStyle> styles = MapsuiStyleFactory.Trail();
+            foreach (MapTrail trail in trails)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                GeometryFeature feature = new(transform.Transform(reader.Read(trail.Wkb)));
+                foreach (IStyle style in styles)
+                {
+                    feature.Styles.Add(style);
+                }
+                terrain.Add((MapsuiStyleFactory.TrailDrawingOrder, feature));
+            }
+        }
+
+        IFeature[] preparedTerrain = terrain.OrderBy(item => item.Order)
             .Select(item => item.Feature).ToArray();
         return includeAnnotations && metresPerPixel <= MapsuiStyleFactory.CrossingSymbolMaxResolution
             ? preparedTerrain.Concat(PrepareAnnotations(features, cancellationToken, annotationResolution: metresPerPixel > 0 ? metresPerPixel : null)).ToArray()

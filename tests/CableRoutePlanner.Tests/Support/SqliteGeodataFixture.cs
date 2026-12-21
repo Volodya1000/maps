@@ -21,12 +21,13 @@ internal sealed class SqliteGeodataFixture : IDisposable
     }
 
     public SqliteGeodataFixture(IReadOnlyList<MapFeature> features, int? displayLod,
-        GeoCoverage? coverage = null, string regionId = "synthetic-test-only", GeoBounds? bounds = null, int schemaVersion = 2)
+        GeoCoverage? coverage = null, string regionId = "synthetic-test-only", GeoBounds? bounds = null, int schemaVersion = 2,
+        IReadOnlyList<MapTrail>? trails = null)
     {
         try
         {
             string database = Path.Combine(DirectoryPath, "geodata.sqlite");
-            CreateDatabase(database, features, displayLod, schemaVersion);
+            CreateDatabase(database, features, displayLod, schemaVersion, trails);
             using FileStream input = File.OpenRead(database);
             string checksum = Convert.ToHexString(SHA256.HashData(input));
             File.WriteAllText(Path.Combine(DirectoryPath, "manifest.json"), JsonSerializer.Serialize(new
@@ -49,7 +50,8 @@ internal sealed class SqliteGeodataFixture : IDisposable
         }
     }
 
-    private static void CreateDatabase(string path, IEnumerable<MapFeature> features, int? displayLod, int schemaVersion)
+    private static void CreateDatabase(string path, IEnumerable<MapFeature> features, int? displayLod, int schemaVersion,
+        IReadOnlyList<MapTrail>? trails)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -152,6 +154,24 @@ internal sealed class SqliteGeodataFixture : IDisposable
             }
         }
 
+        if (trails is not null)
+        {
+            command.CommandText = "CREATE VIRTUAL TABLE map_trails USING rtree(osm_way_id,minx,maxx,miny,maxy,+wkb)";
+            command.ExecuteNonQuery();
+            foreach (MapTrail trail in trails)
+            {
+                NetTopologySuite.Geometries.Envelope envelope = new WKBReader().Read(trail.Wkb).EnvelopeInternal;
+                command.Parameters.Clear();
+                command.CommandText = "INSERT INTO map_trails VALUES($way,$west,$east,$south,$north,$wkb)";
+                command.Parameters.AddWithValue("$way", trail.OsmWayId);
+                command.Parameters.AddWithValue("$west", envelope.MinX);
+                command.Parameters.AddWithValue("$east", envelope.MaxX);
+                command.Parameters.AddWithValue("$south", envelope.MinY);
+                command.Parameters.AddWithValue("$north", envelope.MaxY);
+                command.Parameters.AddWithValue("$wkb", trail.Wkb);
+                command.ExecuteNonQuery();
+            }
+        }
         transaction.Commit();
     }
 

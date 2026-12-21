@@ -30,6 +30,9 @@ public sealed record UnderpassTopology(long NetworkId, IReadOnlyList<long> NodeI
 /// <summary>A mapped operating subway station, independent of routing terrain.</summary>
 public sealed record MetroStation(long OsmId, string Name, GeoCoordinate Coordinate);
 
+/// <summary>Display-only OSM way, independent of routing features and permissions.</summary>
+public sealed record MapTrail(long OsmWayId, byte[] Wkb);
+
 public sealed record RouteExample(string Name, GeoCoordinate Start, GeoCoordinate End);
 
 public sealed record DataPackageInfo(
@@ -54,6 +57,9 @@ public interface IGeodataRepository
 
     Task<CanopySample?> ReadCanopyAsync(GeoCoordinate coordinate, CancellationToken cancellationToken) =>
         Task.FromResult<CanopySample?>(null);
+
+    Task<IReadOnlyList<MapTrail>> QueryTrailsAsync(GeoBounds bounds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<MapTrail>>([]);
 
     Task<IReadOnlyList<MetroStation>> QueryMetroStationsAsync(
         GeoBounds bounds, CancellationToken cancellationToken) =>

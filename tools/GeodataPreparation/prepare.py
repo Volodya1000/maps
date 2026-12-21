@@ -8,6 +8,7 @@ import gzip
 import hashlib
 import json
 import math
+import os
 import sqlite3
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -15,8 +16,14 @@ from collections import Counter
 from pathlib import Path
 
 from address_index import AddressImport, create_index, finalize_index, index_version
-from feature_classification import APPROVED_CROSSING_KIND, GAS_CROSSING_KIND, classify
+from feature_classification import (
+    APPROVED_CROSSING_KIND,
+    GAS_CROSSING_KIND,
+    classify,
+    is_surface_trail,
+)
 from forest_attributes import add_forest_attributes, create_forest_attributes
+from map_trails import add_map_trail, create_map_trails
 from pipeline_crossings import pipeline_road_candidates
 from road_attributes import create_table as create_road_attributes
 from road_attributes import store as store_road_attributes
@@ -203,6 +210,12 @@ def main():
         CREATE VIRTUAL TABLE feature_index USING rtree(id,minx,maxx,miny,maxy);""")
     create_road_attributes(con)
     create_forest_attributes(con)
+    create_map_trails(con)
+    for way_id, way in ways.items():
+        if is_surface_trail(source_tags["way/" + way_id]):
+            points = coords(way)
+            if len(points) >= 2:
+                add_map_trail(con, int(way_id), LineString(points).intersection(extent))
     counts = Counter()
     for kind, g, name, approval, source_id in features:
         if not g.intersects(extent):
@@ -292,8 +305,25 @@ def main():
     (args.output / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(json.dumps(dict(counts), ensure_ascii=False))
+    print(json.dumps(dict(counts), ensure_ascii=False), flush=True)
+
+
+def finish_import():
+    # pyosmium/libosmium may leave its native reader thread alive after all work
+    # is complete on Windows. Every database and archive stream is closed here;
+    # terminate before libosmium's affected DLL finalization path. os._exit()
+    # still calls ExitProcess on Windows and can wait in that same path.
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        kernel32.TerminateProcess.restype = ctypes.c_int
+        kernel32.TerminateProcess(kernel32.GetCurrentProcess(), 0)
+        raise OSError(ctypes.get_last_error(), "TerminateProcess failed")
 
 
 if __name__ == "__main__":
     main()
+    finish_import()
