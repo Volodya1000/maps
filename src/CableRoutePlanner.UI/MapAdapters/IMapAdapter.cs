@@ -61,6 +61,8 @@ public interface IMapAdapter : IDisposable
 
     void SetRoadContacts(IReadOnlyList<RouteRoadContact> contacts);
 
+    void SetSatelliteVisible(bool visible);
+
     void SetAddMode(bool enabled);
 
     void ZoomIn();

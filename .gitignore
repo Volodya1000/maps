@@ -5,6 +5,7 @@
 artifacts/
 *.user
 *.apk
+*.mbtiles
 *.aab
 __pycache__/
 .venv/

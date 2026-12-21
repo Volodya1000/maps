@@ -44,7 +44,8 @@ public static class PresentationServiceCollectionExtensions
             provider => (control, bounds) => new MapsuiMapAdapter(
                 control,
                 bounds,
-                provider.GetRequiredService<IGeodataRepository>()));
+                provider.GetRequiredService<IGeodataRepository>(),
+                provider.GetService<ISatelliteTiles>()));
         services.AddTransient<MapView>();
         services.AddTransient<SettingsView>();
         services.AddTransient<SavedRoutesView>();
@@ -56,7 +57,12 @@ public static class PresentationServiceCollectionExtensions
         services.AddSingleton<TypedViewLocator>();
         services.AddSingleton(provider => new StartupLoader(
             prepareData,
-            () => provider.GetRequiredService<IGeodataRepository>()));
+            () =>
+            {
+                // Open both catalogues on StartupLoader's worker before creating the views.
+                _ = provider.GetService<ISatelliteTiles>();
+                return provider.GetRequiredService<IGeodataRepository>();
+            }));
         services.AddSingleton<StartupViewModel>(provider =>
             new StartupViewModel((progress, ct) => provider.GetRequiredService<StartupLoader>()
                 .LoadAsync(progress, () => provider.GetRequiredService<ShellViewModel>(), ct)));

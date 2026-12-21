@@ -23,7 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <AndroidAsset Include="$(GeodataDirectory)/**"
-                  Exclude="$(GeodataDirectory)/source*;$(GeodataDirectory)/geodata.sqlite"
+                  Exclude="$(GeodataDirectory)/**/*.mbtiles;$(GeodataDirectory)/source*;$(GeodataDirectory)/geodata.sqlite"
                   Link="Data/%(RecursiveDir)%(Filename)%(Extension)" />
     <AndroidAsset Include="$(GeodataDirectory)/geodata.sqlite"
                   Condition="Exists('$(GeodataDirectory)/geodata.sqlite') And !Exists('$(GeodataDirectory)/geodata.sqlite.gz')"

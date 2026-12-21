@@ -353,7 +353,13 @@
         <Setter Property="Width" Value="48" />
         <Setter Property="Height" Value="48" />
     </Style>
-    <Style Selector="ToggleButton.point-mode:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="ToggleButton.satellite-toggle">
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.point-mode:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.satellite-toggle:checked /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AppSurfaceBrush}" />
     </Style>

@@ -265,6 +265,13 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
     [Reactive]
     public bool AddMode { get; set; } = true;
 
+    public string? SatelliteAttribution { get; }
+
+    public bool HasSatellite => SatelliteAttribution is not null;
+
+    [Reactive]
+    public bool ShowSatellite { get; set; }
+
     [Reactive]
     public string MetricsText { get; private set; } = "Выберите точки и постройте маршруты.";
 
@@ -357,9 +364,11 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         IClipboardService clipboard,
         ITrackingViewModel? tracking = null,
         ISavedRouteStore? savedRoutes = null,
-        PlaceSearchViewModel? placeSearch = null)
+        PlaceSearchViewModel? placeSearch = null,
+        ISatelliteTiles? satellite = null)
     {
         HostScreen = screen;
+        SatelliteAttribution = satellite?.Info?.Attribution;
         _session = session;
         _mapLoader = mapLoader;
         _calculations = calculations;

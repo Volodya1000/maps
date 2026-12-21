@@ -30,6 +30,8 @@ internal static class MapLayerBindings
             .DistinctUntilChanged()
             .Subscribe(adapter.SetElevationCursor)
             .DisposeWith(lifetime);
+        viewModel.WhenAnyValue(vm => vm.ShowSatellite)
+            .Subscribe(adapter.SetSatelliteVisible).DisposeWith(lifetime);
         PlaceSearchBindings.Bind(viewModel.Search, adapter, lifetime);
         viewModel.WhenAnyValue(vm => vm.AddMode, vm => vm.Search.IsOpen)
             .Subscribe(state => adapter.SetAddMode(state.Item1 && !state.Item2)).DisposeWith(lifetime);

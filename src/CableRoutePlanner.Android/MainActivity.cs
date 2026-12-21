@@ -34,7 +34,8 @@ public sealed class MainActivity : AvaloniaMainActivity<PlannerApplication>
             ServiceCollection services = new();
             services.AddLogging(logging => logging.AddConsole());
             services.AddInfrastructure();
-            services.AddPersistence(directory, Path.Combine(FilesDir!.AbsolutePath, "settings.json"), CacheDir!.AbsolutePath);
+            services.AddPersistence(directory, Path.Combine(FilesDir!.AbsolutePath, "settings.json"), CacheDir!.AbsolutePath,
+                satelliteDirectory: GetExternalFilesDir(null)?.AbsolutePath);
             _locationService = new AndroidLocationService(this);
             _headingService = new AndroidHeadingService(this);
             services.AddSingleton<ILocationService>(_locationService);
