@@ -69,8 +69,13 @@ public sealed class MapPreviewTests
             ((Mapsui.Fetcher.IAsyncDataFetcher)layer).RefreshData(new FetchInfo(new MSection(view.ToExtent()!, view.Resolution),
                 changeType: ChangeType.Continuous));
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            // DataChanged can precede publication of the SQLite page. With detail
+            // held back, both views must expose the country and regional rasters.
+            Viewport overview = view with { Resolution = 76 };
+            await HeadlessTouch.UntilAsync(() => HasRegionalPreview(view) && HasRegionalPreview(overview),
+                "The regional preview did not become available at both scales.");
             Assert.Equal(SKColors.ForestGreen, Centre(view));
-            Assert.Equal(SKColors.LightGreen, Centre(view with { Resolution = 76 }));
+            Assert.Equal(SKColors.LightGreen, Centre(overview));
             Assert.Equal(SKColors.ForestGreen, Centre(view));
         }
         finally
@@ -78,6 +83,9 @@ public sealed class MapPreviewTests
             layer.DataChanged -= OnChange;
             details.SetResult([]);
         }
+
+        bool HasRegionalPreview(Viewport camera) =>
+            layer.GetFeatures(camera.ToExtent()!, camera.Resolution).OfType<RasterFeature>().Count() == 2;
 
         SKColor Centre(Viewport camera)
         {
