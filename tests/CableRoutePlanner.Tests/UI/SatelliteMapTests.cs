@@ -4,8 +4,11 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using BruTile;
+using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
+using CableRoutePlanner.Infrastructure;
 using CableRoutePlanner.Persistence;
+using CableRoutePlanner.UI;
 using CableRoutePlanner.UI.MapAdapters;
 using CableRoutePlanner.UI.Views;
 using CableRoutePlanner.ViewModels;
@@ -28,10 +31,10 @@ public sealed class SatelliteMapTests
     [InlineData(1280, false)]
     public async Task TappingSatelliteShowsCreditedPixelsAndRestoresTheMapWithoutMovingIt(int width, bool android)
     {
-        using SqliteGeodataFixture map = new();
+        using TemporaryDirectory map = new();
         const string attribution = "© Synthetic satellite imagery, created for offline testing on desktop and mobile devices";
         SatelliteFixture.Create(map.DirectoryPath, attribution: attribution);
-        using ServiceProvider services = TestApplication.CreateServices(map.DirectoryPath, Path.Combine(map.DirectoryPath, "settings.json"));
+        using ServiceProvider services = CreateMapServices(map.DirectoryPath);
         MapView view = services.GetRequiredService<MapView>();
         view.ViewModel = services.GetRequiredService<MapViewModel>();
         using MapControl control = view.FindControl<MapControl>("MapControl")!;
@@ -57,7 +60,9 @@ public sealed class SatelliteMapTests
             Assert.True(toggle.IsChecked);
             Assert.True(credit.IsEffectivelyVisible);
             Assert.Equal(camera, control.Map.Navigator.Viewport);
-            await HeadlessTouch.UntilAsync(() => CentrePixel(control) == SKColors.Magenta, "Satellite image was not rendered.");
+            SatelliteLayer satellite = Assert.Single(control.Map.Layers.OfType<SatelliteLayer>());
+            await HeadlessTouch.UntilAsync(() => !satellite.Busy && CentrePixel(control) == SKColors.Magenta,
+                "Satellite image was not rendered.");
             touch.Send(RawPointerEventType.TouchBegin, target);
             touch.Send(RawPointerEventType.TouchEnd, target);
             Assert.False(toggle.IsChecked);
@@ -77,12 +82,12 @@ public sealed class SatelliteMapTests
     [InlineData(true)]
     public void MissingOrBrokenDatabaseKeepsTheStandardMapAndHidesTheToggle(bool broken)
     {
-        using SqliteGeodataFixture map = new();
+        using TemporaryDirectory map = new();
         if (broken)
         {
             File.WriteAllText(Path.Combine(map.DirectoryPath, "satellite.mbtiles"), "Not SQLite");
         }
-        using ServiceProvider services = TestApplication.CreateServices(map.DirectoryPath, Path.Combine(map.DirectoryPath, "settings.json"));
+        using ServiceProvider services = CreateMapServices(map.DirectoryPath);
         MapView view = services.GetRequiredService<MapView>();
         view.ViewModel = services.GetRequiredService<MapViewModel>();
         using MapControl control = view.FindControl<MapControl>("MapControl")!;
@@ -144,7 +149,8 @@ public sealed class SatelliteMapTests
             new(562, 0, 562, 0, 0, 0, 562, null));
         adapter.SetRoutes([route], route.Id);
         layer.RefreshData(new FetchInfo(new MSection(viewport.ToExtent(), resolution)));
-        await HeadlessTouch.UntilAsync(() => layer.GetFeatures(viewport.ToExtent(), resolution).Any(), "Tile was not loaded.");
+        await HeadlessTouch.UntilAsync(() => !layer.Busy && layer.GetFeatures(viewport.ToExtent(), resolution).Any(),
+            "Tile was not loaded.");
 
         using MemoryStream image = new MapRenderer().RenderToBitmapStream(viewport, control.Map.Layers,
             new Mapsui.Styles.Color(244, 242, 233));
@@ -154,6 +160,19 @@ public sealed class SatelliteMapTests
         Assert.Equal(new SKColor(244, 242, 233), bitmap.GetPixel(192, 32));
         Assert.Equal(new SKColor(26, 111, 210), bitmap.GetPixel(64, 64));
         Assert.Equal(new SKColor(26, 111, 210), bitmap.GetPixel(192, 64));
+    }
+
+    private static ServiceProvider CreateMapServices(string directory)
+    {
+        // The base map has independent background fetches that can outlive the window.
+        // Keep the synthetic OSM data in memory and exercise the real MBTiles store.
+        return new ServiceCollection()
+            .AddInfrastructure()
+            .AddPersistence(directory, Path.Combine(directory, "settings.json"))
+            .AddSingleton<IGeodataRepository>(new MemoryData())
+            .AddSingleton<IPlanningSession, PlanningSession>()
+            .AddPresentation()
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
 
     private static SKColor CentrePixel(MapControl control)

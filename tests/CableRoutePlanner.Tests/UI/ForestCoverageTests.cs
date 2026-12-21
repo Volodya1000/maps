@@ -55,7 +55,11 @@ public sealed class ForestCoverageTests
         using Mapsui.UI.Avalonia.MapControl control = new();
         using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
         MapAnnotationLayer layer = Assert.Single(control.Map.Layers.OfType<MapAnnotationLayer>());
-        Assert.Empty(ForestLabelTests.Texts(await MapAnnotationRenderingTests.LoadOverlayAsync(layer, Fetch())));
+        // An empty cache and a completed query with no labels look identical.
+        // Await this request before inspecting the layer or deleting the package.
+        FetchInfo fetch = Fetch();
+        layer.SetFeatures((await layer.DataSource!.GetFeaturesAsync(fetch)).ToArray());
+        Assert.Empty(ForestLabelTests.Texts(layer.GetFeatures(fetch.Extent, fetch.Resolution)));
     }
 
     [AvaloniaFact]
