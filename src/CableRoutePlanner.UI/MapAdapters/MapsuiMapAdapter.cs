@@ -94,6 +94,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     private const double ChildMarkerSpacingPixels = 48;
 
     private const double UnderpassDisplayHalfLengthMetres = 8;
+    // Saved proposals contain a road contact, not surveyed mast positions.
+    private const double OverheadDisplayHalfLengthMetres = 8;
 
     private static readonly Lazy<int> UnderpassSymbolId = new(() =>
     {
@@ -769,8 +771,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
 
     public void SetRoutes(IReadOnlyList<RouteAlternative> routes, Guid? selectedId)
     {
-        // The active alternative is the only solid route. Rendering all alternatives as solid
-        // overlapping polylines made a selection look unchanged on a small phone screen.
+        // Render only the active alternative so overlapping lines do not obscure its style.
         RouteAlternative? selected = routes.FirstOrDefault(route => route.Id == selectedId);
         _annotations.SetConceptualRoute(selected);
         if (selected is null)
@@ -780,17 +781,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         }
         else
         {
-            var feature = new GeometryFeature(new LineString(selected.Geometry.Select(Project).ToArray()));
-            feature["route_id"] = selected.Id.ToString();
-            feature.Styles.Add(new VectorStyle
-            {
-                Line = selected.IsConceptual ? new Pen(new Color(101, 64, 127), 5) { PenStyle = PenStyle.Dash }
-                    : new Pen(new Color(26, 111, 210), 6)
-            });
-            _routes.Features = new[]
-            {
-                feature
-            };
+            _routes.Features = RouteFeatures(selected).ToArray();
         }
 
         _routes.DataHasChanged();
@@ -811,6 +802,65 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             _control.Map.Navigator.ZoomToBox(new MRect(west - padding, south - padding, east + padding, north + padding));
         }
         _control.RefreshGraphics();
+    }
+
+    private static IEnumerable<IFeature> RouteFeatures(RouteAlternative route)
+    {
+        LineString line = new(route.Geometry.Select(Project).ToArray());
+        if (!route.IsConceptual)
+        {
+            yield return StyledRoute(line, route.Id, overhead: false);
+            yield break;
+        }
+
+        LengthIndexedLine indexed = new(line);
+        // Convert ground metres to the projected map units at each crossing.
+        var spans = route.ConceptualCrossings!.Select(crossing =>
+        {
+            double center = indexed.Project(Project(crossing.Location));
+            double halfLength = OverheadDisplayHalfLengthMetres
+                / Math.Cos(crossing.Location.Latitude * Math.PI / 180);
+            return new { Start = Math.Max(0, center - halfLength), End = Math.Min(line.Length, center + halfLength) };
+        }).OrderBy(span => span.Start).ToArray();
+
+        double cursor = 0;
+        int index = 0;
+        while (index < spans.Length)
+        {
+            double start = spans[index].Start;
+            double end = spans[index].End;
+            // Nearby contacts can share a display span; never draw overlapping blue strokes.
+            while (index + 1 < spans.Length && spans[index + 1].Start <= end)
+            {
+                end = Math.Max(end, spans[++index].End);
+            }
+            if (start > cursor)
+            {
+                yield return StyledRoute(indexed.ExtractLine(cursor, start), route.Id, overhead: false);
+            }
+            if (end > start)
+            {
+                yield return StyledRoute(indexed.ExtractLine(start, end), route.Id, overhead: true);
+            }
+            cursor = end;
+            index++;
+        }
+        if (cursor < line.Length)
+        {
+            yield return StyledRoute(indexed.ExtractLine(cursor, line.Length), route.Id, overhead: false);
+        }
+    }
+
+    private static GeometryFeature StyledRoute(NetTopologySuite.Geometries.Geometry geometry, Guid routeId, bool overhead)
+    {
+        GeometryFeature feature = new(geometry);
+        feature["route_id"] = routeId.ToString();
+        feature.Styles.Add(new VectorStyle
+        {
+            Line = overhead ? new Pen(new Color(101, 64, 127), 5) { PenStyle = PenStyle.Dash }
+                : new Pen(new Color(26, 111, 210), 6)
+        });
+        return feature;
     }
 
     public void FitCrossingRoute(RouteAlternative route, double coveredTop)
