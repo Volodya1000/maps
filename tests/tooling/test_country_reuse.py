@@ -2,10 +2,12 @@
 
 import copy
 import json
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -14,6 +16,16 @@ from tools.reuse_country_package import validate_source
 
 class CountryReuseTests(unittest.TestCase):
     def setUp(self):
+        # A hook in a linked worktree exports Git paths pointing at the caller.
+        # Isolate both the fixture commands and the Git calls inside validate_source.
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("GIT_")
+        }
+        isolated = patch.dict(os.environ, environment, clear=True)
+        isolated.start()
+        self.addCleanup(isolated.stop)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)

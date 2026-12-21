@@ -1,4 +1,4 @@
-"""The measured Volma waypoint is blocked; bridges must not override dense forest."""
+"""The measured waypoint requires both a bridge and a dense forest distance."""
 
 import unittest
 
@@ -34,10 +34,26 @@ class CanopyCrossingTests(unittest.TestCase):
             ],
         }
 
-    def test_measured_volma_waypoint_must_be_rejected_as_dense_forest(self):
-        self.assertTrue(
+    def test_measured_waypoint_requires_bridge_and_dense_subset(self):
+        self.assertFalse(
             crossing_matches(self.blocked, self.points, "bridge", dense_waypoint=True)
         )
+        self.assertFalse(
+            crossing_matches(self.bridge, self.points, "bridge", dense_waypoint=True)
+        )
+        metrics = self.bridge["alternatives"][0]["metrics"]
+        metrics.update(LengthMetres=40, ForestMetres=20, DenseForestMetres=15)
+        self.assertTrue(
+            crossing_matches(self.bridge, self.points, "bridge", dense_waypoint=True)
+        )
+        for distance in (0, -1, 21):
+            metrics["DenseForestMetres"] = distance
+            self.assertFalse(
+                crossing_matches(
+                    self.bridge, self.points, "bridge", dense_waypoint=True
+                )
+            )
+        metrics.update(DenseForestMetres=15, PotentialBridgeCrossings=0)
         self.assertFalse(
             crossing_matches(self.bridge, self.points, "bridge", dense_waypoint=True)
         )
@@ -46,7 +62,7 @@ class CanopyCrossingTests(unittest.TestCase):
         self.assertTrue(crossing_matches(self.bridge, self.points, "bridge"))
         self.assertFalse(crossing_matches(self.blocked, self.points, "bridge"))
 
-    def test_unfinished_search_cannot_impersonate_a_blocked_waypoint(self):
+    def test_unfinished_search_cannot_impersonate_a_measured_route(self):
         self.blocked["error"]["searchWasIncomplete"] = True
         self.assertFalse(
             crossing_matches(self.blocked, self.points, "bridge", dense_waypoint=True)

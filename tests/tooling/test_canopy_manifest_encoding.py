@@ -30,8 +30,9 @@ root=Path(sys.argv[1])
 def verifier(command,**kwargs):
     scenario=json.loads(Path(command[-2]).read_text(encoding='utf-8'))
     if 'volma-bridge' in command[-1]:
-        result={'status':'invalid_input','alternatives':[],
-            'error':{'reason':'BlockedTerrain','terrainKind':'DenseForest','searchWasIncomplete':False}}
+        result={'status':'success','alternatives':[{'geometry':scenario['points'],
+            'metrics':{'ApprovedWaterCrossings':0,'PotentialBridgeCrossings':1,
+                       'LengthMetres':40,'ForestMetres':25,'DenseForestMetres':10}}]}
     else:
         result={'status':'success','alternatives':[{'geometry':scenario['points'],
             'metrics':{'ApprovedWaterCrossings':0},'underpassPassages':[{'id':1}]}]}

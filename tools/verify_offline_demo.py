@@ -137,19 +137,17 @@ def pack(directory, output):
 
 
 def crossing_matches(report, points, crossing, *, dense_waypoint=False):
-    if dense_waypoint:
-        error = report.get("error") or {}
-        return (
-            report["status"] == "invalid_input"
-            and not report["alternatives"]
-            and error.get("reason") == "BlockedTerrain"
-            and error.get("terrainKind") == "DenseForest"
-            and error.get("searchWasIncomplete") is False
-        )
     return report["status"] == "success" and any(
         route["geometry"][0] == points[0]
         and route["geometry"][-1] == points[1]
         and route["metrics"]["ApprovedWaterCrossings"] == 0
+        and (
+            not dense_waypoint
+            or 0
+            < route["metrics"].get("DenseForestMetres", 0)
+            <= route["metrics"]["ForestMetres"]
+            <= route["metrics"]["LengthMetres"]
+        )
         and (
             route["metrics"]["PotentialBridgeCrossings"] == 1
             if crossing == "bridge"
@@ -209,14 +207,12 @@ def verify_routes(data, verify_dll, evidence):
             dense_waypoint=dense_waypoint,
         ):
             expected = (
-                "a DenseForest waypoint rejection"
+                "an end-to-end bridge route with measured dense forest"
                 if dense_waypoint
                 else f"an end-to-end route using the reported {crossing}"
             )
             raise ValueError(f"{name}: expected {expected}. See {result}")
-        outcome = (
-            "measured dense waypoint correctly rejected" if dense_waypoint else crossing
-        )
+        outcome = "bridge with measured dense forest" if dense_waypoint else crossing
         print(f"Verified {name} ({outcome}): {result}")
 
 

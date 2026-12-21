@@ -54,10 +54,44 @@ public sealed class GridRoutePlanner(
                 "Для выбранной точки нет данных в офлайн-пакете.", PlanningErrorReason.PointOutsidePackage);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        GeoBounds initialBounds = SearchBounds(points, 0);
+        PreparedRoutingArea first = await _areas.GetAsync(initialBounds, cancellationToken);
+        bool unavoidable = DenseForestEnclosure.RequiresCrossing(points, first.Terrain, cancellationToken);
+        if (!unavoidable)
+        {
+            try
+            {
+                return await SearchAsync(points, options, first, allowDenseForest: false, cancellationToken);
+            }
+            catch (PlanningException error) when (first.Terrain.HasDenseForest
+                && !error.SearchWasIncomplete && error.Reason is PlanningErrorReason.NoRouteInSearchArea
+                    or PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.RouteLengthLimitExceeded)
+            {
+                // Retry only an exhausted search. Cancellation, invalid inputs and resource limits propagate.
+            }
+        }
+
+        return await SearchAsync(points, options, first, allowDenseForest: true, cancellationToken);
+    }
+
+    private GeoBounds SearchBounds(IReadOnlyList<GeoCoordinate> points, int expansion)
+    {
+        SearchMargins margins = SearchMarginDegrees(points, expansion);
+        GeoBounds coverage = data.Info.Bounds;
+        return new(
+            Math.Max(points.Min(point => point.Longitude) - margins.LongitudeDegrees, coverage.West),
+            Math.Max(points.Min(point => point.Latitude) - margins.LatitudeDegrees, coverage.South),
+            Math.Min(points.Max(point => point.Longitude) + margins.LongitudeDegrees, coverage.East),
+            Math.Min(points.Max(point => point.Latitude) + margins.LatitudeDegrees, coverage.North));
+    }
+
+    private async Task<IReadOnlyList<RouteAlternative>> SearchAsync(IReadOnlyList<GeoCoordinate> points,
+        RoutingOptions options, PreparedRoutingArea first, bool allowDenseForest, CancellationToken cancellationToken)
+    {
         Guid calculationId = Guid.NewGuid();
         Stopwatch calculationTimer = Stopwatch.StartNew();
         RoutingOptions refined = options with { CellSizeMetres = RoutingOptions.MinCellSizeMetres };
-        GeoBounds? initialBounds = null;
         GeoBounds? previousBounds = null;
         PlanningException? failure = null;
         int attempt = 0;
@@ -66,20 +100,17 @@ public sealed class GridRoutePlanner(
         for (int expansion = 0; expansion <= MaximumSearchAreaExpansions; expansion++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            SearchMargins margins = SearchMarginDegrees(points, expansion);
-            GeoBounds coverage = data.Info.Bounds;
-            GeoBounds bounds = new(
-                Math.Max(points.Min(point => point.Longitude) - margins.LongitudeDegrees, coverage.West),
-                Math.Max(points.Min(point => point.Latitude) - margins.LatitudeDegrees, coverage.South),
-                Math.Min(points.Max(point => point.Longitude) + margins.LongitudeDegrees, coverage.East),
-                Math.Min(points.Max(point => point.Latitude) + margins.LatitudeDegrees, coverage.North));
+            GeoBounds bounds = expansion == 0 ? first.Bounds : SearchBounds(points, expansion);
             if (previousBounds == bounds)
             {
                 break;
             }
-            initialBounds ??= bounds;
             previousBounds = bounds;
-            PreparedRoutingArea area = await _areas.GetAsync(bounds, cancellationToken);
+            PreparedRoutingArea area = expansion == 0 ? first : await _areas.GetAsync(bounds, cancellationToken);
+            if (allowDenseForest)
+            {
+                area = area with { Terrain = area.Terrain with { AllowDenseForest = true } };
+            }
             lastArea = area;
             RoutingLog.PreparationLog(logger, area.QueryMilliseconds, area.PreparationMilliseconds);
             (RoutingOptions Options, bool Surface)[] strategies = expansion == 0
@@ -116,7 +147,7 @@ public sealed class GridRoutePlanner(
             or PlanningErrorReason.GridConnectionUnavailable or PlanningErrorReason.RouteLengthLimitExceeded)
         {
             IReadOnlyList<RouteAlternative>? proposal = await Task.Run(
-                () => ProjectAlternativeSearch.Create(points, lastArea, initialBounds ?? lastArea.Bounds, options, gridGenerator, pathfinder, cancellationToken),
+                () => ProjectAlternativeSearch.Create(points, lastArea, first.Bounds, options, gridGenerator, pathfinder, cancellationToken),
                 cancellationToken);
             if (proposal is not null)
             {

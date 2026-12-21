@@ -45,8 +45,8 @@ public static class TerrainTraversalPolicy
     /// <exception cref="ArgumentOutOfRangeException">The source supplies a terrain kind without a declared policy.</exception>
     public static TerrainTraversalRule For(TerrainKind terrain) => terrain switch
     {
-        TerrainKind.DenseForest or TerrainKind.Marsh or TerrainKind.Lake or TerrainKind.River or TerrainKind.Building => TerrainTraversalRule.Blocked,
-        TerrainKind.OpenCanopyForest or TerrainKind.Forest or TerrainKind.Field or TerrainKind.Clearing => TerrainTraversalRule.Costed,
+        TerrainKind.Marsh or TerrainKind.Lake or TerrainKind.River or TerrainKind.Building => TerrainTraversalRule.Blocked,
+        TerrainKind.DenseForest or TerrainKind.OpenCanopyForest or TerrainKind.Forest or TerrainKind.Field or TerrainKind.Clearing => TerrainTraversalRule.Costed,
         TerrainKind.Road => TerrainTraversalRule.ConditionalTransition,
         TerrainKind.BridgeCandidate or TerrainKind.GasPipelineCrossingCandidate => TerrainTraversalRule.ConditionalTransition,
         TerrainKind.ApprovedCrossing => TerrainTraversalRule.ApprovedTransition,

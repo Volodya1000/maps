@@ -71,7 +71,7 @@ internal sealed class RouteGeometryBuilder
                 && profile.Forest == 0
                 && profile.Field == 0
                 && profile.RoadCrossingMetres == 0;
-            List<Coordinate>? boundary = direct is null && _evaluator.Terrain.HasDenseForest
+            List<Coordinate>? boundary = direct is null && _evaluator.Terrain.AvoidDenseForest
                 ? ForestBoundaryDetour.Find(_evaluator, start, end, profile, _postProcessor.LoadedBounds, ct) : null;
             List<Coordinate> part;
             if (lengthOnlyProfile && direct is not null)

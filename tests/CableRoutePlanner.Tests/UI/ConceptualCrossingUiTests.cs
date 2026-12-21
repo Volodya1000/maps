@@ -297,7 +297,7 @@ public sealed class ConceptualCrossingUiTests
         await vm.AddPoint.Execute(TestData.P(300, 140));
         await vm.BuildRoutes.Execute();
         RouteAlternative original = Assert.Single(vm.Alternatives);
-        Assert.Contains("проектный кандидат", original.Name, StringComparison.Ordinal);
+        Assert.Equal("Вариант · Воздушный переход", original.Name);
         await vm.SaveRoute.Execute();
         SavedRoute saved = Assert.Single(store.List());
         string persisted = File.ReadAllText(path);

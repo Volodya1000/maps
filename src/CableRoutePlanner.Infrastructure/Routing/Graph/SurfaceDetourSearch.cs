@@ -1,6 +1,7 @@
 using CableRoutePlanner.Domain;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Index.Strtree;
+using NetTopologySuite.Operation.Buffer;
 using NetTopologySuite.Operation.Overlay;
 using NetTopologySuite.Operation.OverlayNG;
 using NetTopologySuite.Triangulate.Polygon;
@@ -51,7 +52,8 @@ internal sealed class SurfaceDetourSearch(TerrainEvaluator evaluator, Envelope b
         return full;
     }
 
-    private static bool IsSurfaceObstacle(TerrainObstacle obstacle) => obstacle.Kind == TerrainKind.Road
+    private bool IsSurfaceObstacle(TerrainObstacle obstacle) => obstacle.Kind == TerrainKind.Road
+        || obstacle.Kind == TerrainKind.DenseForest && evaluator.Terrain.AvoidDenseForest
         || TerrainTraversalPolicy.For(obstacle.Kind) == TerrainTraversalRule.Blocked;
 
     private static Envelope LocalBounds(IEnumerable<Coordinate> points, Envelope loaded)
@@ -253,7 +255,11 @@ internal sealed class SurfaceDetourSearch(TerrainEvaluator evaluator, Envelope b
             {
                 return null;
             }
-            Geometry buffered = clipped.Buffer(SurfaceClearanceMetres);
+            // Grid-shaped canopy contours contain thousands of right angles. Mitred joins
+            // retain the clearance without tessellating a circular arc at every corner.
+            Geometry buffered = obstacle.Kind == TerrainKind.DenseForest
+                ? clipped.Buffer(SurfaceClearanceMetres, new BufferParameters { JoinStyle = JoinStyle.Mitre })
+                : clipped.Buffer(SurfaceClearanceMetres);
             ct.ThrowIfCancellationRequested();
             if (!WithinPreparedBudget(coordinates + buffered.NumPoints))
             {

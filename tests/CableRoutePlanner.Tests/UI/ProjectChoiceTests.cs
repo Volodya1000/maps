@@ -40,18 +40,21 @@ public sealed class ProjectChoiceTests
             HeadlessTouch.Present();
             Button[] cards = view.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
             Assert.Equal(4, cards.Length);
-            Assert.Contains("Проект · Базовый вариант", VisibleLabels(cards[0]));
+            Assert.Contains("Вариант · Базовый", VisibleLabels(cards[0]));
             Assert.Contains("Лес 130 м", VisibleLabels(cards[0]));
-            Assert.Contains("Проект · Меньше леса", VisibleLabels(cards[1]));
-            Assert.Contains("Лес 0 м", VisibleLabels(cards[1]));
+            Assert.Contains("Вариант · Меньше леса", VisibleLabels(cards[1]));
+            Assert.DoesNotContain(VisibleLabels(cards[1]), text => text.StartsWith("Лес ", StringComparison.Ordinal));
             Assert.Contains(VisibleLabels(cards[1]), text => text.Contains("(+", StringComparison.Ordinal));
-            Assert.Contains("Проект · Меньше застройки", VisibleLabels(cards[2]));
-            Assert.Contains("Застройка 0 м", VisibleLabels(cards[2]));
-            Assert.Contains("Проект · Меньше пересечений", VisibleLabels(cards[3]));
-            Assert.Contains("Пересечения дорог 2 · воздушных 2", VisibleLabels(cards[0]));
-            Assert.Contains("Пересечения дорог 1 · воздушных 1", VisibleLabels(cards[3]));
+            Assert.Contains("Вариант · Меньше застройки", VisibleLabels(cards[2]));
+            Assert.DoesNotContain(VisibleLabels(cards[2]), text => text.StartsWith("Застройка ", StringComparison.Ordinal));
+            Assert.Contains("Вариант · Меньше пересечений", VisibleLabels(cards[3]));
+            Assert.Contains("Воздушные переходы 2", VisibleLabels(cards[0]));
+            Assert.Contains("Воздушные переходы 1", VisibleLabels(cards[3]));
             foreach (Button card in cards)
             {
+                Assert.Contains(VisibleLabels(card), text => text.StartsWith("Кабель с запасом ", StringComparison.Ordinal));
+                Assert.DoesNotContain(VisibleLabels(card), text => text.Contains("Пересечения дорог", StringComparison.Ordinal)
+                    || text is "Мосты 0" or "Поле 0 м");
                 Assert.InRange(card.Bounds.Width, 1, window.Bounds.Width);
             }
 

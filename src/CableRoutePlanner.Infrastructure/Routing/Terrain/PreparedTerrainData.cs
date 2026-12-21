@@ -19,13 +19,17 @@ internal sealed record TerrainObstacle(long Id, TerrainKind Kind, Geometry Geome
 /// corridors, and retains only area-bounded indices. Published NTS geometries must not
 /// be mutated. Portal and index insertion order intentionally preserve route tie choices.
 /// </remarks>
-internal sealed class PreparedTerrainData
+internal sealed record PreparedTerrainData
 {
     public const double BridgeCorridorToleranceMetres = 2;
     private readonly record struct BridgeWaterMatch(long Id, Geometry Geometry, ProjectedMapFeature[] WaterObstacles, bool IsRecovered);
 
     public bool HasRoads { get; }
     public bool HasDenseForest { get; }
+    public Lazy<DenseForestIndex> DenseCoverage { get; }
+    // Search modes share immutable geometry and indexes, never a mutable permission.
+    public bool AllowDenseForest { get; init; }
+    public bool AvoidDenseForest => HasDenseForest && !AllowDenseForest;
     public LocalProjection Projection { get; }
     public IPreparedGeometry? Coverage { get; }
     public Envelope? FullyCoveredArea { get; }
@@ -57,6 +61,9 @@ internal sealed class PreparedTerrainData
         ProjectedMapFeature[] input = features.Select(
             f => new ProjectedMapFeature(f, projection.Forward(reader.Read(f.Wkb)))).ToArray();
         ProjectedMapFeature[] projected = input.OrderBy(feature => feature.Feature.Id).ToArray();
+        Geometry[] dense = projected.Where(item => item.Feature.Kind == TerrainKind.DenseForest)
+            .Select(item => item.Geometry).ToArray();
+        DenseCoverage = new(() => new DenseForestIndex(dense));
         RailwayCrossings = new(projected.Where(feature => feature.Feature.Kind is
             TerrainKind.Railway or TerrainKind.RailwayBridge or TerrainKind.RailwayTunnel)
             .Select(feature => feature.Geometry));
@@ -174,7 +181,20 @@ internal sealed class PreparedTerrainData
                 continue;
             }
 
-            if (!geometry.IsEmpty)
+            // A canopy mask can produce many disconnected patches for one feature.
+            // Index each area separately so a short crossing only overlays its own patch.
+            if (feature.Kind is TerrainKind.OpenCanopyForest or TerrainKind.DenseForest && geometry is MultiPolygon patches)
+            {
+                foreach (Geometry patch in patches.Geometries)
+                {
+                    if (!patch.IsEmpty)
+                    {
+                        Index.Insert(patch.EnvelopeInternal, new(feature.Id, feature.Kind, patch,
+                            PreparedGeometryFactory.Prepare(patch), feature.RoadAttributes));
+                    }
+                }
+            }
+            else if (!geometry.IsEmpty)
             {
                 Index.Insert(geometry.EnvelopeInternal, new(
                     feature.Id,

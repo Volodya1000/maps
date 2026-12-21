@@ -15,6 +15,9 @@ public sealed record RouteMetrics(
     int? DirectSandCrossings = null,
     int? ProposedOverheadCrossings = null)
 {
+    /// <summary>Part of ForestMetres measured inside dense canopy on the final geometry.</summary>
+    public double DenseForestMetres { get; init; }
+
     private readonly double? _legacyAscentMetres = AscentMetres;
 
     internal RouteElevationProfile? ElevationProfile { get; private init; }

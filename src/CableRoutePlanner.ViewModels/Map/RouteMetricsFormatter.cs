@@ -15,6 +15,11 @@ public static class RouteMetricsFormatter
         string cableBasis = metrics.SurfaceLengthMetres.HasValue ? "по поверхности" : "по горизонтали";
         lines.Add($"Кабель с запасом {options.ReserveFraction:P0}: "
             + $"{metrics.CableLengthMetres(options.ReserveFraction):N0} м ({cableBasis})");
+        if (metrics.DenseForestMetres > 0)
+        {
+            lines.Add($"Густой лес: {DenseLength(metrics.DenseForestMetres)} из {DenseLength(metrics.ForestMetres)} леса. "
+                + "Обход не найден. Участок требует проверки на месте.");
+        }
         lines.AddRange(
         [
             $"Лес: {metrics.ForestMetres:N0} м · поле: {metrics.FieldMetres:N0} м",
@@ -56,6 +61,13 @@ public static class RouteMetricsFormatter
         return string.Join(Environment.NewLine, lines);
     }
 
+    private static string DenseLength(double metres) => metres < 1 ? "<1 м" : $"{metres:N0} м";
+
+    internal static string ChoiceForest(RouteMetrics metrics) =>
+        metrics.DenseForestMetres > 0
+            ? $"Лес {DenseLength(metrics.ForestMetres)}, в т. ч. густой {DenseLength(metrics.DenseForestMetres)}"
+            : metrics.ForestMetres > 0 ? $"Лес {DenseLength(metrics.ForestMetres)}" : "";
+
     internal static string ChoiceTitle(RouteAlternative route, bool hasAlternatives)
     {
         if (!route.IsConceptual)
@@ -66,37 +78,47 @@ public static class RouteMetricsFormatter
         {
             return ConceptualCrossingLabel;
         }
-        return "Проект · " + (route.ProjectComparison.Goal switch
+        return "Вариант · " + (route.ProjectComparison.Goal switch
         {
             ProjectGoal.LessForest => ProjectDetourPolicy.Forest.Name,
             ProjectGoal.LessBuiltUp => ProjectDetourPolicy.BuiltUp.Name,
             ProjectGoal.FewerCrossings => ProjectDetourPolicy.Crossings.Name,
-            _ => "Базовый вариант"
+            _ => "Базовый"
         });
     }
 
     internal static string ChoiceCrossings(RouteAlternative route)
     {
-        int total = route.RoadCrossingEvents?.Count ?? route.Metrics.RoadCrossings;
-        return route.Metrics.ProposedOverheadCrossings is int overhead and > 0
-            ? $"Пересечения дорог {total} · воздушных {overhead}"
-            : $"Пересечения дорог {total}";
+        if (route.RoadCrossingEvents is not { Count: > 0 } events)
+        {
+            return route.Metrics.RoadCrossings > 0 ? $"Пересечения дорог {route.Metrics.RoadCrossings}" : "";
+        }
+        return string.Join(" · ", events.GroupBy(contact => contact.Kind).Select(group =>
+        {
+            string name = group.Key switch
+            {
+                RoadCrossingKind.ConceptualOverhead => "Воздушные переходы",
+                RoadCrossingKind.DirectDirt => "По грунту",
+                RoadCrossingKind.DirectSand => "По песку",
+                RoadCrossingKind.Bridge => "По мосту",
+                RoadCrossingKind.OverheadGasPipeline => "По газопроводу",
+                RoadCrossingKind.PedestrianUnderpass => "Подземные переходы",
+                _ => throw new ArgumentOutOfRangeException(nameof(group), group.Key, "Неизвестный вид перехода.")
+            };
+            return $"{name} {group.Count()}";
+        }));
     }
 
-    internal static string FormatChoiceLength(RouteAlternative route, double? shortest = null)
+    internal static string FormatChoiceLength(RouteAlternative route, double reserveFraction, double? shortest)
     {
-        if (route.Metrics.SurfaceLengthMetres is { } surface)
-        {
-            return $"По поверхности: {surface:N0} м";
-        }
-        double length = route.Metrics.LengthMetres;
-        string label = $"Длина: {length:N0} м";
+        double length = route.Metrics.CableLengthMetres(reserveFraction);
+        string label = $"Кабель с запасом {reserveFraction:P0}: {length:N0} м";
         if (shortest is not { } minimum)
         {
             return label;
         }
         double difference = Math.Round(length) - Math.Round(minimum);
-        return difference > 0 ? $"{label} (+{difference:N0} м)" : label + " · кратчайший";
+        return difference > 0 ? $"{label} (+{difference:N0} м)" : label + " · минимум";
     }
 
     private static void AddLengthLines(List<string> lines, RouteAlternative route)

@@ -59,10 +59,11 @@ public sealed record SavedRoute(
         route.ValidateElevationProfile();
         route.ValidateConceptualCrossings();
         RouteMetrics metrics = route.Metrics;
-        double[] distances = [metrics.LengthMetres, metrics.ForestMetres, metrics.FieldMetres, metrics.WeightedCost];
+        double[] distances = [metrics.LengthMetres, metrics.ForestMetres, metrics.DenseForestMetres, metrics.FieldMetres, metrics.WeightedCost];
         int[] counts = [metrics.RoadCrossings, metrics.RailwayCrossings, metrics.ApprovedWaterCrossings,
             metrics.PotentialBridgeCrossings, metrics.PotentialGasPipelineCrossings];
         if (distances.Any(value => !double.IsFinite(value) || value < 0)
+            || metrics.DenseForestMetres > metrics.ForestMetres || metrics.DenseForestMetres > metrics.LengthMetres
             || counts.Any(value => value < 0)
             || metrics.DirectDirtCrossings is < 0 || metrics.DirectSandCrossings is < 0
             || (long)(metrics.DirectDirtCrossings ?? 0) + (metrics.DirectSandCrossings ?? 0) > metrics.RoadCrossings
