@@ -466,9 +466,13 @@ public sealed class LocationUiTests
         ToggleButton mode = overlay.FindControl<ToggleButton>("AddPointMode")!;
         Assert.True(mode.IsEffectivelyVisible);
         Assert.False(overlay.FindControl<ToggleButton>("AndroidAddPointMode")!.IsEffectivelyVisible);
-        Assert.Equal(168, mode.Bounds.Width);
-        Assert.Equal(width < 600 ? 8 : 14, BoundsInView(mode, overlay).Left);
-        Assert.Contains(mode.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "Точки касанием");
+        Rect modeBounds = BoundsInView(mode, overlay);
+        Assert.Equal(width < 600 ? 8 : 14, modeBounds.Left);
+        TextBlock label = overlay.FindControl<TextBlock>("AddModeLabel")!;
+        Assert.True(label.IsEffectivelyVisible);
+        Assert.Equal(OperatingSystem.IsWindows() ? "Ставить точки касанием" : "Точки касанием", label.Text);
+        Rect labelBounds = BoundsInView(label, overlay);
+        Assert.InRange(labelBounds.Right, modeBounds.Left, modeBounds.Right);
         using HeadlessTouch touch = new(window);
         Point target = await touch.TargetAsync(mode);
         touch.Send(RawPointerEventType.TouchBegin, target);

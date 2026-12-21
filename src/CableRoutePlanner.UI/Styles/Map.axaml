@@ -313,6 +313,10 @@
     <Style Selector=".compact ToggleButton.map-action.point-mode">
         <Setter Property="Height" Value="48" />
     </Style>
+    <Style Selector=".windows ToggleButton.map-action.point-mode">
+        <Setter Property="Width" Value="NaN" />
+        <Setter Property="MinWidth" Value="168" />
+    </Style>
     <Style Selector=".android Button.north-button, .android Button.location-button, .android ToggleButton.android-map-button">
         <Setter Property="Width" Value="48" />
         <Setter Property="Height" Value="48" />
