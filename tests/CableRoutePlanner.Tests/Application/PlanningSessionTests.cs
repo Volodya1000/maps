@@ -48,7 +48,7 @@ public sealed class PlanningSessionTests
         var session = new PlanningSession(new Planner(), TestData.AllowAllValidator);
         for (int index = 0; index < 100; index++)
         {
-            await session.AddAsync(new(53, 27), default);
+            await session.AddAsync(new(53 + index / 10000d, 27), default);
         }
 
         await Assert.ThrowsAsync<PlanningException>(() => session.AddAsync(new(53, 27), default));

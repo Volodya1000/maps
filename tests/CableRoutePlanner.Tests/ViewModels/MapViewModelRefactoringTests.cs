@@ -240,6 +240,8 @@ public sealed class MapViewModelRefactoringTests : ReactiveTestScope
 
         Assert.Empty(vm.Points);
         Assert.Equal("Некорректные координаты.", vm.Status);
+        Assert.Equal("95", vm.LatitudeText);
+        Assert.Equal("27.5", vm.LongitudeText);
     }
 
     [Fact]
@@ -254,6 +256,21 @@ public sealed class MapViewModelRefactoringTests : ReactiveTestScope
         WaypointRow point = Assert.Single(vm.Points);
         Assert.Equal(new GeoCoordinate(54.001, 27.001), point.Coordinate);
         Assert.Equal(1, vm.PointCount);
+        Assert.Empty(vm.LatitudeText);
+        Assert.Empty(vm.LongitudeText);
+
+        await vm.AddManual.Execute().ToTask();
+
+        Assert.Equal(point, Assert.Single(vm.Points));
+
+        vm.LatitudeText = "54.002";
+        vm.LongitudeText = "27.002";
+        await vm.AddManual.Execute().ToTask();
+
+        Assert.Equal(2, vm.PointCount);
+        Assert.Equal(new GeoCoordinate(54.002, 27.002), vm.Points[1].Coordinate);
+        Assert.Empty(vm.LatitudeText);
+        Assert.Empty(vm.LongitudeText);
     }
 
     [Fact]
@@ -267,6 +284,106 @@ public sealed class MapViewModelRefactoringTests : ReactiveTestScope
 
         Assert.Empty(vm.Points);
         Assert.Equal("Для этой точки нет данных в офлайн-пакете.", vm.Status);
+        Assert.Equal("53.5", vm.LatitudeText);
+        Assert.Equal("27.001", vm.LongitudeText);
+    }
+
+    [Fact]
+    public async Task ManualDuplicateKeepsInputAndOriginalWaypoint()
+    {
+        using MapViewModel vm = CreateVm(new MemoryData());
+        await vm.AddPoint.Execute(new GeoCoordinate(54.001, 27.001));
+        WaypointRow original = Assert.Single(vm.Points);
+        vm.LatitudeText = "54.001";
+        vm.LongitudeText = "27.001";
+
+        await vm.AddManual.Execute().ToTask();
+
+        Assert.Equal(original, Assert.Single(vm.Points));
+        Assert.Equal("54.001", vm.LatitudeText);
+        Assert.Equal("27.001", vm.LongitudeText);
+        Assert.False(vm.CanBuild);
+    }
+
+    [Fact]
+    public async Task CoincidentReorderKeepsExistingRouteAndReportsError()
+    {
+        using MapViewModel vm = CreateVm(new MemoryData());
+        await vm.AddPoint.Execute(TestData.P(50, 150));
+        await vm.AddPoint.Execute(TestData.P(200, 150));
+        await vm.AddPoint.Execute(TestData.P(50, 150));
+        await vm.BuildRoutes.Execute();
+        Assert.True(vm.HasRoute);
+        WaypointRow[] points = vm.Points.ToArray();
+        RouteAlternative[] alternatives = vm.Alternatives.ToArray();
+        RouteAlternative? selected = vm.SelectedRoute;
+
+        await vm.ReorderPoints.Execute(new WaypointReorder(points[2].Id, 1));
+
+        Assert.Equal(points, vm.Points);
+        Assert.Equal(alternatives, vm.Alternatives);
+        Assert.Same(selected, vm.SelectedRoute);
+        Assert.Contains("совпадают", vm.Status);
+    }
+
+    [Fact]
+    public async Task SuccessfulManualPlacementKeepsNewInputTypedWhilePlacementWasPending()
+    {
+        DeferredPlacementValidator validator = new();
+        using MapViewModel vm = TestData.CreateMapViewModel(new NavigationHost(),
+            new PlanningSession(TestData.Planner(), validator), new MapAreaLoader(new MemoryData()),
+            new MemorySettings(), new MemoryClipboard());
+        vm.LatitudeText = "54.001";
+        vm.LongitudeText = "27.001";
+        Task adding = vm.AddManual.Execute().ToTask();
+        try
+        {
+            await validator.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            vm.LatitudeText = "54.002";
+            vm.LongitudeText = "27.002";
+        }
+        finally
+        {
+            validator.Complete.TrySetResult();
+        }
+        await adding;
+
+        Assert.Equal(new GeoCoordinate(54.001, 27.001), Assert.Single(vm.Points).Coordinate);
+        Assert.Equal("54.002", vm.LatitudeText);
+        Assert.Equal("27.002", vm.LongitudeText);
+    }
+
+    private sealed class DeferredPlacementValidator : IPointPlacementValidator
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Complete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task ValidateAsync(GeoCoordinate coordinate, CancellationToken cancellationToken)
+        {
+            Started.SetResult();
+            return Complete.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ManualBlockedPlacementKeepsInputForCorrection()
+    {
+        MapFeature building = TestData.Polygon(1, TerrainKind.Building, 90, 140, 110, 160);
+        MemoryData data = new(building);
+        using MapViewModel vm = TestData.CreateMapViewModel(new NavigationHost(),
+            new PlanningSession(TestData.Planner(building), new GeodataPointPlacementValidator(data)),
+            new MapAreaLoader(data), new MemorySettings(), new MemoryClipboard());
+        GeoCoordinate coordinate = TestData.P(100, 150);
+        vm.LatitudeText = coordinate.Latitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        vm.LongitudeText = coordinate.Longitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        string latitude = vm.LatitudeText;
+        string longitude = vm.LongitudeText;
+
+        await vm.AddManual.Execute().ToTask();
+
+        Assert.Empty(vm.Points);
+        Assert.Equal(latitude, vm.LatitudeText);
+        Assert.Equal(longitude, vm.LongitudeText);
     }
 
     [Fact]

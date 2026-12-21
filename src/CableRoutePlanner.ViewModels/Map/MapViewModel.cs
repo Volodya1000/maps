@@ -289,8 +289,6 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         get; private set;
     }
 
-    public ReactiveCommand<RouteExample, Unit> LoadExample { get; private set; }
-
     public ReactiveCommand<Unit, Unit> AddManual
     {
         get; private set;
@@ -384,7 +382,6 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
     [MemberNotNull(
         nameof(AddPoint),
         nameof(AddManual),
-        nameof(LoadExample),
         nameof(DeletePoint),
         nameof(RemovePoint),
         nameof(SelectPoint),
@@ -410,13 +407,6 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         SaveRoute = ReactiveCommand.Create(SaveCurrentRoute, canSave).DisposeWith(_lifetime);
         CancelSaveRoute = ReactiveCommand.Create(() => { IsSavePromptOpen = false; }).DisposeWith(_lifetime);
         AddPoint = ReactiveCommand.CreateFromTask<GeoCoordinate>(AddAtAsync).DisposeWith(_lifetime);
-        LoadExample = ReactiveCommand.Create<RouteExample>(example =>
-        {
-            if (PointCount == 0 && DataInfo.Examples.Contains(example))
-            {
-                Change(() => _session.Restore([new(Guid.NewGuid(), example.Start), new(Guid.NewGuid(), example.End)]));
-            }
-        }, this.WhenAnyValue(x => x.PointCount).Select(count => count == 0)).DisposeWith(_lifetime);
         AddManual = ReactiveCommand.CreateFromTask(AddManuallyAsync).DisposeWith(_lifetime);
         RemovePoint = ReactiveCommand.Create<Guid>(id => Change(() => _session.Remove(id))).DisposeWith(_lifetime);
         SelectPoint = ReactiveCommand.Create<Guid>(SelectPointById).DisposeWith(_lifetime);
@@ -498,7 +488,7 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         }
     }
 
-    private async Task AddAtAsync(GeoCoordinate coordinate)
+    private async Task<bool> AddAtAsync(GeoCoordinate coordinate)
     {
         long openedVersion = _openedVersion;
         try
@@ -508,23 +498,31 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
             if (openedVersion == _openedVersion)
             {
                 RefreshAfterChange();
+                return true;
             }
         }
         catch (PlanningException ex)
         {
             Status = ex.Message;
         }
+        return false;
     }
 
     private async Task AddManuallyAsync()
     {
-        if (!GeoCoordinateParser.TryParse(LatitudeText, LongitudeText, out GeoCoordinate coordinate, out string error))
+        string latitude = LatitudeText;
+        string longitude = LongitudeText;
+        if (!GeoCoordinateParser.TryParse(latitude, longitude, out GeoCoordinate coordinate, out string error))
         {
             Status = error;
             return;
         }
 
-        await AddAtAsync(coordinate);
+        if (await AddAtAsync(coordinate) && LatitudeText == latitude && LongitudeText == longitude)
+        {
+            LatitudeText = "";
+            LongitudeText = "";
+        }
     }
 
     private void DeleteSelectedPoint()
@@ -552,7 +550,12 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
             long openedVersion = _openedVersion;
             bool rebuild = SelectedRoute is not null || IsBusy;
             Task previousCalculation = _calculations.Completion;
+            long revision = _session.Revision;
             Change(() => _session.Reorder(source, request.TargetIndex));
+            if (_session.Revision == revision)
+            {
+                return;
+            }
             if (rebuild)
             {
                 // An in-flight calculation must finish cancelling before its replacement
