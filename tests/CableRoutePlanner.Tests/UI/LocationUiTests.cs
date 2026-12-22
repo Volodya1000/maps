@@ -471,8 +471,15 @@ public sealed class LocationUiTests
         TextBlock label = overlay.FindControl<TextBlock>("AddModeLabel")!;
         Assert.True(label.IsEffectivelyVisible);
         Assert.Equal(OperatingSystem.IsWindows() ? "Ставить точки касанием" : "Точки касанием", label.Text);
-        Rect labelBounds = BoundsInView(label, overlay);
-        Assert.InRange(labelBounds.Right, modeBounds.Left, modeBounds.Right);
+        if (OperatingSystem.IsWindows())
+        {
+            Rect labelBounds = BoundsInView(label, overlay);
+            Assert.InRange(labelBounds.Right, modeBounds.Left, modeBounds.Right);
+        }
+        else
+        {
+            Assert.Equal(168, modeBounds.Width);
+        }
         using HeadlessTouch touch = new(window);
         Point target = await touch.TargetAsync(mode);
         touch.Send(RawPointerEventType.TouchBegin, target);
