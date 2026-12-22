@@ -43,7 +43,7 @@ public sealed class RouteElevationProfile
     public bool IsCableLengthApplicable { get; }
     public bool HasCompleteCoverage => SurfaceLengthMetres.HasValue;
 
-    internal static RouteElevationProfile Create(ElevationSource? source, IReadOnlyList<RouteElevationSample> samples,
+    public static RouteElevationProfile Create(ElevationSource? source, IReadOnlyList<RouteElevationSample> samples,
         double horizontalLengthMetres, bool isCableLengthApplicable) =>
         new(source, horizontalLengthMetres, isCableLengthApplicable, Measure(source, samples, horizontalLengthMetres));
 

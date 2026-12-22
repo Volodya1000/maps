@@ -21,9 +21,26 @@ internal sealed class ElevationTileCatalog
     public ElevationSource Source { get; }
     public IReadOnlyList<Tile> Tiles => _tiles;
 
-    public Tile? Find(GeoCoordinate point) => Array.Find(_tiles, tile =>
+    // Adjacent profile stations usually have the same owner. Bounds never overlap.
+    public Tile? Find(GeoCoordinate point, Tile? previous)
+    {
+        if (previous is not null && Owns(previous, point))
+        {
+            return previous;
+        }
+        foreach (Tile tile in _tiles)
+        {
+            if (Owns(tile, point))
+            {
+                return tile;
+            }
+        }
+        return null;
+    }
+
+    private bool Owns(Tile tile, GeoCoordinate point) =>
         point.Longitude >= tile.West && (point.Longitude < tile.East || point.Longitude == _east && tile.East == _east)
-        && point.Latitude >= tile.South && (point.Latitude < tile.North || point.Latitude == _north && tile.North == _north));
+        && point.Latitude >= tile.South && (point.Latitude < tile.North || point.Latitude == _north && tile.North == _north);
 
     public void RequireSource(ElevationSource? actual, string directory)
     {

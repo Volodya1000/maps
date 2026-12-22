@@ -31,6 +31,19 @@ internal sealed class RouteAlternativeBuilder(
     /// <returns>A length-limit error, or null for an accepted path or a suppressed duplicate corridor.</returns>
     public PlanningException? Add(IReadOnlyList<Coordinate> route, CostProfile profile, CancellationToken ct)
     {
+        RouteAlternative? alternative = Measure(route, profile, ct, out PlanningException? rejection);
+        if (alternative is not null)
+        {
+            result.Add(alternative);
+        }
+        return rejection;
+    }
+
+    /// <summary>Trials can hit an obstacle. Reject just the trial, without granting new crossing permissions.</summary>
+    internal RouteAlternative? Measure(IReadOnlyList<Coordinate> route, CostProfile profile,
+        CancellationToken ct, out PlanningException? rejection, bool trial = false)
+    {
+        rejection = null;
         if (route.Count < 2)
         {
             throw new PlanningException("Все точки совпадают. Установите разные точки.");
@@ -53,8 +66,14 @@ internal sealed class RouteAlternativeBuilder(
             int lastContextVertex = Math.Min(route.Count - 1, i + 1);
             LineString routeContext = new(Enumerable.Range(firstContextVertex, lastContextVertex - firstContextVertex + 1)
                 .Select(index => route[index]).ToArray());
-            EdgeEvaluation edge = evaluator.Evaluate(route[i - 1], route[i], routeContext)
-                ?? throw new PlanningException("Маршрут не прошёл проверку препятствий.");
+            if (evaluator.Evaluate(route[i - 1], route[i], routeContext) is not { } edge)
+            {
+                if (trial)
+                {
+                    return null;
+                }
+                throw new PlanningException("Маршрут не прошёл проверку препятствий.");
+            }
             length += edge.Length;
             forest += Math.Min(edge.Length, edge.Forest + edge.OpenCanopyForest + edge.DenseForest);
             denseForest += edge.DenseForest;
@@ -81,7 +100,7 @@ internal sealed class RouteAlternativeBuilder(
 
         if (length > options.MaxRouteLengthMetres)
         {
-            PlanningException error = new(
+            rejection = new(
                 $"Маршрут длиной {length:F0} м превышает заданный максимум "
                 + $"{options.MaxRouteLengthMetres:F0} м.",
                 PlanningErrorReason.RouteLengthLimitExceeded)
@@ -89,7 +108,7 @@ internal sealed class RouteAlternativeBuilder(
                 ActualRouteLengthMetres = length,
                 MaximumRouteLengthMetres = options.MaxRouteLengthMetres
             };
-            return error;
+            return null;
         }
 
         // A nearby aerial candidate and a ground crossing are meaningful choices,
@@ -132,8 +151,7 @@ internal sealed class RouteAlternativeBuilder(
                 evaluator.ConceptualCrossings);
         alternative.ValidateConceptualCrossings();
         ct.ThrowIfCancellationRequested();
-        result.Add(alternative);
-        return null;
+        return alternative;
     }
 
     /// <summary>Returns stable alternatives, or the most specific diagnostic with every profile failure attached.</summary>

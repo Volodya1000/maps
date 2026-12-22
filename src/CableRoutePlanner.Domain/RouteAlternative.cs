@@ -151,7 +151,7 @@ public sealed record RouteAlternative(
         return Math.Abs(errorDegrees) <= InterpolationToleranceDegrees ? fraction : double.NaN;
     }
 
-    private bool IsElevationCableLengthApplicable() =>
+    public bool IsElevationCableLengthApplicable() =>
         Metrics is { ApprovedWaterCrossings: 0, PotentialBridgeCrossings: 0, PotentialGasPipelineCrossings: 0 }
         && TransitionPoints is not { Count: > 0 }
         && GasPipelineCandidateIds is not { Count: > 0 }

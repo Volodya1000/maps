@@ -38,16 +38,17 @@ public sealed class TiledElevationProvider : IElevationProvider
         }
 
         Dictionary<ElevationTileCatalog.Tile, List<int>> groups = [];
+        ElevationTileCatalog.Tile? owner = null;
         for (int index = 0; index < points.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ElevationTileCatalog.Tile? tile = catalog.Find(points[index]);
-            if (tile is not null)
+            owner = catalog.Find(points[index], owner);
+            if (owner is not null)
             {
-                if (!groups.TryGetValue(tile, out List<int>? indices))
+                if (!groups.TryGetValue(owner, out List<int>? indices))
                 {
                     indices = [];
-                    groups.Add(tile, indices);
+                    groups.Add(owner, indices);
                 }
                 indices.Add(index);
             }
