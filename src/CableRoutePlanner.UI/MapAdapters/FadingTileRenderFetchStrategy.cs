@@ -4,6 +4,7 @@ using CableRoutePlanner.Application;
 using Mapsui;
 using Mapsui.Layers;
 using Mapsui.Styles;
+using Mapsui.Tiling.Extensions;
 using Mapsui.Tiling.Rendering;
 
 namespace CableRoutePlanner.UI.MapAdapters;
@@ -14,24 +15,24 @@ public sealed class FadingTileRenderFetchStrategy(TimeProvider? clock = null)
     public static TimeSpan TransitionDuration { get; } = TimeSpan.FromMilliseconds(200);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Dictionary<TileIndex, TileState> _states = [];
-    private readonly HashSet<TileIndex> _coveredByChildren = [];
     private double _lastUnitsPerPixel = double.PositiveInfinity;
+    private bool _zoomingOut;
     private bool _disposed;
     private long? _animationStarted;
     public bool IsAnimating => !_disposed && _animationStarted is { } started
         && _clock.GetElapsedTime(started) < TransitionDuration;
+    internal bool HasPreview { get; set; }
     internal bool HasCanopyPreview { get; set; }
     internal bool UseCanopyPreview { get; private set; }
     internal bool HasOpaqueExactCoverage { get; private set; }
+    internal Viewport? Camera { get; set; }
 
     private sealed class TileState(RasterFeature original)
     {
         public RasterFeature Original { get; } = original;
         public RasterStyle Style { get; } = new();
         public RasterFeature Display { get; } = new(original.Raster);
-        public long Started { get; set; }
-        public bool DetailWasShown { get; set; }
-        public bool CanFade { get; set; }
+        public bool WasShown { get; set; }
     }
 
     public IList<IFeature> Get(MRect extent, double resolution, ITileSchema schema, ITileCache<IFeature?> memoryCache)
@@ -52,137 +53,115 @@ public sealed class FadingTileRenderFetchStrategy(TimeProvider? clock = null)
                 _states.Remove(key);
             }
         }
+
         int level = BruTile.Utilities.GetNearestLevel(schema.Resolutions, resolution);
         double units = schema.Resolutions[level].UnitsPerPixel;
-        // An unmeasured parent would hide the precoloured overview until its children arrive.
         UseCanopyPreview = HasCanopyPreview && units <= CanopyBlock.DisplayMaxResolution;
-        KeyValuePair<int, Resolution>[] coarser = schema.Resolutions.Where(pair => pair.Value.UnitsPerPixel > units
+        if (units != _lastUnitsPerPixel)
+        {
+            _zoomingOut = units > _lastUnitsPerPixel;
+            _animationStarted = null;
+            _lastUnitsPerPixel = units;
+        }
+
+        Extent area = new(extent.MinX, extent.MinY, extent.MaxX, extent.MaxY);
+        List<TileState> exact = ReadLevel(level, out bool complete);
+        HasOpaqueExactCoverage = complete;
+        if (complete && (_zoomingOut || (_animationStarted is null && exact.Any(tile => tile.WasShown))))
+        {
+            _animationStarted = null;
+            return ShowTiles(exact);
+        }
+
+        // A fallback must cover the whole visible frame at one adjacent zoom.
+        // Never stretch a distant ancestor or paste fragments of a previous zoom.
+        int? parentLevel = schema.Resolutions.Where(pair => pair.Value.UnitsPerPixel > units
             && (!UseCanopyPreview || pair.Value.UnitsPerPixel <= CanopyBlock.DisplayMaxResolution))
-            .OrderBy(pair => pair.Value.UnitsPerPixel).ToArray();
-        var selected = new Dictionary<TileIndex, TileState>();
-        List<TileInfo> missing = [];
+            .OrderBy(pair => pair.Value.UnitsPerPixel).Select(pair => (int?)pair.Key).FirstOrDefault();
+        List<TileState> parent = ReadLevel(parentLevel, out bool parentComplete);
+        if (complete)
+        {
+            return ShowDetail(exact, parentComplete ? parent : []);
+        }
+
         _animationStarted = null;
-        foreach (TileInfo tile in schema.GetTileInfos(new Extent(extent.MinX, extent.MinY, extent.MaxX, extent.MaxY), level))
-        {
-            if (memoryCache.Find(tile.Index) is not RasterFeature current)
-            {
-                missing.Add(tile);
-                if (FindParent(tile, units, schema, memoryCache, coarser) is { } fallback)
-                {
-                    TileState state = State(fallback.Index, fallback.Feature);
-                    state.Style.Opacity = 1;
-                    selected[fallback.Index] = state;
-                }
-                continue;
-            }
-            TileState detail = State(tile.Index, current);
-            (TileIndex Index, RasterFeature Feature)? parent = null;
-            if (!detail.DetailWasShown)
-            {
-                detail.Started = _clock.GetTimestamp();
-                detail.DetailWasShown = true;
-                parent = FindParent(tile, units, schema, memoryCache, coarser);
-                detail.CanFade = parent.HasValue;
-            }
-            // Zooming out or replacing visible children must not briefly reveal a
-            // coarser ancestor underneath the area we have already drawn.
-            if (units > _lastUnitsPerPixel || _coveredByChildren.Contains(tile.Index))
-            {
-                detail.CanFade = false;
-            }
-            double progress = _clock.GetElapsedTime(detail.Started).TotalMilliseconds / TransitionDuration.TotalMilliseconds;
-            detail.Style.Opacity = 1;
-            if (detail.CanFade && progress < 1)
-            {
-                parent ??= FindParent(tile, units, schema, memoryCache, coarser);
-                if (parent is { } backdrop)
-                {
-                    TileState state = State(backdrop.Index, backdrop.Feature);
-                    state.Style.Opacity = 1;
-                    selected[backdrop.Index] = state;
-                    detail.Style.Opacity = (float)Math.Clamp(progress, 0, 1);
-                    _animationStarted = _animationStarted is { } latest ? Math.Max(latest, detail.Started) : detail.Started;
-                }
-                else
-                {
-                    detail.CanFade = false;
-                }
-            }
-            selected[tile.Index] = detail;
-        }
-        _coveredByChildren.Clear();
-        _lastUnitsPerPixel = units;
-        HasOpaqueExactCoverage = selected.Count > 0 && missing.Count == 0 && _animationStarted is null;
-        if (missing.Count > 0)
-        {
-            AddCachedChildren(missing, units, schema, memoryCache, selected);
-        }
-        return selected.OrderByDescending(pair => schema.Resolutions[pair.Key.Level].UnitsPerPixel)
-            .Select(pair => (IFeature)pair.Value.Display).ToArray();
-    }
-
-    private void AddCachedChildren(List<TileInfo> missing, double units, ITileSchema schema,
-        ITileCache<IFeature?> cache, Dictionary<TileIndex, TileState> selected)
-    {
-        int? nextLevel = schema.Resolutions.Where(pair => pair.Value.UnitsPerPixel < units)
+        int? childLevel = schema.Resolutions.Where(pair => pair.Value.UnitsPerPixel < units)
             .OrderByDescending(pair => pair.Value.UnitsPerPixel).Select(pair => (int?)pair.Key).FirstOrDefault();
-        if (nextLevel is not { } childLevel)
+        List<TileState> children = ReadLevel(childLevel, out bool childrenComplete);
+        if (childrenComplete || parentComplete)
         {
-            return;
+            return ShowTiles(childrenComplete ? children : parent);
         }
 
-        // Probe just the four immediate children per missing tile. For a zoom
-        // across several levels, inspect only previously rendered, resident tiles.
-        // Enumerating every possible descendant would grow as 4^levels.
-        Dictionary<TileIndex, TileIndex> holes = [];
-        foreach (TileInfo tile in missing)
+        // Older packages have no georeferenced overview. Retain available data
+        // at a single level there instead of blanking the entire screen.
+        if (HasPreview)
         {
-            foreach (TileInfo child in schema.GetTileInfos(tile.Extent, childLevel))
+            return [];
+        }
+        return ShowTiles(exact.Count > 0 ? exact : parent.Count > 0 ? parent : children);
+
+        List<TileState> ReadLevel(int? candidate, out bool covered)
+        {
+            List<TileState> tiles = [];
+            covered = false;
+            if (candidate is not { } index)
             {
-                if (cache.Find(child.Index) is RasterFeature cached)
+                return tiles;
+            }
+            bool missing = false;
+            foreach (TileInfo tile in schema.GetTileInfos(area, index))
+            {
+                if (Camera is { Rotation: not 0 } && !OfflineRasterLayer.OnScreen(tile.Extent.ToMRect(), Camera))
                 {
-                    ShowChild(tile.Index, child.Index, State(child.Index, cached), selected);
+                    continue;
+                }
+                if (memoryCache.Find(tile.Index) is RasterFeature feature)
+                {
+                    tiles.Add(State(tile.Index, feature));
+                }
+                else if (HasPreview)
+                {
+                    // A partial level cannot replace the preview. In particular,
+                    // avoid probing all four children of every tile on a miss.
+                    return [];
                 }
                 else
                 {
-                    holes[child.Index] = tile.Index;
+                    missing = true;
                 }
             }
-        }
-        if (holes.Count == 0)
-        {
-            return;
-        }
-        double childUnits = schema.Resolutions[childLevel].UnitsPerPixel;
-        List<MRect> covered = [];
-        foreach ((TileIndex index, TileState state) in _states.Where(item => schema.Resolutions[item.Key.Level].UnitsPerPixel < childUnits)
-            .OrderByDescending(item => schema.Resolutions[item.Key.Level].UnitsPerPixel))
-        {
-            MRect bounds = state.Original.Extent!;
-            MPoint center = bounds.Centroid;
-            if (covered.Any(area => area.Contains(center)))
-            {
-                continue;
-            }
-            var point = new Extent(center.X, center.Y, center.X, center.Y);
-            foreach (TileInfo child in schema.GetTileInfos(point, childLevel))
-            {
-                if (holes.TryGetValue(child.Index, out TileIndex target))
-                {
-                    ShowChild(target, index, state, selected);
-                    covered.Add(bounds);
-                }
-            }
+            covered = !missing && tiles.Count > 0;
+            return tiles;
         }
     }
 
-    private void ShowChild(TileIndex target, TileIndex child, TileState state, Dictionary<TileIndex, TileState> selected)
+    private List<IFeature> ShowDetail(List<TileState> exact, List<TileState> parent)
     {
-        state.DetailWasShown = true;
-        state.CanFade = false;
-        state.Style.Opacity = 1;
-        selected[child] = state;
-        _coveredByChildren.Add(target);
+        if (parent.Count > 0)
+        {
+            _animationStarted ??= _clock.GetTimestamp();
+            double progress = _clock.GetElapsedTime(_animationStarted.Value).TotalMilliseconds / TransitionDuration.TotalMilliseconds;
+            if (progress < 1)
+            {
+                HasOpaqueExactCoverage = false;
+                return [.. ShowTiles(parent), .. ShowTiles(exact, (float)progress)];
+            }
+        }
+        _animationStarted = null;
+        return ShowTiles(exact);
+    }
+
+    private static List<IFeature> ShowTiles(List<TileState> tiles, float opacity = 1)
+    {
+        List<IFeature> result = new(tiles.Count);
+        foreach (TileState tile in tiles)
+        {
+            tile.Style.Opacity = opacity;
+            tile.WasShown = true;
+            result.Add(tile.Display);
+        }
+        return result;
     }
 
     private TileState State(TileIndex index, RasterFeature feature)
@@ -196,23 +175,6 @@ public sealed class FadingTileRenderFetchStrategy(TimeProvider? clock = null)
         return state;
     }
 
-    private static (TileIndex Index, RasterFeature Feature)? FindParent(TileInfo tile, double units,
-        ITileSchema schema, ITileCache<IFeature?> cache, IEnumerable<KeyValuePair<int, Resolution>> parentLevels)
-    {
-        var point = new Extent(tile.Extent.CenterX, tile.Extent.CenterY, tile.Extent.CenterX + units, tile.Extent.CenterY + units);
-        foreach (KeyValuePair<int, Resolution> coarser in parentLevels)
-        {
-            foreach (TileInfo parent in schema.GetTileInfos(point, coarser.Key))
-            {
-                if (cache.Find(parent.Index) is RasterFeature feature)
-                {
-                    return (parent.Index, feature);
-                }
-            }
-        }
-        return null;
-    }
-
     public void Dispose()
     {
         _disposed = true;
@@ -221,7 +183,6 @@ public sealed class FadingTileRenderFetchStrategy(TimeProvider? clock = null)
             RasterStyleImages.Release(state.Style);
         }
         _states.Clear();
-        _coveredByChildren.Clear();
         _animationStarted = null;
     }
 }
