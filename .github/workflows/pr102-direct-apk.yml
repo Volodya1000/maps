@@ -1,0 +1,36 @@
+name: PR 102 direct APK download
+on:
+  push:
+    branches: [build/pr102-direct-apk]
+    paths: [.github/workflows/pr102-direct-apk.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  direct-apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify the successful PR 102 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run view 50972233873 --json headSha,status,conclusion |
+            jq -e '.headSha == "bf9938c2d7c1f358781d63de3ee1ddf3a7c32b09" and .status == "completed" and .conclusion == "success"'
+      - uses: actions/download-artifact@v8
+        with:
+          name: full-belarus-apk
+          github-token: ${{ github.token }}
+          run-id: 50972233873
+          path: apk
+      - name: Verify the exact APK that passed Android installation and startup
+        run: |
+          echo 'f90593363ce32c7d6780afb6e9f28c02aa3e4c3e590406c650d104263a33189f  apk/CableRoutePlanner-0.3.0-Belarus.apk' | sha256sum --check --strict
+      - uses: actions/upload-artifact@v7
+        with:
+          path: apk/CableRoutePlanner-0.3.0-Belarus.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
