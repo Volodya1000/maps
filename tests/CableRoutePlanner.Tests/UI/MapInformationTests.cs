@@ -232,6 +232,14 @@ public sealed class MapInformationTests
         Avalonia.Controls.Primitives.ToggleButton mode = overlay.FindControl<Avalonia.Controls.Primitives.ToggleButton>("AddPointMode")!;
         Assert.Equal(search.Bounds.Height, mode.Bounds.Height);
         Assert.Equal(search.TranslatePoint(default, window)!.Value.X, mode.TranslatePoint(default, window)!.Value.X);
+        if (OperatingSystem.IsWindows())
+        {
+            double searchTop = search.TranslatePoint(default, overlay)!.Value.Y;
+            double modeTop = mode.TranslatePoint(default, overlay)!.Value.Y;
+            Assert.InRange(searchTop, 0, 16);
+            Assert.InRange(modeTop - (searchTop + search.Bounds.Height), 0, 12);
+        }
+
         Point modePoint = mode.TranslatePoint(new Point(mode.Bounds.Width / 2, mode.Bounds.Height / 2), window)!.Value;
         Point mapPoint = panel.TranslatePoint(new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2), window)!.Value;
         Click(window, modePoint);

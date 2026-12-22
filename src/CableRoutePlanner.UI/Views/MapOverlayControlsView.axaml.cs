@@ -64,11 +64,14 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
     private void AdaptLayout()
     {
         bool compact = _isAndroid || Bounds.Width < 600;
+        bool windows = !_isAndroid && OperatingSystem.IsWindows();
+        bool toolbarAtTop = compact || windows;
         Classes.Set("compact", compact);
+        Classes.Set("windows", windows);
         PlaceSearch.SetCompact(compact);
         PlaceSearch.MaxHeight = Bounds.Height * 0.4;
-        Grid.SetRow(SearchSlot, compact ? 0 : 1);
-        Grid.SetRow(PointToolbar, compact ? 1 : 2);
+        Grid.SetRow(SearchSlot, toolbarAtTop ? 0 : 1);
+        Grid.SetRow(PointToolbar, toolbarAtTop ? 1 : 2);
         SearchSlot.Margin = compact ? new Thickness(8, 8, 6, 0) : new Thickness(14, 8, 14, 0);
         InformationSlot.Margin = compact ? new Thickness(64, 0, 64, 0) : default;
         PointToolbar.Margin = compact ? new Thickness(8, 6, 0, 0) : new Thickness(14, 6, 0, 0);
