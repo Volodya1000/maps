@@ -20,7 +20,8 @@ public static class InfrastructureServiceCollectionExtensions
             provider.GetRequiredService<IGeodataRepository>(),
             provider.GetRequiredService<IGridGenerator>(),
             provider.GetRequiredService<IGridPathfinder>(),
-            provider.GetRequiredService<ILogger<GridRoutePlanner>>()));
+            provider.GetRequiredService<ILogger<GridRoutePlanner>>(),
+            provider.GetService<IElevationProvider>()));
         return services;
     }
 }

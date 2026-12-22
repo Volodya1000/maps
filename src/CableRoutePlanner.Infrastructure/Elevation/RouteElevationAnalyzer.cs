@@ -24,15 +24,43 @@ internal sealed class RouteElevationAnalyzer(IElevationProvider provider) : IRou
             return route.WithElevationSamples(source, [], horizontalLength);
         }
 
-        GeoCoordinate[] coordinates = stations.Select(station => station.Coordinate).ToArray();
+        RouteElevationSample[][] paths = await ReadSamplesAsync([stations], source, cancellationToken).ConfigureAwait(false);
+        RouteAlternative enriched = route.WithElevationSamples(source, paths[0], stations[^1].DistanceMetres);
+        cancellationToken.ThrowIfCancellationRequested();
+        return enriched;
+    }
+
+    // Each DEM read verifies a SQLite snapshot. Share it, but never smooth across paths.
+    internal async Task<RouteElevationSample[][]> ReadSamplesAsync(
+        IReadOnlyList<List<(GeoCoordinate Coordinate, double DistanceMetres)>> paths,
+        ElevationSource source, CancellationToken cancellationToken)
+    {
+        GeoCoordinate[] coordinates = paths.SelectMany(path => path.Select(station => station.Coordinate)).ToArray();
         IReadOnlyList<double?> heights = await provider.ReadAsync(coordinates, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (heights.Count != stations.Count)
+        if (heights.Count != coordinates.Length)
         {
             throw new InvalidOperationException(
-                $"DEM вернула {heights.Count} высот для {stations.Count} точек маршрута.");
+                $"DEM вернула {heights.Count} высот для {coordinates.Length} точек маршрута.");
         }
 
+        RouteElevationSample[][] result = new RouteElevationSample[paths.Count][];
+        double?[] values = heights as double?[] ?? heights.ToArray();
+        int offset = 0;
+        for (int i = 0; i < paths.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int count = paths[i].Count;
+            ArraySegment<double?> slice = new(values, offset, count);
+            result[i] = CreateSamples(paths[i], slice, source, cancellationToken);
+            offset += count;
+        }
+        return result;
+    }
+
+    private static RouteElevationSample[] CreateSamples(List<(GeoCoordinate Coordinate, double DistanceMetres)> stations,
+        IReadOnlyList<double?> heights, ElevationSource source, CancellationToken cancellationToken)
+    {
         double?[] grades = CalculateGrades(stations, heights, source.ResolutionMetres, cancellationToken);
         RouteElevationSample[] samples = new RouteElevationSample[stations.Count];
         for (int index = 0; index < samples.Length; index++)
@@ -42,16 +70,14 @@ internal sealed class RouteElevationAnalyzer(IElevationProvider provider) : IRou
             samples[index] = new(coordinate, distance, heights[index], grades[index]);
         }
 
-        RouteAlternative enriched = route.WithElevationSamples(source, samples, stations[^1].DistanceMetres);
-        cancellationToken.ThrowIfCancellationRequested();
-        return enriched;
+        return samples;
     }
 
-    private static List<(GeoCoordinate Coordinate, double DistanceMetres)>? BuildStations(
-        IReadOnlyList<GeoCoordinate> geometry, double resolutionMetres, CancellationToken cancellationToken)
+    internal static List<(GeoCoordinate Coordinate, double DistanceMetres)>? BuildStations(
+        IReadOnlyList<GeoCoordinate> geometry, double resolutionMetres, CancellationToken cancellationToken, int limit = MaximumSamples)
     {
         double interval = Math.Min(MaximumSamplingIntervalMetres, resolutionMetres / 2);
-        if (interval <= 0 || geometry.Count == 0 || geometry.Count > MaximumSamples)
+        if (interval <= 0 || geometry.Count == 0 || geometry.Count > limit)
         {
             return null;
         }
@@ -63,7 +89,7 @@ internal sealed class RouteElevationAnalyzer(IElevationProvider provider) : IRou
             GeoCoordinate start = geometry[index - 1];
             GeoCoordinate end = geometry[index];
             double requiredIntervals = Math.Ceiling(Wgs84Polyline.SegmentLengthUpperBound(start, end) / interval);
-            if (requiredIntervals > MaximumSamples - stations.Count)
+            if (requiredIntervals > limit - stations.Count)
             {
                 return null;
             }

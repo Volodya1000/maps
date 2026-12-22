@@ -118,7 +118,10 @@ public static class RouteMetricsFormatter
             return label;
         }
         double difference = Math.Round(length) - Math.Round(minimum);
-        return difference > 0 ? $"{label} (+{difference:N0} м)" : label + " · минимум";
+        string comparison = difference > 0 ? $"{label} (+{difference:N0} м)" : label + " · минимум";
+        return route.ElevationProfile is { IsCableLengthApplicable: true, AscentMetres: { } up, DescentMetres: { } down }
+            ? $"{comparison}\nПодъём {up:N1} м · спуск {down:N1} м"
+            : comparison;
     }
 
     private static void AddLengthLines(List<string> lines, RouteAlternative route)

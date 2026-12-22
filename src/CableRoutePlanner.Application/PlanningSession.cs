@@ -135,7 +135,10 @@ public sealed class PlanningSession(
         RouteAlternative[] enriched = new RouteAlternative[result.Count];
         for (int index = 0; index < enriched.Length; index++)
         {
-            enriched[index] = await elevationAnalyzer.AnalyzeAsync(result[index], cancellationToken).ConfigureAwait(false);
+            // Terrain comparisons may already have sampled the final geometry in this calculation.
+            enriched[index] = result[index].ElevationProfile is null
+                ? await elevationAnalyzer.AnalyzeAsync(result[index], cancellationToken).ConfigureAwait(false)
+                : result[index];
             EnsureCurrentCalculation(revision, cancellationToken);
         }
 

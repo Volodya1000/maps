@@ -1,7 +1,6 @@
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using CableRoutePlanner.Infrastructure.Geography;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
@@ -18,7 +17,8 @@ public sealed class GridRoutePlanner(
     IGeodataRepository data,
     IGridGenerator gridGenerator,
     IGridPathfinder pathfinder,
-    ILogger<GridRoutePlanner> logger) : IRoutePlanner
+    ILogger<GridRoutePlanner> logger,
+    IElevationProvider? elevation = null) : IRoutePlanner
 {
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private readonly record struct SearchMargins(double LatitudeDegrees, double LongitudeDegrees);
@@ -123,7 +123,7 @@ public sealed class GridRoutePlanner(
                 try
                 {
                     IReadOnlyList<RouteAlternative> routes = await Task.Run<IReadOnlyList<RouteAlternative>>(
-                        () => Calculate(points, bounds, area, search, calculationId, cancellationToken), cancellationToken);
+                        () => CalculateAsync(points, bounds, area, search, calculationId, cancellationToken), cancellationToken);
                     RoutingLog.RoutesCompletedLog(logger, routes.Count, points.Count, calculationTimer.ElapsedMilliseconds);
                     return routes;
                 }
@@ -193,7 +193,7 @@ public sealed class GridRoutePlanner(
         return new(latitudeDegrees, longitudeDegrees);
     }
 
-    private ReadOnlyCollection<RouteAlternative> Calculate(
+    private async Task<IReadOnlyList<RouteAlternative>> CalculateAsync(
         IReadOnlyList<GeoCoordinate> points,
         GeoBounds bounds,
         PreparedRoutingArea area,
@@ -205,8 +205,8 @@ public sealed class GridRoutePlanner(
         LocalProjection projection = area.Projection;
         TerrainEvaluator evaluator = new(area.Terrain, preferGas: options.PreferOverheadGasCrossings, allowUnderpasses: options.AllowExperimentalPedestrianUnderpasses);
         Coordinate maximum = projection.Forward(new GeoCoordinate(bounds.North, bounds.East));
-        RouteGeometryPostProcessor postProcessor = new(evaluator, area.Terrain,
-            new Envelope(projection.Forward(new GeoCoordinate(bounds.South, bounds.West)), maximum));
+        Envelope window = new(projection.Forward(new GeoCoordinate(bounds.South, bounds.West)), maximum);
+        RouteGeometryPostProcessor postProcessor = new(evaluator, area.Terrain, window);
         GridMesh mesh = gridGenerator.Generate(bounds, options, projection);
         mesh = mesh with
         {
@@ -254,7 +254,12 @@ public sealed class GridRoutePlanner(
             }
         }
 
-        ReadOnlyCollection<RouteAlternative> result = alternatives.Complete();
+        IReadOnlyList<RouteAlternative> result = alternatives.Complete();
+        if (elevation?.Source is { } source)
+        {
+            result = await ElevationDetourSearch.AppendAsync(result, projection, window, alternatives,
+                elevation, source, points, ct).ConfigureAwait(false);
+        }
         RoutingLog.SearchCompletedLog(logger, result.Count, mesh.Nodes.Length, geometryBuilder.Edges.EvaluationCount);
         return result;
     }

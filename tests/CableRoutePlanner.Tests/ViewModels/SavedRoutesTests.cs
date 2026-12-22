@@ -46,6 +46,8 @@ public sealed class SavedRoutesTests : ReactiveTestScope
         Assert.Equal(RouteMetricsFormatter.Format(expected.Alternatives[1], expected.Options), restored.MetricsText);
         Assert.Equal(275, restored.SelectedRoute.Metrics.CableLengthMetres(saved.Options.ReserveFraction), 8);
         Assert.Equal(expected.Alternatives[1].ElevationProfile!.Source, restored.Elevation!.Profile!.Source);
+        Assert.Contains($"Подъём {120:N1} м · спуск {0:N1} м", restored.RouteChoices[1].LengthText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Подъём", restored.RouteChoices[0].LengthText, StringComparison.Ordinal);
         Assert.Null(restored.ViewportState);
         await restored.ChooseRoute.Execute(expected.Alternatives[0].Id).ToTask();
         Assert.Equal(expected.Alternatives[0].Id, restored.SelectedRoute!.Id);

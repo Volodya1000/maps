@@ -18,6 +18,13 @@ static ServiceProvider CreateServices(string dataDirectory, string settingsPath)
     return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 }
 
+if (args.Length == 3 && args[0] == "--demo-routes")
+{
+    using ServiceProvider provider = CreateServices(args[1], Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
+    return await CableRoutePlanner.Verify.DemoRoutes.RunAsync(
+        provider.GetRequiredService<IGeodataRepository>(), provider.GetRequiredService<IPlanningSession>(), args[2]);
+}
+
 if (args.Length == 4 && args[0] == "--benchmark-startup")
 {
     await CableRoutePlanner.Verify.StartupBenchmark.RunAsync(args[1], args[2], args[3]);
