@@ -155,6 +155,40 @@ public sealed class ElevationDetourTests
             planner.PlanAsync([Start, Finish], new(), cancellation.Token));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LongRouteAvoidsOppositeReliefOnBothSidesOfMandatoryPoint(bool intermediate)
+    {
+        GeoCoordinate start = TestData.P(25, 250);
+        GeoCoordinate middle = TestData.P(2425, 250);
+        GeoCoordinate finish = TestData.P(4825, 250);
+        GeoCoordinate peak = TestData.P(325, 250);
+        GeoCoordinate dip = TestData.P(2725, 250);
+        MemoryData data = new() { Info = new("long", new(27, 54, 27.08, 54.006), "Test", true, "Synthetic") };
+        Surface dem = new(p => Math.Max(0, 35 - p.DistanceTo(peak) / 2)
+            - Math.Max(0, 35 - p.DistanceTo(dip) / 2));
+        using ServiceProvider services = CreateServices(dem, data);
+        IRoutePlanner planner = services.GetRequiredService<IRoutePlanner>();
+        GeoCoordinate[] points = intermediate ? [start, middle, finish] : [start, finish];
+        IReadOnlyList<RouteAlternative> routes = await planner.PlanAsync(points, new(), default);
+
+        Assert.Equal(2, routes.Count);
+        Assert.Equal(points, routes[0].Geometry);
+        Assert.True(routes[0].Metrics.LengthMetres > 4700);
+        Assert.True(routes[0].ElevationProfile!.AscentMetres > 60);
+        Assert.Equal(start, routes[1].Geometry[0]);
+        Assert.Equal(finish, routes[1].Geometry[^1]);
+        if (intermediate)
+        {
+            Assert.Contains(middle, routes[1].Geometry);
+        }
+        Assert.True(routes[1].ElevationProfile!.AscentMetres < 15);
+        Assert.True(routes[1].ElevationProfile!.DescentMetres < 15);
+        RouteAlternative independent = await new RouteElevationAnalyzer(dem).AnalyzeAsync(routes[1], default);
+        Assert.Equal(independent.ElevationProfile!.Samples, routes[1].ElevationProfile!.Samples);
+    }
+
     private static double? Hill(GeoCoordinate point) => Math.Max(0, 20 - point.DistanceTo(Centre) / 3);
 
     private static double Peak(RouteElevationProfile profile) =>

@@ -15,7 +15,7 @@ public static class ElevationDetourPolicy
         && candidate.Metrics.RoadCrossings <= baseline.Metrics.RoadCrossings
         && candidate.Metrics.RailwayCrossings <= baseline.Metrics.RailwayCrossings;
 
-    public static bool Improves(RouteElevationProfile baseline, RouteElevationProfile candidate)
+    public static bool Improves(RouteElevationProfile baseline, RouteElevationProfile candidate, bool combined = false)
     {
         if (!baseline.HasCompleteCoverage || !candidate.HasCompleteCoverage
             || !baseline.IsCableLengthApplicable || !candidate.IsCableLengthApplicable
@@ -27,7 +27,7 @@ public static class ElevationDetourPolicy
 
         double original = Variation(baseline);
         double saving = original - Variation(candidate);
-        return saving >= Math.Max(MinimumSavingMetres, MinimumSavingFraction * original)
+        return saving >= MinimumSavingMetres && (combined || saving >= MinimumSavingFraction * original)
             && PeakGrade(candidate) <= PeakGrade(baseline);
     }
 

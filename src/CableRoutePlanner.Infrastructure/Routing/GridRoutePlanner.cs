@@ -255,10 +255,10 @@ public sealed class GridRoutePlanner(
         }
 
         IReadOnlyList<RouteAlternative> result = alternatives.Complete();
-        if (points.Count == 2 && elevation?.Source is { } source)
+        if (elevation?.Source is { } source)
         {
             result = await ElevationDetourSearch.AppendAsync(result, projection, window, alternatives,
-                elevation, source, ct).ConfigureAwait(false);
+                elevation, source, points, ct).ConfigureAwait(false);
         }
         RoutingLog.SearchCompletedLog(logger, result.Count, mesh.Nodes.Length, geometryBuilder.Edges.EvaluationCount);
         return result;

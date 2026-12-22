@@ -41,7 +41,7 @@ internal sealed class RouteAlternativeBuilder(
 
     /// <summary>Trials can hit an obstacle. Reject just the trial, without granting new crossing permissions.</summary>
     internal RouteAlternative? Measure(IReadOnlyList<Coordinate> route, CostProfile profile,
-        CancellationToken ct, out PlanningException? rejection, bool trial = false)
+        CancellationToken ct, out PlanningException? rejection, bool trial = false, RouteAlternative? locallyDistinctFrom = null)
     {
         rejection = null;
         if (route.Count < 2)
@@ -113,7 +113,7 @@ internal sealed class RouteAlternativeBuilder(
 
         // A nearby aerial candidate and a ground crossing are meaningful choices,
         // even when their lines occupy almost the same map corridor.
-        if (result.Any(existing => (existing.GasPipelineCandidateIds ?? [])
+        if (result.Any(existing => existing != locallyDistinctFrom && (existing.GasPipelineCandidateIds ?? [])
             .SequenceEqual(gasCandidates.OrderBy(id => id))
             && (existing.UnderpassCandidateIds ?? []).SequenceEqual(underpassCandidates.OrderBy(id => id))
             && Similar(existing.Geometry, route, projection, options.CellSizeMetres)))

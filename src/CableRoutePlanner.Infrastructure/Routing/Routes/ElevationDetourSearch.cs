@@ -9,7 +9,7 @@ namespace CableRoutePlanner.Infrastructure.Routing;
 /// <summary>Probe a bounded fan around the endpoint chord without another grid search.</summary>
 internal static class ElevationDetourSearch
 {
-    private const int MaximumStationsPerPath = 128;
+    internal const int MaximumStationsPerPath = 128;
     private const int OffsetBands = 3;
     private const double MaximumOffsetMetres = 100;
     private const double MaximumOffsetFraction = 0.25;
@@ -17,11 +17,19 @@ internal static class ElevationDetourSearch
     public static async Task<IReadOnlyList<RouteAlternative>> AppendAsync(
         IReadOnlyList<RouteAlternative> routes, LocalProjection projection, Envelope window,
         RouteAlternativeBuilder builder, IElevationProvider provider,
-        ElevationSource source, CancellationToken ct)
+        ElevationSource source, IReadOnlyList<GeoCoordinate> points, CancellationToken ct)
     {
         RouteAlternative baseline = routes.MinBy(route => route.Metrics.LengthMetres)!;
-        if (!baseline.IsElevationCableLengthApplicable()
-            || RouteElevationAnalyzer.BuildStations(baseline.Geometry, source.ResolutionMetres, ct,
+        if (!baseline.IsElevationCableLengthApplicable())
+        {
+            return routes;
+        }
+        if (points.Count > 2 || baseline.Metrics.LengthMetres > LocalElevationSearch.SectionLengthMetres)
+        {
+            LocalElevationSearch search = new(projection, window, builder, new(provider), source);
+            return await search.AppendAsync(routes, baseline, points, ct).ConfigureAwait(false);
+        }
+        if (RouteElevationAnalyzer.BuildStations(baseline.Geometry, source.ResolutionMetres, ct,
                 MaximumStationsPerPath) is not { } original)
         {
             return routes;
@@ -77,8 +85,8 @@ internal static class ElevationDetourSearch
         return result.AsReadOnly();
     }
 
-    private static IEnumerable<Coordinate[]> Candidates(Coordinate start, Coordinate end, Envelope window,
-        double resolutionMetres)
+    internal static IEnumerable<Coordinate[]> Candidates(Coordinate start, Coordinate end, Envelope window,
+        double resolutionMetres, bool compact = false)
     {
         double length = start.Distance(end);
         double limit = Math.Min(MaximumOffsetMetres, length * MaximumOffsetFraction);
@@ -101,7 +109,7 @@ internal static class ElevationDetourSearch
                     [start, At(0.15), At(0.5), end],
                     [start, At(0.5), At(0.85), end]
                 ];
-                foreach (Coordinate[] path in shapes)
+                foreach (Coordinate[] path in compact ? shapes.Take(2) : shapes)
                 {
                     if (path.All(point => window.Covers(point)))
                     {
