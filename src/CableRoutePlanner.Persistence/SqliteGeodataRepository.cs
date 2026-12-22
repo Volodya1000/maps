@@ -99,7 +99,10 @@ public sealed partial class SqliteGeodataRepository : IGeodataRepository, IMapPr
             root.GetProperty("status").GetString()!,
             root.TryGetProperty("coverage_boundary", out JsonElement boundary) && boundary.ValueKind != JsonValueKind.Null
                 ? ReadCoverage(boundary)
-                : root.GetProperty("region_id").GetString() == "belarus" ? BelarusCoverage.Value : null);
+                : root.GetProperty("region_id").GetString() == "belarus" ? BelarusCoverage.Value : null)
+        {
+            DatabaseIdentity = expectedHash
+        };
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = db,

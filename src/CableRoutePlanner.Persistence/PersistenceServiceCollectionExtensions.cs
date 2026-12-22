@@ -11,6 +11,7 @@ public static class PersistenceServiceCollectionExtensions
         string settingsPath,
         string? elevationTemporaryDirectory = null)
     {
+        services.AddSingleton<IRouteDocumentCodec, JsonRouteDocumentCodec>();
         services.AddSingleton<IGeodataRepository>(provider => new SqliteGeodataRepository(dataDirectory, provider.GetService<ICanopyForestGeometry>()));
         services.AddSingleton<IPlaceSearch>(_ => new SqlitePlaceSearch(dataDirectory));
         services.AddSingleton<IElevationProvider>(_ => File.Exists(Path.Combine(dataDirectory, "elevation", "index.json"))

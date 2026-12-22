@@ -233,7 +233,9 @@ jobs:
             --output artifacts/android-smoke/rotation &&
             python3 tools/android_map_controls_probe.py --package "$ANDROID_APPLICATION_ID"
             --apk artifacts/CableRoutePlanner-CI-Minsk.apk --revision "${{ github.sha }}"
-            --output artifacts/android-smoke/map-controls
+            --output artifacts/android-smoke/map-controls &&
+            python3 tools/android_route_files_probe.py --package "$ANDROID_APPLICATION_ID"
+            --output artifacts/android-smoke/route-files
       - uses: actions/upload-artifact@v7
         if: always()
         with:

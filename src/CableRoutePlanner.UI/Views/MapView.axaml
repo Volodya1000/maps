@@ -103,6 +103,7 @@
                     <TabItem Header="Маршрут">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="12">
+                                <local:RouteFilesView DataContext="{Binding Files}" />
                                 <Button x:Name="SaveRouteButton" Content="Сохранить маршрут" Command="{Binding BeginSaveRoute}" IsVisible="{Binding HasRoute}" />
                                 <StackPanel IsVisible="{Binding IsSavePromptOpen}" Spacing="6">
                                     <TextBox Text="{Binding RouteName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Watermark="Название (необязательно)" />

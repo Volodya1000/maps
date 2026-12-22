@@ -12,6 +12,7 @@ public sealed class SavedRoutesViewModel : ReactiveObject, IRoutableViewModel, I
 {
     private readonly ISavedRouteStore _store;
     private readonly CompositeDisposable _lifetime = new();
+    public RouteFilesViewModel Files { get; }
     public string UrlPathSegment => "Сохранённые";
     public IScreen HostScreen { get; }
     public ObservableCollection<SavedRouteRow> Routes { get; } = [];
@@ -36,6 +37,7 @@ public sealed class SavedRoutesViewModel : ReactiveObject, IRoutableViewModel, I
     {
         HostScreen = screen;
         _store = store;
+        Files = map.Files;
         Open = ReactiveCommand.Create<Guid, bool>(id =>
         {
             try

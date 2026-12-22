@@ -1,0 +1,54 @@
+<rx:ReactiveUserControl
+    x:Class="CableRoutePlanner.UI.Views.RouteFilesView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:rx="using:Avalonia.ReactiveUI"
+    xmlns:local="using:CableRoutePlanner.UI.Views"
+    xmlns:vm="using:CableRoutePlanner.ViewModels"
+    x:DataType="vm:RouteFilesViewModel"
+    x:TypeArguments="vm:RouteFilesViewModel">
+    <StackPanel Spacing="8" IsVisible="{Binding IsAvailable}">
+        <WrapPanel>
+            <Button x:Name="ImportRoutesButton" Content="Импортировать…" Command="{Binding Import}" />
+            <Button x:Name="ExportCurrentButton" Content="Экспортировать текущий…" Command="{Binding ExportCurrent}" />
+        </WrapPanel>
+        <Expander Header="Подборка и параметры экспорта" IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Один файл — один маршрут или подборка. Исходные файлы остаются без изменений." TextWrapping="Wrap" />
+                <CheckBox x:Name="IncludeRouteResults" IsChecked="{Binding IncludeResults}" Content="Включить готовые расчёты" />
+                <TextBlock Text="Без готовых расчётов сохраняются точки и настройки для повторного построения." TextWrapping="Wrap" />
+                <WrapPanel>
+                    <Button Content="Текущий в подборку" Command="{Binding AddCurrent}" />
+                    <Button Content="Добавить сохранённые" Command="{Binding AddSaved}" />
+                </WrapPanel>
+                <StackPanel IsVisible="{Binding HasEntries}" Spacing="8">
+                    <WrapPanel>
+                        <Button Content="Экспортировать выбранные…" Command="{Binding ExportSelection}" />
+                        <Button Content="Очистить подборку" Command="{Binding Clear}" />
+                    </WrapPanel>
+                    <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Entries}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RouteFileRow">
+                                    <StackPanel Spacing="6" Margin="0,0,0,16">
+                                        <CheckBox IsChecked="{Binding IsSelected}">
+                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                        </CheckBox>
+                                        <TextBlock Text="{Binding Details}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                                        <WrapPanel>
+                                            <Button Content="Открыть результат" IsVisible="{Binding HasResult}" Command="{Binding $parent[local:RouteFilesView].ViewModel.Open}" CommandParameter="{Binding}" />
+                                            <Button Content="Построить заново" Command="{Binding $parent[local:RouteFilesView].ViewModel.Rebuild}" CommandParameter="{Binding}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </StackPanel>
+        </Expander>
+        <TextBlock x:Name="RouteFileStatus" Text="{Binding Status}" TextWrapping="Wrap" />
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+    </StackPanel>
+</rx:ReactiveUserControl>

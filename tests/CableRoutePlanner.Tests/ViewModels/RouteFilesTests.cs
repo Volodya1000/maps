@@ -1,0 +1,163 @@
+using System.Reactive.Threading.Tasks;
+using CableRoutePlanner.Application;
+using CableRoutePlanner.Domain;
+using CableRoutePlanner.ViewModels;
+using Xunit;
+
+namespace CableRoutePlanner.Tests;
+
+public sealed class RouteFilesTests : ReactiveTestScope
+{
+    [Fact]
+    public async Task ImportAndCancelledPickerPreserveWorkingRouteAndPreviousCollection()
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute snapshot = SavedRouteDirectory.Snapshot();
+        directory.Store.Add(snapshot);
+        FakeFiles files = new() { Next = new([RouteDocumentEntry.FromSnapshot(snapshot, null)]) };
+        using MapViewModel map = CreateMap(files, new SavedRoutesTests.RejectPlanner(), directory);
+        Assert.True(map.OpenSavedRoute(snapshot.Id));
+        RouteAlternative selected = map.SelectedRoute!;
+        await map.Files.Import.Execute().ToTask();
+        Assert.Same(selected, map.SelectedRoute);
+        RouteFileRow row = Assert.Single(map.Files.Entries);
+        files.Next = null;
+        await map.Files.Import.Execute().ToTask();
+        Assert.Same(row, Assert.Single(map.Files.Entries));
+        Assert.Same(selected, map.SelectedRoute);
+        files.Error = new IOException("test I/O failure");
+        await map.Files.Import.Execute().ToTask();
+        Assert.Same(row, Assert.Single(map.Files.Entries));
+        Assert.Same(selected, map.SelectedRoute);
+        Assert.NotEmpty(map.Files.Status);
+        files.Error = null;
+        Waypoint[] invalid = snapshot.Points.ToArray();
+        invalid[1] = invalid[1] with { Coordinate = invalid[0].Coordinate };
+        files.Next = new([RouteDocumentEntry.FromSnapshot(snapshot, null) with { Points = invalid }]);
+        await map.Files.Import.Execute().ToTask();
+        Assert.Same(row, Assert.Single(map.Files.Entries));
+        Assert.Same(selected, map.SelectedRoute);
+    }
+
+    [Fact]
+    public async Task OpenFrozenResultDoesNotPlanAndExportNeedsNoLibrarySave()
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute snapshot = SavedRouteDirectory.ElevationSnapshot();
+        FakeFiles files = new() { Next = new([RouteDocumentEntry.FromSnapshot(snapshot, null)]) };
+        using MapViewModel map = CreateMap(files, new SavedRoutesTests.RejectPlanner(), directory);
+        await map.Files.Import.Execute().ToTask();
+        Assert.True(await map.Files.Open.Execute(Assert.Single(map.Files.Entries)).ToTask());
+        Assert.Equal(snapshot.SelectedAlternativeId, map.SelectedRoute!.Id);
+        Assert.Equal(snapshot.Points, map.Points.Select(point => new Waypoint(point.Id, point.Coordinate)));
+        await map.Files.ExportCurrent.Execute().ToTask();
+        RouteDocumentEntry actual = Assert.Single(files.Written!.Entries);
+        Assert.True(actual.HasResult);
+        Assert.Equal(snapshot.SelectedAlternativeId, actual.SelectedAlternativeId);
+        Assert.Equal(snapshot.Alternatives[1].ElevationProfile!.Samples, actual.Alternatives[1].ElevationProfile!.Samples);
+        Assert.Empty(directory.Store.List());
+    }
+
+    [Fact]
+    public async Task RebuildUsesDocumentOptionsWithoutChangingGlobalSettingsAndKeepsOriginalResult()
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute snapshot = SavedRouteDirectory.Snapshot();
+        RouteDocumentEntry entry = RouteDocumentEntry.FromSnapshot(snapshot, null) with
+        {
+            Options = snapshot.Options with { CellSizeMetres = 70, PreferOverheadGasCrossings = false },
+            Description = "Compare alternatives after rebuilding"
+        };
+        FakeFiles files = new() { Next = new([entry]) };
+        CapturingPlanner planner = new(snapshot);
+        MemorySettings settings = new();
+        using MapViewModel map = CreateMap(files, planner, directory, settings);
+        await map.Files.Import.Execute().ToTask();
+        RouteFileRow row = Assert.Single(map.Files.Entries);
+        Assert.True(await map.Files.Rebuild.Execute(row).ToTask());
+        Assert.Equal(70, planner.Options!.CellSizeMetres);
+        Assert.True(planner.Options.PreferOverheadGasCrossings);
+        Assert.Equal(TestData.Options, settings.Load());
+        Assert.Equal(entry, row.Entry);
+        Assert.NotNull(map.SelectedRoute);
+        Assert.Equal(entry.Description, map.CaptureDocumentEntry().Description);
+    }
+
+    [Fact]
+    public async Task CollectionExportIncludesOnlySelectedEntriesAndCanRemoveFrozenResults()
+    {
+        using SavedRouteDirectory directory = new();
+        RouteDocumentEntry first = RouteDocumentEntry.FromSnapshot(SavedRouteDirectory.Snapshot(), null);
+        FakeFiles files = new() { Next = new([first, first with { Name = "second" }]) };
+        using MapViewModel map = CreateMap(files, new SavedRoutesTests.RejectPlanner(), directory);
+        await map.Files.Import.Execute().ToTask();
+        map.Files.Entries[0].IsSelected = false;
+        map.Files.IncludeResults = false;
+        await map.Files.ExportSelection.Execute().ToTask();
+        RouteDocumentEntry exported = Assert.Single(files.Written!.Entries);
+        Assert.Equal("second", exported.Name);
+        Assert.False(exported.HasResult);
+        Assert.Null(exported.SelectedAlternativeId);
+        Assert.True(first.HasResult);
+    }
+
+    [Fact]
+    public async Task ClearingImportedRouteRestoresGlobalSettingsForNewRoute()
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute snapshot = SavedRouteDirectory.Snapshot();
+        FakeFiles files = new()
+        {
+            Next = new([RouteDocumentEntry.FromSnapshot(snapshot, null) with
+        {
+            Options = snapshot.Options with { CellSizeMetres = 70 }
+        }])
+        };
+        CapturingPlanner planner = new(snapshot);
+        MemorySettings settings = new();
+        using MapViewModel map = CreateMap(files, planner, directory, settings);
+        await map.Files.Import.Execute().ToTask();
+        await map.Files.Rebuild.Execute(Assert.Single(map.Files.Entries)).ToTask();
+        settings.Save(TestData.Options with { CellSizeMetres = 55 });
+        await map.ClearPoints.Execute().ToTask();
+        await map.AddPoint.Execute(snapshot.Points[0].Coordinate).ToTask();
+        await map.AddPoint.Execute(snapshot.Points[^1].Coordinate).ToTask();
+        await map.BuildRoutes.Execute().ToTask();
+        Assert.Equal(55, planner.Options!.CellSizeMetres);
+    }
+
+    private static MapViewModel CreateMap(FakeFiles files, IRoutePlanner planner,
+        SavedRouteDirectory directory, MemorySettings? settings = null)
+    {
+        MemorySettings store = settings ?? new();
+        PlanningSession session = new(planner, TestData.AllowAllValidator);
+        return new(new NavigationHost(), session, new MapAreaLoader(new MemoryData()),
+            new RouteCalculationService(session, store, () => new MemoryData().Info.Bounds), new MemoryClipboard(),
+            savedRoutes: directory.Store, routeFiles: files, settings: store);
+    }
+
+    private sealed class FakeFiles : IRouteFileService
+    {
+        public RouteDocument? Next { get; set; }
+        public RouteDocument? Written { get; private set; }
+        public IOException? Error { get; set; }
+        public Task<RouteDocument?> OpenAsync() => Error is { } error
+            ? Task.FromException<RouteDocument?>(error) : Task.FromResult(Next);
+        public Task<bool> SaveAsync(RouteDocument document)
+        {
+            Written = document;
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class CapturingPlanner(SavedRoute snapshot) : IRoutePlanner
+    {
+        public RoutingOptions? Options { get; private set; }
+        public Task<IReadOnlyList<RouteAlternative>> PlanAsync(IReadOnlyList<GeoCoordinate> points,
+            RoutingOptions options, CancellationToken cancellationToken)
+        {
+            Options = options;
+            return Task.FromResult(snapshot.Alternatives);
+        }
+    }
+}

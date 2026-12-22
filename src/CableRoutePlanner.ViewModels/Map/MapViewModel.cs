@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using System.Reflection;
 using CableRoutePlanner.Application;
 using CableRoutePlanner.Domain;
 using ReactiveUI;
@@ -91,6 +92,11 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
     private IReadOnlyList<Waypoint> _resultPoints = [];
     private long _openedVersion;
     private bool _pendingRouteOpen;
+    private readonly ISettingsStore? _settings;
+    private RoutingOptions? _documentOptions;
+    private string? _documentDescription;
+    private RouteResultOrigin? _resultOrigin;
+    public RouteFilesViewModel Files { get; }
 
     [Reactive] public string RouteName { get; set; } = "";
     [Reactive] public bool IsSavePromptOpen { get; private set; }
@@ -361,7 +367,9 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         IClipboardService clipboard,
         ITrackingViewModel? tracking = null,
         ISavedRouteStore? savedRoutes = null,
-        PlaceSearchViewModel? placeSearch = null)
+        PlaceSearchViewModel? placeSearch = null,
+        IRouteFileService? routeFiles = null,
+        ISettingsStore? settings = null)
     {
         HostScreen = screen;
         _session = session;
@@ -370,12 +378,14 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         _clipboard = clipboard;
         _tracking = tracking;
         _savedRoutes = savedRoutes;
+        _settings = settings;
         Search = (placeSearch ?? new PlaceSearchViewModel(tracking: tracking)).DisposeWith(_lifetime);
         _routeVertices = new RouteVerticesTreeViewModel().DisposeWith(_lifetime);
         _canBuild = CreateCanBuildProperty();
         InitializeCommands();
         SetupSubscriptions();
         SubscribeToTracking();
+        Files = new RouteFilesViewModel(this, routeFiles, savedRoutes).DisposeWith(_lifetime);
     }
 
     private ObservableAsPropertyHelper<bool> CreateCanBuildProperty() => this.WhenAnyValue(
@@ -417,7 +427,13 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         DeletePoint = ReactiveCommand.Create(DeleteSelectedPoint).DisposeWith(_lifetime);
         ReorderPoints = ReactiveCommand.CreateFromTask<WaypointReorder>(ReorderByIdAsync).DisposeWith(_lifetime);
         ChooseRoute = ReactiveCommand.Create<Guid>(ChooseRouteById).DisposeWith(_lifetime);
-        ClearPoints = ReactiveCommand.Create(() => Change(_session.Clear)).DisposeWith(_lifetime);
+        ClearPoints = ReactiveCommand.Create(() => Change(() =>
+        {
+            _session.Clear();
+            _documentOptions = null;
+            _documentDescription = null;
+            RouteName = "";
+        })).DisposeWith(_lifetime);
         MoveUp = ReactiveCommand.Create(() => Reorder(-1)).DisposeWith(_lifetime);
         MoveDown = ReactiveCommand.Create(() => Reorder(1)).DisposeWith(_lifetime);
         CopyCoordinates = ReactiveCommand.CreateFromTask(CopySelectedCoordinatesAsync,
@@ -773,7 +789,7 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
             RouteChoices.Clear();
             SelectedRoute = null;
             Status = "Анализ местности и поиск маршрутов…";
-            RouteCalculationResult? result = await _calculations.BuildAsync();
+            RouteCalculationResult? result = await _calculations.BuildAsync(_documentOptions);
             if (result is null || !_calculations.IsCurrent(result))
             {
                 return;
@@ -783,6 +799,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
             {
                 _resultOptions = options;
                 _resultPoints = points;
+                _resultOrigin = new(typeof(MapViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown",
+                    DataInfo.DatabaseIdentity);
                 foreach (RouteAlternative route in result.Routes)
                 {
                     Alternatives.Add(route);
@@ -843,20 +861,51 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         }
         // Read and validate everything before invalidating or replacing the working state.
         SavedRoute snapshot = _savedRoutes.Read(id);
-        snapshot.Validate();
+        OpenDocumentEntry(RouteDocumentEntry.FromSnapshot(snapshot, null), useResult: true);
+        return true;
+    }
+
+    public RouteDocumentEntry CaptureDocumentEntry()
+    {
+        IReadOnlyList<Waypoint> points = HasRoute ? _resultPoints : _session.Points.ToArray();
+        RoutingOptions options = (HasRoute ? _resultOptions : _documentOptions ?? _settings?.Load() ?? new())
+            with
+        { PreferOverheadGasCrossings = true };
+        RouteDocumentEntry entry = new(Guid.NewGuid(), RouteName, DateTimeOffset.UtcNow, points, options,
+            Alternatives.ToArray(), SelectedRoute?.Id, Description: _documentDescription, Origin: HasRoute ? _resultOrigin : null);
+        entry.Validate();
+        return entry;
+    }
+
+    public void OpenDocumentEntry(RouteDocumentEntry entry, bool useResult)
+    {
+        entry.Validate();
+        if (!useResult && entry.Points.Any(point => !DataInfo.Contains(point.Coordinate)))
+        {
+            throw new PlanningException("Точки маршрута находятся вне загруженного пакета. Откройте подходящую карту.", PlanningErrorReason.PointOutsidePackage);
+        }
+        SavedRoute snapshot = entry.ToSnapshot();
+        if (useResult)
+        {
+            snapshot.Validate();
+        }
         _calculations.Invalidate();
         _session.Restore(snapshot.Points);
         _openedVersion++;
         _resultOptions = snapshot.Options;
         _resultPoints = snapshot.Points;
+        _documentOptions = snapshot.Options with { PreferOverheadGasCrossings = true };
+        _documentDescription = entry.Description;
+        _resultOrigin = entry.Origin;
+        RouteName = snapshot.Name ?? "";
         SelectedPoint = _pointRows.Refresh(_session.Points, null);
         PointCount = Points.Count;
         Alternatives.Clear();
-        foreach (RouteAlternative route in snapshot.Alternatives)
+        foreach (RouteAlternative route in useResult ? snapshot.Alternatives : [])
         {
             Alternatives.Add(route);
         }
-        SelectedRoute = Alternatives.First(route => route.Id == snapshot.SelectedAlternativeId);
+        SelectedRoute = Alternatives.FirstOrDefault(route => route.Id == snapshot.SelectedAlternativeId);
         IsSavePromptOpen = false;
         SaveStatus = "";
         ViewportState = null;
@@ -865,8 +914,8 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         OpenedRouteVersion++;
         Status = SelectedRoute?.IsConceptual == true
             ? RouteMetricsFormatter.ConceptualCrossingLabel
-            : "Открыт сохранённый расчёт. Для прохождения выберите вариант и начните прокладку.";
-        return true;
+            : useResult ? "Открыт сохранённый расчёт. Данные не пересчитывались."
+            : $"Загружены точки и параметры: сетка {_documentOptions.CellSizeMetres:N0} м.";
     }
 
     public void Dispose()
