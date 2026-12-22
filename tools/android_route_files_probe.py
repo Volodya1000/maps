@@ -10,6 +10,7 @@ import subprocess
 import time
 import uuid
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 from android_map_controls_probe import adb, bounds, find, tap, tree, wait_for
@@ -63,9 +64,18 @@ def choose_download(output: Path, name: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", required=True)
+    parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(args.apk) as package:
+        forbidden = [
+            name
+            for name in package.namelist()
+            if name.endswith("saved-routes.json") or "/examples/routes/" in name
+        ]
+        if forbidden:
+            raise ValueError(f"APK contains preinstalled route documents: {forbidden}")
     sample = args.output / "route-files-probe.json"
     # This pair is exercised against the bundled Minsk package by OverheadFallbackTests.
     entry = {
@@ -99,6 +109,11 @@ def main() -> None:
         adb("shell", "am", "force-stop", args.package)
         adb("shell", "monkey", "-p", args.package, "1")
         tap(args.output, "Сохранённые")
+        wait_for(
+            args.output,
+            "Постройте маршрут на карте и нажмите «Сохранить маршрут» на вкладке «Маршрут».",
+        )
+        capture(args.output, "android-empty-library")
         tap(args.output, "Импортировать…")
         capture(args.output, "android-import-picker")
         choose_download(args.output, sample.name)

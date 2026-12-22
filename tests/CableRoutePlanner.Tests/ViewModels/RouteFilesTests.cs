@@ -9,6 +9,33 @@ namespace CableRoutePlanner.Tests;
 public sealed class RouteFilesTests : ReactiveTestScope
 {
     [Fact]
+    public async Task StartupKeepsLibraryAndMapEmptyUntilExplicitCatalogImport()
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute snapshot = SavedRouteDirectory.Snapshot();
+        RouteDocumentEntry[] catalog = Enumerable.Range(1, 21).Select(index =>
+            RouteDocumentEntry.FromSnapshot(snapshot, null) with { Id = Guid.NewGuid(), Name = "Example " + index }).ToArray();
+        FakeFiles files = new() { Next = new(catalog) };
+        MemoryData defaults = new();
+        MemoryData data = new()
+        {
+            Info = defaults.Info with
+            {
+                Examples = [new("Map metadata example", snapshot.Points[0].Coordinate, snapshot.Points[^1].Coordinate)]
+            }
+        };
+        using MapViewModel map = CreateMap(files, new SavedRoutesTests.RejectPlanner(), directory, data: data);
+        Assert.Empty(map.Points);
+        Assert.Empty(map.Alternatives);
+        Assert.Empty(map.Files.Entries);
+        Assert.Empty(directory.Store.List());
+        await map.Files.Import.Execute().ToTask();
+        Assert.Equal(21, map.Files.Entries.Count);
+        Assert.Empty(map.Points);
+        Assert.Empty(directory.Store.List());
+    }
+
+    [Fact]
     public async Task ImportAndCancelledPickerPreserveWorkingRouteAndPreviousCollection()
     {
         using SavedRouteDirectory directory = new();
@@ -127,12 +154,13 @@ public sealed class RouteFilesTests : ReactiveTestScope
     }
 
     private static MapViewModel CreateMap(FakeFiles files, IRoutePlanner planner,
-        SavedRouteDirectory directory, MemorySettings? settings = null)
+        SavedRouteDirectory directory, MemorySettings? settings = null, MemoryData? data = null)
     {
         MemorySettings store = settings ?? new();
         PlanningSession session = new(planner, TestData.AllowAllValidator);
-        return new(new NavigationHost(), session, new MapAreaLoader(new MemoryData()),
-            new RouteCalculationService(session, store, () => new MemoryData().Info.Bounds), new MemoryClipboard(),
+        MemoryData repository = data ?? new();
+        return new(new NavigationHost(), session, new MapAreaLoader(repository),
+            new RouteCalculationService(session, store, () => repository.Info.Bounds), new MemoryClipboard(),
             savedRoutes: directory.Store, routeFiles: files, settings: store);
     }
 

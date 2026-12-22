@@ -15,7 +15,7 @@
 - No GPX, network loading, new repositories, diagnostic suppressions or weakened gates.
 - Gas crossing preference is always enabled for imported/rebuilt routes.
 - Read/validate before changing working state. Preserve full geometry, alternatives, selection and elevation.
-- Personal example collection must not remain tracked in main.
+- The example collection remains tracked in main but is not packaged or loaded automatically.
 
 ## Review focus
 
@@ -51,6 +51,6 @@
 
 - [ ] Implement native open/save picker through IStorageFile streams and compiled bindings for the shared panel.
 - [ ] Verify compiled UI, narrow layout, open/rebuild navigation, cancellation and export/import on Windows and Android.
-- [ ] Preserve local personal catalog, remove tracked examples, write user guide and changelog fragment.
+- [ ] Keep the catalog in main, verify a fresh library stays empty until explicit import, write the user guide and changelog fragment.
 - [ ] Run tools/check.py lint, desktop, android and applicable hooks; fix all available failures.
 - [ ] Review branch, create draft PR with real screenshots, attach it, leave Windows application open and provide sample-file instructions.
