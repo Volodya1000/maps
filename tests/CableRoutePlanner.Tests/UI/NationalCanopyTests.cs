@@ -21,6 +21,16 @@ public sealed class NationalCanopyTests
         GeoCoordinate At(int column) => new((y + 0.5) / 20000, (column + 0.5) / 10000);
         Geometry woodland = GeometryFactory.Default.ToGeometry(new Envelope(27, 27.006, 54, 54.006));
         using SqliteGeodataFixture fixture = new([new MapFeature(44, TerrainKind.Forest, woodland.AsBinary(), "")], displayLod: 2);
+        (int Crowns, int Valid, byte Band)[] measurements =
+        [
+            (524, 750, 7), (525, 750, 8), (0, 750, 1), (0, 0, 0), (500, 500, 0),
+            (79, 800, 1), (80, 800, 2), (159, 800, 2), (160, 800, 3),
+            (199, 800, 3), (200, 800, 3), (239, 800, 3), (240, 800, 4),
+            (319, 800, 4), (320, 800, 5), (399, 800, 5), (400, 800, 6),
+            (479, 800, 6), (480, 800, 7), (559, 800, 7), (560, 800, 8),
+            (639, 800, 8), (640, 800, 9), (719, 800, 9), (720, 800, 10),
+            (799, 800, 10), (800, 800, 10), (0, 0, 0)
+        ];
         string database = Path.Combine(fixture.DirectoryPath, "geodata.sqlite");
         using (SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString()))
         {
@@ -32,13 +42,12 @@ public sealed class NationalCanopyTests
             sql.Parameters.AddWithValue("$y", y / 128);
             byte[] planes = new byte[4 * 128 * 128];
             int first = (y % 128) * 128 + x % 128;
-            SetDelta(first, 524, 750);
-            SetDelta(first + 1, 1, 0);
-            SetDelta(first + 2, -525, 0);
-            SetDelta(first + 3, 0, -750);
-            SetDelta(first + 4, 200, 800);
-            SetDelta(first + 5, 200, 0);
-            SetDelta(first + 6, -400, -800);
+            SetDelta(first, measurements[0].Crowns, measurements[0].Valid);
+            for (int i = 1; i < measurements.Length; i++)
+            {
+                SetDelta(first + i, measurements[i].Crowns - measurements[i - 1].Crowns,
+                    measurements[i].Valid - measurements[i - 1].Valid);
+            }
             using MemoryStream buffer = new();
             using (ZLibStream compression = new(buffer, CompressionLevel.Fastest, leaveOpen: true))
             {
@@ -71,7 +80,7 @@ public sealed class NationalCanopyTests
             IReadOnlyList<MapFeature> display = await repository.QueryMapAsync(repository.Info.Bounds, resolution, default);
             CanopyBlock displayed = Assert.Single(Assert.Single(display).CanopyBlocks);
             byte[] bands = Assert.IsType<byte[]>(displayed.DisplayClasses);
-            Assert.Equal(new byte[] { 3, 4, 1, 0, 2, 3, 0 }, bands.AsSpan(sample, 7).ToArray());
+            Assert.Equal(measurements.Select(m => m.Band), bands.AsSpan(sample, measurements.Length).ToArray());
         }
         IReadOnlyList<MapFeature> route = await repository.QueryAsync(repository.Info.Bounds, default);
         Geometry dense = new WKBReader().Read(Assert.Single(route, f => f.Kind == TerrainKind.DenseForest).Wkb);

@@ -5,7 +5,9 @@ namespace CableRoutePlanner.Application;
 /// <summary>Northward rows in the same longitude/latitude grid as the Minsk experiment.</summary>
 public sealed record CanopyBlock(int Column, int Row, byte[] Classes)
 {
-    /// <summary>Display bands: unknown, below 25%, below 50%, below 70%, and at least 70%.</summary>
+    public const int DisplayBandCount = 10;
+
+    /// <summary>Zero for unknown, otherwise equal-width bands from 1 (0–&lt;10%) to 10 (90–100%).</summary>
     public byte[]? DisplayClasses { get; init; }
 
     // Projected metres per logical pixel. Both tile selection and the offline fallback use this limit.

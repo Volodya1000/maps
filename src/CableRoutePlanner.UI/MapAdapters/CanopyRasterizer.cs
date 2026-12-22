@@ -22,8 +22,14 @@ internal sealed class CanopyTileFeature(MRect extent, MapFeature[] forests) : Re
 internal static class CanopyRasterizer
 {
     private const int MaximumImageSide = 1024;
-    private static readonly SKColor[] Colours =
-    [SKColors.Transparent, new(219, 235, 185), new(171, 207, 143), new(116, 173, 112), new(52, 118, 78)];
+    // Match the country and regional PNGs in research/chmv2/country/previews.py.
+    // Larger lightness steps at the dense end keep 60%, 70%, 80% and 90% distinct.
+    private static readonly SKColor[] Colours = new SKColor[CanopyBlock.DisplayBandCount + 1]
+    {
+        SKColors.Transparent,
+        new(228, 241, 189), new(208, 233, 165), new(185, 223, 144), new(160, 210, 127), new(133, 197, 113),
+        new(104, 182, 103), new(75, 165, 97), new(49, 137, 90), new(27, 107, 75), new(11, 75, 57)
+    };
 
     internal static CanopyRasterFeature Create(IReadOnlyList<MapFeature> forests, MRect extent,
         double resolution, CancellationToken cancellationToken)

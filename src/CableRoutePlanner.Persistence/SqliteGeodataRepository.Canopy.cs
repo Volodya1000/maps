@@ -79,9 +79,9 @@ public sealed partial class SqliteGeodataRepository
                 if (valid >= required)
                 {
                     classes[i] = crowns * 10 >= valid * 7 ? (byte)2 : (byte)1;
-                    display[i] = classes[i] == 2 ? (byte)4
-                        : crowns * 4 < valid ? (byte)1
-                        : crowns * 2 < valid ? (byte)2 : (byte)3;
+                    // Classify the exact ratio before the inspector rounds it. Include 100% in the last band.
+                    int band = 1 + crowns * CanopyBlock.DisplayBandCount / valid;
+                    display[i] = (byte)Math.Min(band, CanopyBlock.DisplayBandCount);
                 }
             }
         }
