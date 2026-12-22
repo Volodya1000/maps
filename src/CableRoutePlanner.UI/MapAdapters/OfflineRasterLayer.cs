@@ -24,11 +24,10 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
     private readonly Layer? _region;
     private readonly RegionalPreviewProvider? _previewProvider;
     private readonly Navigator? _navigator;
-    private static readonly TimeSpan NavigationPause = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan DetailRefreshInterval = TimeSpan.FromMilliseconds(100);
     private readonly object _fetchGate = new();
     private Timer? _detailTimer;
     private FetchInfo? _pendingDetail;
-    private long _requestedAt;
     private bool _initialDetailRequested;
     private readonly RasterStyle _previewStyle = new();
     private int _animationPending;
@@ -41,6 +40,7 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         _navigator = navigator;
         if (previews?.Overview is { } image)
         {
+            _transition.HasPreview = true;
             _country = RegionalPreviewProvider.ToRaster(image.Bounds, image.Png, _previewStyle);
             if (image.CanopyPng is { } png)
             {
@@ -69,8 +69,8 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
 
     private OfflineRasterLayer(ILayer source, BackgroundTileSource tiles,
         FadingTileRenderFetchStrategy transition, TileCacheLifetime cacheLifetime)
-        : base(tiles, minTiles: 96, maxTiles: 160,
-            dataFetchStrategy: new DataFetchStrategy(maxLevelsUp: 1), renderFetchStrategy: transition,
+        : base(tiles, minExtraTiles: 96, maxExtraTiles: 160,
+            dataFetchStrategy: new ViewportFetchStrategy(), renderFetchStrategy: transition,
             fetchTileAsFeature: cacheLifetime.FetchAsync)
     {
         SourceLayer = source;
@@ -82,12 +82,54 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         DataChanged += OnTileCompleted;
     }
 
+    private sealed class ViewportFetchStrategy : IDataFetchStrategy
+    {
+        private const double ParentPrefetchMaxMetresPerPixel = 5;
+        private readonly DataFetchStrategy _visible = new(maxLevelsUp: 1);
+
+        public IList<TileInfo> Get(ITileSchema schema, Extent extent, int level)
+        {
+            IList<TileInfo> requested = _visible.Get(schema, extent, level);
+            double units = schema.Resolutions[level].UnitsPerPixel;
+            double margin = schema.GetTileWidth(level) * units;
+            if (extent.Width <= margin && extent.Height <= margin)
+            {
+                return requested;
+            }
+
+            // Visible work comes first. At street scale also warm the next
+            // zoom-out view, which spans twice the world width and height.
+            HashSet<TileIndex> known = requested.Select(tile => tile.Index).ToHashSet();
+            AddMargin(level, margin, margin);
+            if (units <= ParentPrefetchMaxMetresPerPixel && requested.FirstOrDefault(tile => tile.Index.Level != level) is { } parent)
+            {
+                AddMargin(parent.Index.Level, extent.Width / 2, extent.Height / 2);
+            }
+            return requested;
+
+            void AddMargin(int zoom, double dx, double dy)
+            {
+                Extent padded = new(extent.MinX - dx, extent.MinY - dy, extent.MaxX + dx, extent.MaxY + dy);
+                foreach (TileInfo tile in schema.GetTileInfos(padded, zoom))
+                {
+                    if (known.Add(tile.Index))
+                    {
+                        requested.Add(tile);
+                    }
+                }
+            }
+        }
+    }
+
     public override IEnumerable<Mapsui.IFeature> GetFeatures(Mapsui.MRect extent, double resolution)
     {
         if (_disposed)
         {
             return [];
         }
+        Viewport? camera = _navigator?.Viewport is { } current && current.Resolution == resolution
+            && extent.Equals(current.ToExtent()) ? current : null;
+        _transition.Camera = camera;
         IEnumerable<Mapsui.IFeature> features = base.GetFeatures(extent, resolution);
         if (_transition.IsAnimating && !_disposed)
         {
@@ -100,11 +142,9 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         {
             return features;
         }
-        Viewport? camera = _navigator?.Viewport is { } current && current.Resolution == resolution
-            && extent.Equals(current.ToExtent()) ? current : null;
         // Rotated exact tiles can leave subpixel seams. Keep the country beneath
         // them, also when a caller renders a view independently of the navigator.
-        RasterFeature[] regional = !_transition.HasOpaqueExactCoverage && resolution <= RegionalPreviewProvider.MaxResolution
+        RasterFeature[] regional = !features.Any() && resolution <= RegionalPreviewProvider.MaxResolution
             ? SelectRegionalImages(extent, resolution, camera) : [];
         // Mapsui caches decoded PNGs by MRaster identity. A regional query can
         // replace these objects while the country image remains in use.
@@ -128,38 +168,49 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
 
     private RasterFeature[] SelectRegionalImages(MRect extent, double resolution, Viewport? camera)
     {
-        MPoint center = extent.Centroid;
-        double radians = (camera?.Rotation ?? 0) * Math.PI / 180;
-        double cosine = Math.Abs(Math.Cos(radians)), sine = Math.Abs(Math.Sin(radians));
-        // Render one atomically published page, not Mapsui's worker-populated
-        // cache. The country always covers the periphery of the current page.
-        return _previewProvider!.PublishedFeatures(_transition.UseCanopyPreview)
-            .Where(feature => feature.Extent is { } bounds && extent.Intersects(bounds) && OnScreen(bounds))
-            .OrderBy(feature => DistanceSquared(feature.Extent!.Centroid))
-            .ThenBy(feature => feature.Extent!.MinX).ThenBy(feature => feature.Extent!.MinY)
-            .Take(_canopyCountry is null ? MaximumRegionalImages : MaximumRegionalImages - 1).ToArray();
-
-        bool OnScreen(MRect bounds)
+        // Regional images form a non-overlapping grid. A page left from a pan
+        // must cover this view too, or its edge cuts across the country image.
+        const double projectionTolerancePixels = 0.01;
+        int limit = _canopyCountry is null ? MaximumRegionalImages : MaximumRegionalImages - 1;
+        List<RasterFeature> visible = [];
+        double coveredArea = 0;
+        foreach (RasterFeature feature in _previewProvider!.PublishedFeatures(_transition.UseCanopyPreview))
         {
-            if (camera is not { } view || view.Rotation == 0)
+            if (feature.Extent is not { } bounds || !extent.Intersects(bounds))
             {
-                return true;
+                continue;
             }
-            // The world-axis overlap was checked above. For two rectangles,
-            // checking the screen axes as well gives the rotated intersection.
-            MPoint tileCenter = bounds.Centroid;
-            MPoint screen = view.WorldToScreen(tileCenter.X, tileCenter.Y);
-            double halfWidth = (bounds.Width * cosine + bounds.Height * sine) / (2 * resolution);
-            double halfHeight = (bounds.Width * sine + bounds.Height * cosine) / (2 * resolution);
-            return screen.X + halfWidth > 0 && screen.X - halfWidth < view.Width
-                && screen.Y + halfHeight > 0 && screen.Y - halfHeight < view.Height;
+            double width = Math.Min(bounds.MaxX, extent.MaxX) - Math.Max(bounds.MinX, extent.MinX);
+            double height = Math.Min(bounds.MaxY, extent.MaxY) - Math.Max(bounds.MinY, extent.MinY);
+            coveredArea += width * height;
+            if (OnScreen(bounds, camera))
+            {
+                visible.Add(feature);
+                if (visible.Count > limit)
+                {
+                    return [];
+                }
+            }
         }
+        double tolerance = projectionTolerancePixels * resolution * (extent.Width + extent.Height);
+        return coveredArea + tolerance >= extent.GetArea() ? visible.ToArray() : [];
+    }
 
-        double DistanceSquared(MPoint point)
+    internal static bool OnScreen(MRect bounds, Viewport? camera)
+    {
+        if (camera is not { } view || view.Rotation == 0)
         {
-            double dx = point.X - center.X, dy = point.Y - center.Y;
-            return dx * dx + dy * dy;
+            return true;
         }
+        // The world-axis overlap was checked above. Check the two screen axes too.
+        double radians = view.Rotation * Math.PI / 180;
+        double cosine = Math.Abs(Math.Cos(radians)), sine = Math.Abs(Math.Sin(radians));
+        MPoint tileCenter = bounds.Centroid;
+        MPoint screen = view.WorldToScreen(tileCenter.X, tileCenter.Y);
+        double halfWidth = (bounds.Width * cosine + bounds.Height * sine) / (2 * view.Resolution);
+        double halfHeight = (bounds.Width * sine + bounds.Height * cosine) / (2 * view.Resolution);
+        return screen.X + halfWidth > 0 && screen.X - halfWidth < view.Width
+            && screen.Y + halfHeight > 0 && screen.Y - halfHeight < view.Height;
     }
 
     void IAsyncDataFetcher.RefreshData(FetchInfo fetchInfo)
@@ -182,14 +233,14 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
                 RefreshData(fetchInfo);
                 return;
             }
+            // Coalesce rapid camera changes without restarting the delay on
+            // every mouse move. Long gestures still receive fresh detail.
             if (_pendingDetail is null)
             {
-                AbortFetch();
+                _detailTimer ??= new Timer(ResumeDetail);
+                _detailTimer.Change(DetailRefreshInterval, Timeout.InfiniteTimeSpan);
             }
             _pendingDetail = fetchInfo;
-            _requestedAt = TimeProvider.System.GetTimestamp();
-            _detailTimer ??= new Timer(ResumeDetail);
-            _detailTimer.Change(NavigationPause, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -199,12 +250,6 @@ internal sealed class OfflineRasterLayer : TileLayer, ISourceLayer, IAsyncDataFe
         {
             if (_disposed || _pendingDetail is null)
             {
-                return;
-            }
-            TimeSpan remaining = NavigationPause - TimeProvider.System.GetElapsedTime(_requestedAt);
-            if (remaining > TimeSpan.Zero)
-            {
-                _detailTimer!.Change(remaining, Timeout.InfiniteTimeSpan);
                 return;
             }
             FetchInfo latest = _pendingDetail;

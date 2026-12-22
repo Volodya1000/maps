@@ -104,7 +104,7 @@ public sealed class MapPreviewTests
     }
 
     [AvaloniaFact]
-    public async Task RotatedRegionalMosaicKeepsCentreDetailedAndReusesABoundedSetOfImages()
+    public async Task RotatedViewUsesOnlyCompleteRegionalPagesAndReusesTheirImages()
     {
         using SKBitmap tileImage = new(8, 8);
         tileImage.Erase(SKColors.ForestGreen);
@@ -139,6 +139,14 @@ public sealed class MapPreviewTests
             using SKCanvas canvas = new(frame);
             MapRenderer renderer = new();
             HashSet<SKImage> held = [];
+            // The wide view exceeds the decode budget. The whole frame should
+            // stay on the country overview, including the centre.
+            renderer.Render(canvas, view, control.Map.Layers, [], new Mapsui.Styles.Color(255, 0, 255));
+            Assert.Equal(SKColors.ForestGreen, frame.GetPixel(160, 120));
+            Assert.Equal(SKColors.ForestGreen, frame.GetPixel(10, 10));
+            Assert.Single(layer.GetFeatures(view.ToExtent()!, view.Resolution));
+            view = new Viewport(x, y, 5, 0, 180, 180);
+            control.Map.Navigator.SetViewport(view, 0);
             for (int i = 0; i < 3; i++)
             {
                 renderer.Render(canvas, view, control.Map.Layers, [], new Mapsui.Styles.Color(255, 0, 255));
@@ -146,9 +154,9 @@ public sealed class MapPreviewTests
                 Mapsui.Styles.RasterStyle style = Assert.IsType<Mapsui.Styles.RasterStyle>(Assert.Single(first.Styles));
                 held.UnionWith(style.TileCache.Values.Cast<BitmapInfo>().Select(info => info.Bitmap!));
             }
-            Assert.Equal(SKColors.SteelBlue, frame.GetPixel(160, 120));
-            Assert.Equal(SKColors.ForestGreen, frame.GetPixel(10, 10));
-            Assert.Equal(32, held.Count);
+            Assert.Equal(SKColors.SteelBlue, frame.GetPixel(90, 90));
+            Assert.Equal(SKColors.SteelBlue, frame.GetPixel(10, 10));
+            Assert.Equal(26, held.Count);
             view = new Viewport(x, y, 5, 45, 40, 40);
             control.Map.Navigator.SetViewport(view, 0);
             Viewport applied = control.Map.Navigator.Viewport;
@@ -374,6 +382,42 @@ public sealed class MapPreviewTests
     }
 
     [AvaloniaFact]
+    public async Task ShortPanAndTurnKeepNativeDetailWithoutWaitingForAnotherFetch()
+    {
+        using SKBitmap thumbnail = new(8, 8);
+        thumbnail.Erase(SKColors.ForestGreen);
+        using SKData png = thumbnail.Encode(SKEncodedImageFormat.Png, 100);
+        PreviewRepository repository = new(png.ToArray());
+        using Mapsui.UI.Avalonia.MapControl control = new();
+        using MapsuiMapAdapter adapter = new(control, repository.Info.Bounds, repository);
+        TileLayer layer = Assert.Single(control.Map.Layers.OfType<TileLayer>());
+        double resolution = layer.TileSource.Schema.Resolutions[17].UnitsPerPixel;
+        (double x, double y) = SphericalMercator.FromLonLat(27.5, 53.5);
+        BruTile.TileInfo center = Assert.Single(layer.TileSource.Schema.GetTileInfos(new BruTile.Extent(x, y, x + 1, y + 1), 17));
+        Viewport view = new(center.Extent.CenterX, center.Extent.CenterY, resolution, 0, 720, 480);
+        TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        layer.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(layer.Busy) && !layer.Busy)
+            {
+                ready.TrySetResult();
+            }
+        };
+        layer.RefreshData(new FetchInfo(new MSection(view.ToExtent()!, resolution)));
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        _ = layer.GetFeatures(view.ToExtent()!, resolution).ToArray();
+        await Task.Delay(FadingTileRenderFetchStrategy.TransitionDuration);
+        Viewport moved = view with { CenterX = view.CenterX + resolution * 150, Rotation = 20 };
+        RasterFeature[] visible = layer.GetFeatures(moved.ToExtent()!, resolution).OfType<RasterFeature>().ToArray();
+        Assert.Contains(visible, tile => tile.Extent!.MinX > view.ToExtent()!.MaxX);
+        using MemoryStream frame = new MapRenderer().RenderToBitmapStream(moved, [layer]);
+        using SKBitmap rendered = SKBitmap.Decode(frame.ToArray());
+        SKColor background = new(244, 242, 233);
+        Assert.Equal(background, rendered.GetPixel(360, 240));
+        Assert.Equal(background, rendered.GetPixel(700, 240));
+    }
+
+    [AvaloniaFact]
     public async Task CompleteDetailKeepsCountryBeneathRotatedSeamsAndSkipsItOnAlignedView()
     {
         using SKBitmap tileImage = new(8, 8);
@@ -401,6 +445,7 @@ public sealed class MapPreviewTests
             await Fetch(tile);
         }
         Assert.Contains(overview, SelectedImages());
+        Assert.DoesNotContain(layer.GetFeatures(area, resolution), feature => feature.Extent!.Width == center.Extent.Width);
         await Fetch(center);
         _ = SelectedImages().ToArray();
         await Task.Delay(FadingTileRenderFetchStrategy.TransitionDuration + TimeSpan.FromMilliseconds(30));
