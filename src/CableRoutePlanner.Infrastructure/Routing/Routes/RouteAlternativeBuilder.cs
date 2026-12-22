@@ -36,7 +36,7 @@ internal sealed class RouteAlternativeBuilder(
             throw new PlanningException("Все точки совпадают. Установите разные точки.");
         }
 
-        double length = 0, forest = 0, field = 0, cost = 0;
+        double length = 0, forest = 0, denseForest = 0, field = 0, cost = 0;
         var crossings = new HashSet<long>();
         var bridgeCandidates = new HashSet<long>();
         HashSet<long> gasCandidates = [];
@@ -56,7 +56,8 @@ internal sealed class RouteAlternativeBuilder(
             EdgeEvaluation edge = evaluator.Evaluate(route[i - 1], route[i], routeContext)
                 ?? throw new PlanningException("Маршрут не прошёл проверку препятствий.");
             length += edge.Length;
-            forest += Math.Min(edge.Length, edge.Forest + edge.OpenCanopyForest);
+            forest += Math.Min(edge.Length, edge.Forest + edge.OpenCanopyForest + edge.DenseForest);
+            denseForest += edge.DenseForest;
             field += edge.Field;
             cost += edge.Cost(profile);
             crossings.UnionWith(edge.Crossings);
@@ -104,7 +105,7 @@ internal sealed class RouteAlternativeBuilder(
         RouteAlternative alternative =
             new(
                 Guid.NewGuid(),
-                evaluator.ConceptualCrossings.Count == 0 ? profile.Name : "Воздушный переход · проектный кандидат",
+                evaluator.ConceptualCrossings.Count == 0 ? profile.Name : "Вариант · Воздушный переход",
                 Array.AsReadOnly(route.Select(projection.Inverse).ToArray()),
                 new(
                     length,
@@ -119,7 +120,8 @@ internal sealed class RouteAlternativeBuilder(
                     terrain.RailwayCrossings.Count(route, ct),
                     roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectDirt),
                     roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.DirectSand),
-                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.ConceptualOverhead)),
+                    roadCrossingEvents.Count(crossing => crossing.Kind == RoadCrossingKind.ConceptualOverhead))
+                { DenseForestMetres = denseForest },
                 Array.AsReadOnly(postProcessor.BridgeTransitionPoints(route)
                     .Select(projection.Inverse).ToArray()),
                 terrain.RoadContacts.Analyze(route, ct),

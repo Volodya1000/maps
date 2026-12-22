@@ -81,6 +81,7 @@ internal sealed class TerrainRules
 
     private static readonly ITerrainRule[] Defaults =
     [
+        // The dense layer is measured as one union in DenseForestIndex.
         new TraversalOnlyRule(TerrainKind.DenseForest),
         new TraversalOnlyRule(TerrainKind.Marsh),
         new TraversalOnlyRule(TerrainKind.Lake),

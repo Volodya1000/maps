@@ -10,12 +10,19 @@ public sealed record SegmentTerrainFacts(
     int BridgeCandidates,
     int ApprovedCrossings,
     int OverheadGasCandidates = 0,
-    double BuiltUpMetres = 0)
+    double BuiltUpMetres = 0,
+    double DenseForestMetres = 0)
 {
     public void Validate()
     {
         ValidateDistance(LengthMetres, nameof(LengthMetres), "Длина участка");
         ValidateDistance(ForestMetres, nameof(ForestMetres), "Длина участка в лесу");
+        ValidateDistance(DenseForestMetres, nameof(DenseForestMetres), "Длина в густом лесу");
+        if (DenseForestMetres > LengthMetres)
+        {
+            throw new ArgumentOutOfRangeException(nameof(DenseForestMetres), DenseForestMetres,
+                "Длина в густом лесу не может превышать длину участка.");
+        }
         ValidateDistance(FieldMetres, nameof(FieldMetres), "Длина участка в поле");
         ValidateDistance(ClearingMetres, nameof(ClearingMetres), "Длина участка по просеке");
         ValidateDistance(BuiltUpMetres, nameof(BuiltUpMetres), "Длина в зоне застройки");
@@ -91,6 +98,7 @@ public static class RouteCostCalculator
         double cost = facts.LengthMetres
             - facts.ClearingMetres * (1 - profile.Clearing)
             + facts.ForestMetres * profile.Forest
+            + facts.DenseForestMetres * profile.Forest
             + facts.FieldMetres * profile.Field
             + facts.BuiltUpMetres * profile.BuiltUp
             + ((double)facts.RoadCrossings - facts.OverheadGasCandidates + facts.BridgeCandidates) * profile.RoadCrossingMetres;

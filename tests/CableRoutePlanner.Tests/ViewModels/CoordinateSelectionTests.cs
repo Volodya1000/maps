@@ -161,9 +161,12 @@ public sealed class CoordinateSelectionTests : ReactiveTestScope
         Assert.Equal(primary.Number, Assert.Single(vm.RouteVertices, vertex => vertex.IsSelected).Number);
         Assert.Contains(vm.VisibleRouteVertices, vertex => vertex.Number == primary.Number && vertex.IsSelected);
         RouteChoice choice = Assert.Single(vm.RouteChoices);
-        Assert.Equal($"Лес {vm.SelectedRoute!.Metrics.ForestMetres:N0} м", choice.ForestText);
-        Assert.Equal($"Поле {vm.SelectedRoute.Metrics.FieldMetres:N0} м", choice.FieldText);
-        Assert.Equal($"Мосты {vm.SelectedRoute.Metrics.PotentialBridgeCrossings}", choice.BridgesText);
+        Assert.False(choice.HasForest);
+        Assert.Empty(choice.ForestText);
+        Assert.True(choice.HasField);
+        Assert.Equal("Поле 340 м", choice.FieldText);
+        Assert.False(choice.HasBridges);
+        Assert.Empty(choice.BridgesText);
         await vm.ClearPoints.Execute();
         Assert.Empty(vm.VisibleRouteVertices);
     }

@@ -147,7 +147,7 @@ public sealed class ConceptualCrossingTests
                 [TestData.P(140, 140), TestData.P(300, 140)], TestData.Options, default);
 
         RouteAlternative route = Assert.Single(routes);
-        Assert.Contains("проектный кандидат", route.Name, StringComparison.Ordinal);
+        Assert.Equal("Вариант · Воздушный переход", route.Name);
         Assert.Equal(0, route.Metrics.ApprovedWaterCrossings);
         Assert.Equal(0, route.Metrics.PotentialBridgeCrossings);
         Assert.True(route.Metrics.ForestMetres > 70);

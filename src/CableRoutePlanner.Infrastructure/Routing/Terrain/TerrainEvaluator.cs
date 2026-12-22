@@ -62,8 +62,25 @@ internal sealed class TerrainEvaluator
         SortedSet<long>? underpassCandidates = null;
         HashSet<long>? gasRoads = null;
         List<RoadCrossingEvidence>? roadCrossingEvents = null;
-        foreach (TerrainObstacle obstacle in Terrain.Index.Query(line.EnvelopeInternal))
+        IList<TerrainObstacle> candidates = Terrain.Index.Query(line.EnvelopeInternal);
+        if (Terrain.AvoidDenseForest)
         {
+            foreach (TerrainObstacle candidate in candidates)
+            {
+                if (candidate.Kind == TerrainKind.DenseForest && candidate.PreparedGeometry.Intersects(line))
+                {
+                    return null;
+                }
+            }
+        }
+        foreach (TerrainObstacle obstacle in candidates)
+        {
+            // Open canopy has no search penalty. Measure it only on the final route.
+            if (obstacle.Kind == TerrainKind.DenseForest
+                || useProjectedLength && obstacle.Kind == TerrainKind.OpenCanopyForest)
+            {
+                continue;
+            }
             Geometry geometry = obstacle.Geometry;
             if (!obstacle.PreparedGeometry.Intersects(line))
             {
@@ -184,6 +201,7 @@ internal sealed class TerrainEvaluator
             _preferGas)
         {
             BuiltUpMetres = _measureBuiltUp ? ScaledTerrainLength(BuildingExposure.Measure(Terrain, a, b)) : 0,
+            DenseForest = Terrain.AllowDenseForest ? ScaledTerrainLength(Terrain.DenseCoverage.Value.Measure(line)) : 0,
             OpenCanopyForest = ScaledTerrainLength(contribution.OpenCanopyForest)
         };
     }

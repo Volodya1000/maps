@@ -56,6 +56,10 @@ public sealed record RouteChoice(Guid Id, string Name, string LengthText, bool I
     string ForestText = "", string FieldText = "", string BridgesText = "", string GasText = "",
     string CrossingsText = "", string BuiltUpText = "")
 {
+    public bool HasForest => ForestText.Length > 0;
+    public bool HasField => FieldText.Length > 0;
+    public bool HasBridges => BridgesText.Length > 0;
+    public bool HasCrossings => CrossingsText.Length > 0;
     public bool HasBuiltUp => BuiltUpText.Length > 0;
     public bool HasGas => GasText.Length > 0;
 }
@@ -610,22 +614,23 @@ public sealed class MapViewModel : ReactiveObject, IRoutableViewModel, IDisposab
         RouteChoices.Clear();
         List<RouteVertexRow> vertices = [];
         bool hasAlternatives = Alternatives.Count > 1;
-        double? shortest = hasAlternatives && Alternatives.All(candidate => candidate.IsConceptual)
-            ? Alternatives.Min(candidate => candidate.Metrics.LengthMetres) : null;
+        double reserve = _resultOptions.ReserveFraction;
+        double? shortest = hasAlternatives
+            ? Alternatives.Min(candidate => candidate.Metrics.CableLengthMetres(reserve)) : null;
         foreach (RouteAlternative alternative in Alternatives)
         {
             RouteChoices.Add(new RouteChoice(
                 alternative.Id,
                 RouteMetricsFormatter.ChoiceTitle(alternative, hasAlternatives),
-                RouteMetricsFormatter.FormatChoiceLength(alternative, shortest),
+                RouteMetricsFormatter.FormatChoiceLength(alternative, reserve, shortest),
                 alternative.Id == route?.Id,
-                $"Лес {alternative.Metrics.ForestMetres:N0} м",
-                $"Поле {alternative.Metrics.FieldMetres:N0} м",
-                $"Мосты {alternative.Metrics.PotentialBridgeCrossings}",
+                RouteMetricsFormatter.ChoiceForest(alternative.Metrics),
+                alternative.Metrics.FieldMetres >= 0.5 ? $"Поле {alternative.Metrics.FieldMetres:N0} м" : "",
+                alternative.Metrics.PotentialBridgeCrossings > 0 ? $"Мосты {alternative.Metrics.PotentialBridgeCrossings}" : "",
                 alternative.Metrics.PotentialGasPipelineCrossings > 0
                     ? $"Газопроводы: {alternative.Metrics.PotentialGasPipelineCrossings}" : "",
                 RouteMetricsFormatter.ChoiceCrossings(alternative),
-                alternative.ProjectComparison is { } comparison ? $"Застройка {comparison.BuiltUpMetres:N0} м" : ""));
+                alternative.ProjectComparison is { BuiltUpMetres: >= 0.5 } comparison ? $"Застройка {comparison.BuiltUpMetres:N0} м" : ""));
         }
 
         if (route is not null)

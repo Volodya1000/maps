@@ -135,13 +135,15 @@ internal static class MapsuiStyleFactory
         };
 
         double roadWidth = RoadWidth(metresPerPixel);
+        bool detailedRoad = kind == TerrainKind.Road && metresPerPixel is > 0 and <= 2;
         bool detailedBridge = kind == TerrainKind.BridgeCandidate && metresPerPixel <= DetailedBridgeMaxResolution;
         var main = new VectorStyle
         {
             Fill = new Brush(color),
             Outline = kind is TerrainKind.Forest or TerrainKind.DenseForest or TerrainKind.OpenCanopyForest ? null : new Pen(new Color(182, 187, 174), 0.5),
             Line = new Pen(
-                kind == TerrainKind.Road ? new Color(195, 182, 155)
+                detailedRoad ? new Color(125, 96, 64)
+                    : kind == TerrainKind.Road ? new Color(195, 182, 155)
                     : detailedBridge ? new Color(77, 91, 99) : color,
                 kind == TerrainKind.Road ? roadWidth
                     : detailedBridge ? 3
@@ -151,6 +153,16 @@ internal static class MapsuiStyleFactory
                 PenStrokeCap = PenStrokeCap.Round
             }
         };
+
+        if (detailedRoad)
+        {
+            // The light casing keeps the same centreline readable on dark canopy and on bare ground.
+            VectorStyle casing = new()
+            {
+                Line = new Pen(new Color(255, 246, 215), roadWidth + 2) { PenStrokeCap = PenStrokeCap.Round }
+            };
+            return [casing, main];
+        }
 
         if (kind is not (TerrainKind.BridgeCandidate or TerrainKind.ApprovedCrossing))
         {
