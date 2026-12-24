@@ -56,6 +56,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
 
     private readonly OfflineRasterLayer? _tiledBase;
 
+    private readonly SatelliteLayer? _satellite;
+
     private readonly MapAnnotationLayer _annotations;
 
     private readonly MemoryLayer _routes = new("Маршруты")
@@ -161,7 +163,8 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
     {
     }
 
-    public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata)
+    public MapsuiMapAdapter(MapControl control, GeoBounds bounds, IGeodataRepository? geodata,
+        ISatelliteTiles? satellite = null)
     {
         _control = control;
         _dispatcher = Dispatcher.UIThread;
@@ -194,11 +197,16 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
             _tiledBase = new OfflineRasterLayer(source, geodata as IMapPreviewRepository, control.Map.Navigator,
                 Avalonia.Controls.TopLevel.GetTopLevel(control)?.RenderScaling ?? 1);
             control.Map.Layers.Add(_tiledBase);
-            if (geodata.Info.Coverage is not null)
-            {
-                control.Map.Layers.Add(new OfflineCoverageLayer(geodata.Info));
-            }
             _annotations.DataSource = new MapAnnotationFeatureProvider(geodata);
+        }
+        if (satellite?.Info is { } info)
+        {
+            _satellite = new SatelliteLayer(satellite, info);
+            control.Map.Layers.Add(_satellite);
+        }
+        if (geodata?.Info.Coverage is not null)
+        {
+            control.Map.Layers.Add(new OfflineCoverageLayer(geodata.Info));
         }
         control.Map.Layers.Add(_routes);
         control.Map.Layers.Add(_annotations);
@@ -1029,6 +1037,24 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         _control.RefreshGraphics();
     }
 
+    public void SetSatelliteVisible(bool visible)
+    {
+        if (_satellite is null || _satellite.Enabled == visible)
+        {
+            return;
+        }
+        _satellite.Enabled = visible;
+        if (visible)
+        {
+            _control.Map.RefreshData();
+        }
+        else
+        {
+            _satellite.AbortFetch();
+        }
+        _control.RefreshGraphics();
+    }
+
     public void SetAddMode(bool enabled) => _pointerInteraction.SetAddMode(enabled);
 
     public void ZoomIn()
@@ -1242,6 +1268,7 @@ public sealed partial class MapsuiMapAdapter : IMapAdapter
         _featurePreparation.Dispose();
         _tiledBase?.AbortFetch();
         _tiledBase?.Dispose();
+        _satellite?.Dispose();
         _control.SizeChanged -= OnMapSizeChanged;
         _control.RemoveHandler(InputElement.PointerWheelChangedEvent, WheelChanged);
         _control.RemoveHandler(Avalonia.Input.InputElement.PointerPressedEvent, _pointerInteraction.Pressed);

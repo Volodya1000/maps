@@ -55,7 +55,7 @@ public partial class MapOverlayControlsView : ReactiveUserControl<MapViewModel>
         Classes.Set("android", isAndroid);
         PointToolbar.IsVisible = !isAndroid;
         AndroidPointSlot.IsVisible = isAndroid;
-        Grid.SetRowSpan(RightControls, isAndroid ? 4 : 3);
+        Grid.SetRowSpan(RightControls, isAndroid ? 5 : 3);
         MapNotices.Margin = isAndroid ? new Thickness(0, 0, 64, 0) : default;
         ForestInformation.Margin = isAndroid ? new Thickness(8, 0, 64, 12) : new Thickness(14, 0, 14, 12);
         AdaptLayout();

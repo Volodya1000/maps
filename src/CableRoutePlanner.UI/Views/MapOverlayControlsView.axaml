@@ -9,7 +9,7 @@
     xmlns:map="using:CableRoutePlanner.UI.MapAdapters"
     x:DataType="vm:MapViewModel"
     x:TypeArguments="vm:MapViewModel">
-    <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="*,Auto">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" ColumnDefinitions="*,Auto">
         <Grid x:Name="InformationSlot" Grid.ColumnSpan="2">
             <Grid.IsVisible>
                 <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
@@ -147,9 +147,20 @@
                 </ToggleButton>
             </Panel>
         </StackPanel>
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+              Margin="8,0,0,8" IsVisible="{Binding HasSatellite}">
+            <ToggleButton x:Name="SatelliteToggle" Classes="satellite-toggle"
+                          Content="Спутник" IsChecked="{Binding ShowSatellite}"
+                          AutomationProperties.Name="Спутниковые снимки"
+                          ToolTip.Tip="Показать или скрыть локальные снимки. Вне покрытия остаётся обычная карта." />
+            <Border Grid.Column="1" Classes="map-footer" IsHitTestVisible="False"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding ShowSatellite}">
+                <TextBlock Classes="map-notice" Text="{Binding SatelliteAttribution}" TextWrapping="Wrap" />
+            </Border>
+        </Grid>
         <Border
             x:Name="MapNotices"
-            Grid.Row="3"
+            Grid.Row="4"
             Grid.ColumnSpan="2"
             Classes="map-footer"
             IsVisible="{Binding HasMapFooter}">
