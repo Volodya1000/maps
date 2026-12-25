@@ -83,7 +83,7 @@ def main() -> None:
     # This pair is exercised against the bundled Minsk package by OverheadFallbackTests.
     entry = {
         "id": str(uuid.uuid4()),
-        "name": "JSON exchange check",
+        "name": "Минск Дрозды",
         "addedUtc": "2026-12-22T00:00:00Z",
         "points": [
             {"id": str(uuid.uuid4()), "lat": 53.946718, "lon": 27.502435},
@@ -119,7 +119,8 @@ def main() -> None:
         capture(args.output, "android-empty-library")
         tap(args.output, "Импорт…")
         choose_download(args.output, sample.name, screenshot="android-import-picker")
-        wait_for(args.output, "JSON exchange check")
+        wait_for(args.output, "Минск Дрозды")
+        wait_for(args.output, sample.name + " · 1")
         capture(args.output, "android-imported-collection")
         tap(args.output, "Построить")
         wait_for(args.output, "Сохранить маршрут")
@@ -130,7 +131,8 @@ def main() -> None:
         capture(args.output, "android-export-picker")
         tap_any(args.output, ("SAVE", "Save", "СОХРАНИТЬ", "Сохранить"))
         tap_any(args.output, ("Импорт…",))
-        choose_download(args.output, "routes.json")
+        choose_download(args.output, "Минск_Дрозды.json")
+        wait_for(args.output, "Минск_Дрозды.json · 1")
         wait_for(args.output, "Открыть результат")
         capture(args.output, "android-result-roundtrip")
         tap(args.output, "Открыть результат")

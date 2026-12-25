@@ -13,7 +13,7 @@ public sealed class AvaloniaRouteFileService(IRouteDocumentCodec codec) : IRoute
         MimeTypes = ["application/json", "text/plain"]
     };
 
-    public async Task<RouteDocument?> OpenAsync()
+    public async Task<OpenedRouteFile?> OpenAsync()
     {
         IStorageProvider storage = Storage();
         if (!storage.CanOpen)
@@ -32,7 +32,8 @@ public sealed class AvaloniaRouteFileService(IRouteDocumentCodec codec) : IRoute
         }
         using IStorageFile file = selected[0];
         await using Stream stream = await file.OpenReadAsync();
-        return await Task.Run(() => codec.ReadAsync(stream, CancellationToken.None));
+        RouteDocument document = await Task.Run(() => codec.ReadAsync(stream, CancellationToken.None));
+        return new(file.Name, document);
     }
 
     public async Task<bool> SaveAsync(RouteDocument document)
@@ -44,11 +45,12 @@ public sealed class AvaloniaRouteFileService(IRouteDocumentCodec codec) : IRoute
         {
             throw new PlanningException("Сохранение файла недоступно на этой платформе.");
         }
+        string stem = document.Entries.Count == 1 ? RouteFileName.Suggest(document.Entries[0].Name) : "routes";
         using IStorageFile? file = await storage.SaveFilePickerAsync(new()
         {
             Title = "Экспортировать маршруты",
             // Android appends DefaultExtension to the suggested name unconditionally.
-            SuggestedFileName = OperatingSystem.IsAndroid() ? "routes" : "routes.json",
+            SuggestedFileName = OperatingSystem.IsAndroid() ? stem : stem + ".json",
             DefaultExtension = "json",
             FileTypeChoices = [JsonFiles],
             ShowOverwritePrompt = true

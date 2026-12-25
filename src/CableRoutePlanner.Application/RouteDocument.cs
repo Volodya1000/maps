@@ -78,8 +78,10 @@ public interface IRouteDocumentCodec
     Task WriteAsync(Stream stream, RouteDocument document, CancellationToken cancellationToken);
 }
 
+public sealed record OpenedRouteFile(string FileName, RouteDocument Document);
+
 public interface IRouteFileService
 {
-    Task<RouteDocument?> OpenAsync();
+    Task<OpenedRouteFile?> OpenAsync();
     Task<bool> SaveAsync(RouteDocument document);
 }

@@ -14,8 +14,11 @@
                 <Button x:Name="ImportRoutesButton" Content="Импорт…" Command="{Binding Import}" />
                 <Button x:Name="BeginExportButton" Content="Экспорт…" Command="{Binding BeginExport}" />
             </StackPanel>
-            <Expander Header="{Binding ImportHeader}" IsVisible="{Binding HasEntries}"
+            <Expander IsVisible="{Binding HasEntries}"
                       IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch">
+                <Expander.Header>
+                    <TextBlock Text="{Binding ImportHeader}" TextWrapping="Wrap" />
+                </Expander.Header>
                 <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Entries}">
                         <ItemsControl.ItemTemplate>
@@ -23,7 +26,6 @@
                                 <Border Classes="file-entry">
                                     <StackPanel Spacing="6">
                                         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                                        <TextBlock Classes="view-hint" Text="{Binding Description}" IsVisible="{Binding Description, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
                                         <WrapPanel>
                                             <Button Classes="primary" Content="Открыть результат" IsVisible="{Binding HasResult}"
                                                     Command="{Binding $parent[local:RouteFilesView].ViewModel.Open}" CommandParameter="{Binding}" Margin="0,0,8,4" />
@@ -68,6 +70,5 @@
             </StackPanel>
         </Border>
         <TextBlock x:Name="RouteFileStatus" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
-        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
     </StackPanel>
 </rx:ReactiveUserControl>

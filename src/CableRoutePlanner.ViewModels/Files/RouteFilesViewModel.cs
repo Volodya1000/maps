@@ -14,9 +14,10 @@ public sealed class RouteFileRow(RouteDocumentEntry entry, string? source = null
     public RouteDocumentEntry Entry { get; } = entry;
     [Reactive] public bool IsSelected { get; set; }
     public string Title => string.IsNullOrWhiteSpace(Entry.Name) ? "Маршрут без названия" : Entry.Name;
-    public string ExportTitle => string.IsNullOrWhiteSpace(Entry.Name) ? source ?? Title : $"{source} · {Title}";
+    public string ExportTitle => source is null || string.IsNullOrWhiteSpace(Entry.Name)
+        ? source ?? Title
+        : $"{source} · {Title}";
     public string BuildLabel => HasResult ? "Перестроить" : "Построить";
-    public string Description => Entry.Description ?? "";
     public bool HasResult => Entry.HasResult;
 }
 
@@ -32,7 +33,8 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
     [Reactive] public bool HasSelectedResults { get; private set; }
     [Reactive] public bool IsExporting { get; private set; }
     [Reactive] public bool HasMultipleChoices { get; private set; }
-    public string ImportHeader => $"Из файла · {Entries.Count}";
+    [Reactive] public string SourceFileName { get; private set; } = "";
+    public string ImportHeader => $"{SourceFileName} · {Entries.Count}";
     public bool IsAvailable => _files is not null;
     public bool HasEntries => Entries.Count > 0;
     [Reactive] public bool IsBusy { get; private set; }
@@ -71,12 +73,11 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
             {
                 rows.Add(new(_map.CaptureDocumentEntry(), "Текущий маршрут") { IsSelected = true });
             }
-            rows.AddRange(Entries.Select(row => new RouteFileRow(row.Entry, "Из файла")));
-            if (_saved is not null)
-            {
-                rows.AddRange(_saved.List().Select(snapshot =>
-                    new RouteFileRow(RouteDocumentEntry.FromSnapshot(snapshot, null), "Сохранённый")));
-            }
+            IReadOnlyList<SavedRoute> saved = _saved?.List() ?? [];
+            string? source = rows.Count > 0 || saved.Count > 0 ? SourceFileName : null;
+            rows.AddRange(Entries.Select(row => new RouteFileRow(row.Entry, source)));
+            rows.AddRange(saved.Select(snapshot =>
+                new RouteFileRow(RouteDocumentEntry.FromSnapshot(snapshot, null), "Сохранённый")));
             if (rows.Count == 0)
             {
                 Status = "Сначала укажите две точки на карте или импортируйте маршрут.";
@@ -128,15 +129,17 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
         IsBusy = true;
         try
         {
-            RouteDocument? document = await _files!.OpenAsync();
-            if (document is null)
+            OpenedRouteFile? opened = await _files!.OpenAsync();
+            if (opened is null)
             {
                 return;
             }
+            RouteDocument document = opened.Document;
             foreach (RouteDocumentEntry entry in document.Entries)
             {
                 entry.Validate();
             }
+            SourceFileName = opened.FileName;
             Entries.Clear();
             foreach (RouteDocumentEntry entry in document.Entries)
             {

@@ -202,8 +202,9 @@ public sealed class RouteFilesTests : ReactiveTestScope
         public RouteDocument? Next { get; set; }
         public RouteDocument? Written { get; private set; }
         public IOException? Error { get; set; }
-        public Task<RouteDocument?> OpenAsync() => Error is { } error
-            ? Task.FromException<RouteDocument?>(error) : Task.FromResult(Next);
+        public Task<OpenedRouteFile?> OpenAsync() => Error is { } error
+            ? Task.FromException<OpenedRouteFile?>(error)
+            : Task.FromResult(Next is null ? null : new OpenedRouteFile("routes.json", Next));
         public Task<bool> SaveAsync(RouteDocument document)
         {
             Written = document;

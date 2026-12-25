@@ -19,7 +19,7 @@ public sealed class RouteFilesUiTests
     public async Task ImportOpenAndExportWorkThroughCompiledBindings(double width, double height)
     {
         SavedRoute snapshot = SavedRouteDirectory.ElevationSnapshot();
-        DocumentFiles files = new(new([RouteDocumentEntry.FromSnapshot(snapshot, null)]));
+        DocumentFiles files = new(new([RouteDocumentEntry.FromSnapshot(snapshot, null) with { Description = "Hidden note" }]));
         PlanningSession session = new(new SavedRoutesTests.RejectPlanner(), TestData.AllowAllValidator);
         MemoryData data = new();
         using MapViewModel map = new(new NavigationHost(), session, new MapAreaLoader(data),
@@ -42,6 +42,8 @@ public sealed class RouteFilesUiTests
             Dispatcher.UIThread.RunJobs();
             Assert.Single(map.Files.Entries);
             Assert.True(map.Files.IsExpanded);
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "Минск.json · 1" && block.IsEffectivelyVisible);
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), block => block.IsEffectivelyVisible && block.Text == "Hidden note");
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<CheckBox>(), box => box.IsEffectivelyVisible);
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(),
                 block => block.IsEffectivelyVisible && block.Text?.Contains("сетк", StringComparison.OrdinalIgnoreCase) == true);
@@ -77,7 +79,7 @@ public sealed class RouteFilesUiTests
     private sealed class DocumentFiles(RouteDocument document) : IRouteFileService
     {
         public RouteDocument? Exported { get; private set; }
-        public Task<RouteDocument?> OpenAsync() => Task.FromResult<RouteDocument?>(document);
+        public Task<OpenedRouteFile?> OpenAsync() => Task.FromResult<OpenedRouteFile?>(new("Минск.json", document));
         public Task<bool> SaveAsync(RouteDocument value)
         {
             Exported = value;
