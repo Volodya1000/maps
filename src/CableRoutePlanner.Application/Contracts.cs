@@ -43,6 +43,7 @@ public sealed record DataPackageInfo(
     public IReadOnlyList<RouteExample> Examples { get; init; } = [];
 
     public bool HasCanopySamples { get; init; }
+    public string? DatabaseIdentity { get; init; }
 
     public bool Contains(GeoCoordinate coordinate) => Bounds.Contains(coordinate)
         && (Coverage?.Contains(coordinate) ?? true);

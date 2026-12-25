@@ -1,0 +1,74 @@
+<rx:ReactiveUserControl
+    x:Class="CableRoutePlanner.UI.Views.RouteFilesView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:rx="using:Avalonia.ReactiveUI"
+    xmlns:converters="using:Avalonia.Data.Converters"
+    xmlns:local="using:CableRoutePlanner.UI.Views"
+    xmlns:vm="using:CableRoutePlanner.ViewModels"
+    x:DataType="vm:RouteFilesViewModel"
+    x:TypeArguments="vm:RouteFilesViewModel">
+    <StackPanel Spacing="8" IsVisible="{Binding IsAvailable}">
+        <StackPanel IsVisible="{Binding !IsExporting}" Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="ImportRoutesButton" Content="Импорт…" Command="{Binding Import}" />
+                <Button x:Name="BeginExportButton" Content="Экспорт…" Command="{Binding BeginExport}" />
+            </StackPanel>
+            <Expander IsVisible="{Binding HasEntries}"
+                      IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch">
+                <Expander.Header>
+                    <TextBlock Text="{Binding ImportHeader}" TextWrapping="Wrap" />
+                </Expander.Header>
+                <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Entries}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RouteFileRow">
+                                <Border Classes="file-entry">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                        <WrapPanel>
+                                            <Button Classes="primary" Content="Открыть результат" IsVisible="{Binding HasResult}"
+                                                    Command="{Binding $parent[local:RouteFilesView].ViewModel.Open}" CommandParameter="{Binding}" Margin="0,0,8,4" />
+                                            <Button Classes.primary="{Binding !HasResult}" Content="{Binding BuildLabel}"
+                                                    Command="{Binding $parent[local:RouteFilesView].ViewModel.Rebuild}" CommandParameter="{Binding}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Expander>
+        </StackPanel>
+        <Border Classes="file-export" IsVisible="{Binding IsExporting}">
+            <StackPanel Spacing="8">
+                <TextBlock IsVisible="{Binding !HasMultipleChoices}" Text="Экспорт маршрута" FontWeight="SemiBold" />
+                <TextBlock IsVisible="{Binding HasMultipleChoices}" Text="Какие маршруты сохранить?" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <ScrollViewer IsVisible="{Binding HasMultipleChoices}" MaxHeight="190" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding ExportRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RouteFileRow">
+                                <CheckBox IsChecked="{Binding IsSelected}" HorizontalAlignment="Stretch">
+                                    <TextBlock Text="{Binding ExportTitle}" TextWrapping="Wrap" />
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <StackPanel IsVisible="{Binding HasSelectedResults}" Spacing="2">
+                    <CheckBox x:Name="IncludeRouteResults" IsChecked="{Binding IncludeResults}">
+                        <TextBlock Text="С готовым расчётом" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <TextBlock Classes="view-hint" IsVisible="{Binding IncludeResults}" Text="Маршрут можно открыть без пересчёта." />
+                    <TextBlock Classes="view-hint" IsVisible="{Binding !IncludeResults}" Text="В файле будут только точки и настройки." />
+                </StackPanel>
+                <TextBlock IsVisible="{Binding HasMultipleChoices}" Classes="view-hint" Text="{Binding SelectionCount, StringFormat='Выбрано маршрутов: {0}'}" />
+                <WrapPanel>
+                    <Button x:Name="SaveFileButton" Classes="primary" Content="Сохранить файл…" Command="{Binding ExportSelection}" Margin="0,0,8,4" />
+                    <Button x:Name="CancelExportButton" Content="Отмена" Command="{Binding CancelExport}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+        <TextBlock x:Name="RouteFileStatus" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+    </StackPanel>
+</rx:ReactiveUserControl>

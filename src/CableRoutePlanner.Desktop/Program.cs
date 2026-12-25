@@ -17,10 +17,11 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
     {
         string data = Environment.GetEnvironmentVariable("CABLEROUTE_DATA") ?? Path.Combine(AppContext.BaseDirectory, "Data");
-        string settings = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CableRoutePlanner",
-            "settings.json");
+        string? configuredProfile = Environment.GetEnvironmentVariable("CABLEROUTE_PROFILE");
+        string profile = string.IsNullOrWhiteSpace(configuredProfile)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CableRoutePlanner")
+            : Path.GetFullPath(configuredProfile);
+        string settings = Path.Combine(profile, "settings.json");
         return AppBuilder.Configure(() =>
         {
             var services = new ServiceCollection();

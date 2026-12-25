@@ -1,0 +1,271 @@
+{
+  "format": "CableRoutePlanner",
+  "version": 1,
+  "routes": [
+    {
+      "id": "b4efb3a1-4e6c-4ad1-a609-4397b0c1e453",
+      "name": "Минск · готовый маршрут с профилем высот",
+      "addedUtc": "2026-12-25T18:26:26.7799809+00:00",
+      "points": [
+        {
+          "id": "e0d0df03-a97b-436d-984f-ca034da4e2b6",
+          "lat": 53.949,
+          "lon": 27.518
+        },
+        {
+          "id": "f65a421c-4275-4653-9e23-24b1b946aae7",
+          "lat": 53.95,
+          "lon": 27.519
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": true
+      },
+      "description": "Откройте результат сразу или сравните его с новым расчётом.",
+      "origin": null,
+      "resultVersion": 4,
+      "result": {
+        "Id": "b4efb3a1-4e6c-4ad1-a609-4397b0c1e453",
+        "Name": "Минск · готовый маршрут с профилем высот",
+        "AddedUtc": "2026-12-25T18:26:26.7799809+00:00",
+        "Points": [
+          {
+            "Id": "e0d0df03-a97b-436d-984f-ca034da4e2b6",
+            "Coordinate": {
+              "Latitude": 53.949,
+              "Longitude": 27.518
+            }
+          },
+          {
+            "Id": "f65a421c-4275-4653-9e23-24b1b946aae7",
+            "Coordinate": {
+              "Latitude": 53.95,
+              "Longitude": 27.519
+            }
+          }
+        ],
+        "Alternatives": [
+          {
+            "Id": "e11e9607-3297-4fdb-a8e2-2b5c06a98045",
+            "Name": "Вариант · Воздушный переход",
+            "Geometry": [
+              {
+                "Latitude": 53.949,
+                "Longitude": 27.518
+              },
+              {
+                "Latitude": 53.95,
+                "Longitude": 27.519
+              }
+            ],
+            "Metrics": {
+              "LengthMetres": 129.0212762085365,
+              "ForestMetres": 0,
+              "FieldMetres": 115.88828315758107,
+              "RoadCrossings": 1,
+              "ApprovedWaterCrossings": 0,
+              "PotentialBridgeCrossings": 0,
+              "WeightedCost": 129.0212762085365,
+              "PotentialGasPipelineCrossings": 0,
+              "RailwayCrossings": 0,
+              "DirectDirtCrossings": 0,
+              "DirectSandCrossings": 0,
+              "ProposedOverheadCrossings": 1,
+              "DenseForestMetres": 0,
+              "AscentMetres": 1.7107409667918319,
+              "SurfaceLengthMetres": null
+            },
+            "TransitionPoints": [],
+            "RoadContacts": [
+              {
+                "RoadId": 2104,
+                "Kind": 0,
+                "Geometry": [
+                  {
+                    "Latitude": 53.949382593113256,
+                    "Longitude": 27.51838259311326
+                  }
+                ]
+              }
+            ],
+            "GasPipelineCandidateIds": [],
+            "UnderpassCandidateIds": [],
+            "RoadCrossingEvents": [
+              {
+                "RoadId": 2104,
+                "Kind": 5,
+                "Location": {
+                  "Latitude": 53.949382593113256,
+                  "Longitude": 27.51838259311326
+                }
+              }
+            ],
+            "UnderpassPassages": [],
+            "ConceptualCrossings": [
+              {
+                "Witness": {
+                  "RoadId": 2104,
+                  "SourceId": "way/1547438751",
+                  "Boundary": [
+                    {
+                      "Latitude": 53.9486632,
+                      "Longitude": 27.519063
+                    },
+                    {
+                      "Latitude": 53.9502169,
+                      "Longitude": 27.5175935
+                    }
+                  ],
+                  "Reason": "RoadAfterConventionalSearch",
+                  "Attributes": {
+                    "SourceId": "way/1547438751",
+                    "Surface": 3,
+                    "SurfaceValue": "asphalt",
+                    "Direction": 0,
+                    "TotalLanes": 2,
+                    "ForwardLanes": null,
+                    "BackwardLanes": null,
+                    "CentreLanes": null,
+                    "Conflicts": [],
+                    "SourceTags": "{\"highway\": \"tertiary\", \"lanes\": \"2\", \"surface\": \"asphalt\"}"
+                  }
+                },
+                "Location": {
+                  "Latitude": 53.949382593113256,
+                  "Longitude": 27.51838259311326
+                }
+              }
+            ],
+            "ProjectComparison": {
+              "Goal": 0,
+              "BuiltUpMetres": 0
+            },
+            "IsConceptual": true,
+            "ElevationProfile": {
+              "Source": {
+                "Name": "Copernicus DEM GLO-30",
+                "Version": "AWS GLO-30 2021",
+                "VerticalDatum": "EGM2008",
+                "ResolutionMetres": 30,
+                "Attribution": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+                "LicenseUri": "https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model"
+              },
+              "Samples": [
+                {
+                  "Coordinate": {
+                    "Latitude": 53.949,
+                    "Longitude": 27.518
+                  },
+                  "DistanceMetres": 0,
+                  "ElevationMetres": 212.41084106445643,
+                  "GradePercent": 0.8479941990794752
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.94911111111111,
+                    "Longitude": 27.51811111111111
+                  },
+                  "DistanceMetres": 14.358409642886812,
+                  "ElevationMetres": 212.49127563477063,
+                  "GradePercent": 1.2152347255418805
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.94922222222222,
+                    "Longitude": 27.51822222222222
+                  },
+                  "DistanceMetres": 28.716809632484825,
+                  "ElevationMetres": 212.64027791339805,
+                  "GradePercent": 1.4905091796466783
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.949333333333335,
+                    "Longitude": 27.518333333333334
+                  },
+                  "DistanceMetres": 43.0751999695991,
+                  "ElevationMetres": 212.91958618164062,
+                  "GradePercent": 1.8266973807273248
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.949444444444445,
+                    "Longitude": 27.518444444444444
+                  },
+                  "DistanceMetres": 57.43358065263562,
+                  "ElevationMetres": 213.25877888997312,
+                  "GradePercent": 1.8868428830289952
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.949555555555555,
+                    "Longitude": 27.518555555555555
+                  },
+                  "DistanceMetres": 71.79195168239944,
+                  "ElevationMetres": 213.56359212239073,
+                  "GradePercent": 1.647739080105642
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.949666666666666,
+                    "Longitude": 27.518666666666665
+                  },
+                  "DistanceMetres": 86.15031305889593,
+                  "ElevationMetres": 213.74836303710418,
+                  "GradePercent": 1.360912436872752
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.94977777777778,
+                    "Longitude": 27.51877777777778
+                  },
+                  "DistanceMetres": 100.50866478293015,
+                  "ElevationMetres": 213.86812988281224,
+                  "GradePercent": 0.996706226294096
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.94988888888889,
+                    "Longitude": 27.51888888888889
+                  },
+                  "DistanceMetres": 114.86700685290809,
+                  "ElevationMetres": 214.0374959309882,
+                  "GradePercent": 0.8786021235027077
+                },
+                {
+                  "Coordinate": {
+                    "Latitude": 53.95,
+                    "Longitude": 27.519
+                  },
+                  "DistanceMetres": 129.2253392696348,
+                  "ElevationMetres": 214.12158203124827,
+                  "GradePercent": 0.880522364056541
+                }
+              ],
+              "HorizontalLengthMetres": 129.2253392696348,
+              "SurfaceLengthMetres": 129.23922836748523,
+              "AscentMetres": 1.7107409667918319,
+              "DescentMetres": 0,
+              "IsCableLengthApplicable": false,
+              "HasCompleteCoverage": true
+            }
+          }
+        ],
+        "SelectedAlternativeId": "e11e9607-3297-4fdb-a8e2-2b5c06a98045",
+        "Options": {
+          "CellSizeMetres": 25,
+          "MaxNodes": 100000,
+          "ReserveFraction": 0.1,
+          "PreferOverheadGasCrossings": true,
+          "MaxRouteLengthMetres": 1000000,
+          "AllowExperimentalPedestrianUnderpasses": true
+        },
+        "NameRevision": "89f4f6a0-5c46-4fbd-8a04-dd0244bf4f67"
+      }
+    }
+  ]
+}

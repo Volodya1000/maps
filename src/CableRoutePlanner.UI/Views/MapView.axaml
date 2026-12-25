@@ -103,15 +103,18 @@
                     <TabItem Header="Маршрут">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="12">
-                                <Button x:Name="SaveRouteButton" Content="Сохранить маршрут" Command="{Binding BeginSaveRoute}" IsVisible="{Binding HasRoute}" />
-                                <StackPanel IsVisible="{Binding IsSavePromptOpen}" Spacing="6">
-                                    <TextBox Text="{Binding RouteName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Watermark="Название (необязательно)" />
-                                    <WrapPanel>
-                                        <Button Content="Сохранить" Command="{Binding SaveRoute}" />
-                                        <Button Content="Отмена" Command="{Binding CancelSaveRoute}" />
-                                    </WrapPanel>
+                                <local:RouteFilesView DataContext="{Binding Files}" />
+                                <StackPanel IsVisible="{Binding !Files.IsExporting}" Spacing="6">
+                                    <Button x:Name="SaveRouteButton" Content="Сохранить маршрут" Command="{Binding BeginSaveRoute}" IsVisible="{Binding HasRoute}" />
+                                    <StackPanel IsVisible="{Binding IsSavePromptOpen}" Spacing="6">
+                                        <TextBox Text="{Binding RouteName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Watermark="Название (необязательно)" />
+                                        <WrapPanel>
+                                            <Button Content="Сохранить" Command="{Binding SaveRoute}" />
+                                            <Button Content="Отмена" Command="{Binding CancelSaveRoute}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding SaveStatus}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding SaveStatus}" TextWrapping="Wrap" />
                                 <local:RouteChoicesView DataContext="{Binding}" />
                                 <local:RouteElevationView DataContext="{Binding}" />
                                 <StackPanel IsVisible="{Binding HasRoute}" Spacing="4">

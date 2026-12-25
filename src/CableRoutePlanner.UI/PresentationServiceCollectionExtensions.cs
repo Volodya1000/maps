@@ -25,6 +25,7 @@ public static class PresentationServiceCollectionExtensions
             services.AddSingleton(clipboard);
         }
         services.TryAddSingleton<ILocationService>(_ => new DisabledLocationService());
+        services.TryAddSingleton<IRouteFileService, AvaloniaRouteFileService>();
         services.TryAddSingleton<IHeadingService>(_ => new DisabledHeadingService());
         services.AddSingleton<ILocationController, LocationController>();
         services.AddSingleton<TrackingViewModel>();

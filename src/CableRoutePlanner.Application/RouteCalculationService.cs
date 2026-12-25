@@ -14,7 +14,7 @@ public interface IRouteCalculationService : IDisposable
     bool IsBusy { get; }
     Task Completion { get; }
     bool IsCurrent(RouteCalculationResult result);
-    Task<RouteCalculationResult?> BuildAsync();
+    Task<RouteCalculationResult?> BuildAsync(RoutingOptions? requestedOptions = null);
     Task<PointMoveResult?> MovePointAsync(Guid id, GeoCoordinate coordinate);
     void Cancel();
     void Invalidate();
@@ -43,7 +43,7 @@ public sealed class RouteCalculationService(
         }
     }
 
-    public async Task<RouteCalculationResult?> BuildAsync()
+    public async Task<RouteCalculationResult?> BuildAsync(RoutingOptions? requestedOptions = null)
     {
         CancellationTokenSource current;
         TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -77,7 +77,7 @@ public sealed class RouteCalculationService(
 
         try
         {
-            options = settings.Load();
+            options = (requestedOptions ?? settings.Load()) with { PreferOverheadGasCrossings = true };
             IReadOnlyList<RouteAlternative> routes = await session.BuildAsync(options, current.Token);
             current.Token.ThrowIfCancellationRequested();
             return Result(RouteCalculationOutcome.Completed, routes, null);

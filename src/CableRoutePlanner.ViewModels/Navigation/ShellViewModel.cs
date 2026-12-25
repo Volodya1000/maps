@@ -84,6 +84,8 @@ public sealed class ShellViewModel : ReactiveObject, IDisposable
         ShowSaved = Command(_saved is { } saved ? saved : _map);
         _saved?.Open.Where(opened => opened)
             .SelectMany(_ => NavigateTo(_map)).Subscribe().DisposeWith(_lifetime);
+        _map.Files.Open.Merge(_map.Files.Rebuild).Where(opened => opened)
+            .SelectMany(_ => NavigateTo(_map)).Subscribe().DisposeWith(_lifetime);
     }
 
     private void SetupSubscriptions() => Router.CurrentViewModel.Subscribe(CurrentScreenChanged).DisposeWith(_lifetime);

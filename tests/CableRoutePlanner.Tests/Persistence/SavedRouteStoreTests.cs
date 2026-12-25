@@ -402,7 +402,7 @@ internal sealed class SavedRouteDirectory : IDisposable
             new(190, 30, 160, 2, 1, 1, 250, 4, 1, 2), [b],
             [new(42, RoadContactKind.SharedSection, [a, b])], [12], [13],
             [new(42, RoadCrossingKind.PedestrianUnderpass, b)], [new(13, a, b)]);
-        RouteAlternative second = first with { Id = Guid.NewGuid(), Name = "Второй", Geometry = [a, TestData.P(100, 20), c] };
+        RouteAlternative second = first with { Id = Guid.NewGuid(), Name = "Второй", Geometry = [a, b, TestData.P(150, 20), c] };
         return new(Guid.NewGuid(), "Расчёт", new DateTimeOffset(2026, 11, 26, 11, 35, 0, TimeSpan.Zero),
             [new(Guid.NewGuid(), a), new(Guid.NewGuid(), b), new(Guid.NewGuid(), c)],
             [first, second], second.Id, new RoutingOptions(ReserveFraction: 0.1));
@@ -416,7 +416,8 @@ internal sealed class SavedRouteDirectory : IDisposable
             route.Alternatives[1].Geometry, new(190, 0, 190, 0, 0, 0, 190, null));
         ElevationSource source = new("Survey DEM", "2024-Q4", "EGM96", 30, "Survey", new Uri("https://example.org/license"));
         RouteElevationSample[] full = [new(second.Geometry[0], 0, 30, null),
-            new(second.Geometry[1], 90, 150, 120.0 / 90 * 100), new(second.Geometry[2], 190, 150, 0)];
+            new(second.Geometry[1], 90, 150, 120.0 / 90 * 100), new(second.Geometry[2], 140, 150, 0),
+            new(second.Geometry[3], 190, 150, 0)];
         RouteElevationSample[] partial = [new(first.Geometry[0], 0, 30, null),
             new(first.Geometry[1], 90, null, null), new(first.Geometry[2], 190, 150, null)];
         return route with { Alternatives = [first.WithElevationSamples(source, partial, 190), second.WithElevationSamples(source, full, 190)] };
