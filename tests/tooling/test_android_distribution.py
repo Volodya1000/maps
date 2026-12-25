@@ -24,7 +24,9 @@ def apk_uploads(job):
 
 
 class AndroidDistributionTests(unittest.TestCase):
-    def run_publish_validation(self, source_sha, output):
+    def run_publish_validation(
+        self, source_sha, output, workflow_file="offline-packages.yml"
+    ):
         workflow = yaml.safe_load(
             (ROOT / ".github/workflows/publish-preview.yml").read_text()
         )
@@ -41,7 +43,11 @@ class AndroidDistributionTests(unittest.TestCase):
             )
         ]
         responses = {
-            "repos/test/maps/actions/runs/101": {"head_sha": source_sha},
+            "repos/test/maps/actions/runs/101": {
+                "head_sha": source_sha,
+                "event": "workflow_dispatch",
+                "path": f".github/workflows/{workflow_file}",
+            },
             "repos/test/maps/actions/runs/101/jobs?filter=all&per_page=100": {
                 "jobs": jobs
             },
@@ -71,6 +77,13 @@ class AndroidDistributionTests(unittest.TestCase):
             output = Path(directory) / "output.txt"
             with self.assertRaises(RuntimeError):
                 self.run_publish_validation("historical-sha", output)
+            self.assertFalse(output.exists())
+
+    def test_publish_rejects_other_workflow_on_same_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output.txt"
+            with self.assertRaises(RuntimeError):
+                self.run_publish_validation("current-sha", output, "ci.yml")
             self.assertFalse(output.exists())
 
     def test_publish_accepts_verified_installers_from_current_commit(self):
