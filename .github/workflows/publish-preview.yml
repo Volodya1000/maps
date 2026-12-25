@@ -17,7 +17,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
       REQUESTED_RUN: ${{ inputs.source_run_id }}
@@ -35,6 +35,8 @@ jobs:
               return json.loads(subprocess.check_output(['gh', 'api', 'repos/' + repo + '/' + path]))
           run_id = str(int(os.environ['REQUESTED_RUN']))
           run = api('actions/runs/' + run_id)
+          if run['path'] != '.github/workflows/offline-packages.yml' or run['event'] != 'workflow_dispatch':
+              raise RuntimeError('Expected a manual Full Belarus offline builds run')
           if run['head_sha'] != os.environ['GITHUB_SHA']:
               raise RuntimeError('Installer source commit must match the publishing workflow commit')
           jobs = api('actions/runs/' + run_id + '/jobs?filter=all&per_page=100')['jobs']
@@ -46,7 +48,7 @@ jobs:
               output.write('run_id=' + run_id + '\nsha=' + run['head_sha'] + '\n')
           PY
       - name: Download tested installer artifacts
-        timeout-minutes: 15
+        timeout-minutes: 25
         env:
           SOURCE_RUN: ${{ steps.source.outputs.run_id }}
         run: |
@@ -84,13 +86,13 @@ jobs:
           if not all('region=belarus' in attempt.get('map_ready', '') for attempt in report['launches']):
               raise RuntimeError('The country map was not ready in every launch')
           shutil.copyfile('artifacts/evidence/report.json', root / 'android-startup-report.json')
-          with (root / 'SHA256SUMS.txt').open('w') as output:
-              for asset in sorted([*root.glob('*.apk'), *root.glob('*.exe')]):
-                  output.write(digest(asset) + '  ' + asset.name + '\n')
           PY
+      - name: Split large installers and verify reassembled bytes
+        run: python3 tools/Packaging/prepare_downloads.py
       - name: Publish tested installers
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
+          shopt -s nullglob
           cd artifacts/release
-          gh release create "v${RELEASE_VERSION}-preview" --target "$SOURCE_SHA" --prerelease --title "${RELEASE_VERSION} — офлайн-карта Беларуси" --notes-file "$GITHUB_WORKSPACE/tools/Packaging/release-notes.md" ./*.apk ./*.exe ./*.json ./*.txt
+          gh release create "v${RELEASE_VERSION}-preview" --target "$SOURCE_SHA" --prerelease --title "${RELEASE_VERSION} — офлайн-карта Беларуси" --notes-file "$GITHUB_WORKSPACE/artifacts/notes.md" ./*.apk ./*.exe ./*.7z.[0-9][0-9][0-9] ./*.json ./*.txt
