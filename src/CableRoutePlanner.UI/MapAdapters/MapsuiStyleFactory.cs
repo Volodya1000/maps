@@ -25,13 +25,26 @@ internal static class MapsuiStyleFactory
         MaxVisible = DetailedBridgeMaxResolution
     };
 
-    // OSM cutlines are buffered polygons. A white fill and outline make them look like missing data.
-    internal const double CutlineMaxResolution = 10;
-    internal static VectorStyle CanopyCutline() => new()
-    {
-        Fill = new Brush(new Color(207, 226, 164, 70)),
-        Outline = null
-    };
+    internal const double TrailAndCutlineMaxResolution = 10;
+    internal static int TrailDrawingOrder => DrawingOrder(TerrainKind.Clearing);
+
+    internal static IReadOnlyList<IStyle> Trail() =>
+    [
+        new VectorStyle
+        {
+            Line = new Pen(new Color(255, 244, 209, 175), 2.3) { PenStrokeCap = PenStrokeCap.Butt }
+        },
+        new VectorStyle
+        {
+            Line = new Pen(new Color(117, 68, 41), 1.2)
+            {
+                PenStyle = PenStyle.UserDefined,
+                DashArray = [3, 2],
+                PenStrokeCap = PenStrokeCap.Butt,
+                StrokeJoin = StrokeJoin.Round
+            }
+        }
+    ];
 
     public static int DrawingOrder(TerrainKind kind) => kind switch
     {
@@ -55,6 +68,15 @@ internal static class MapsuiStyleFactory
 
     public static IReadOnlyList<IStyle> ForTerrain(TerrainKind kind, double metresPerPixel = 0)
     {
+        // Keep cutlines visible over both the plain woodland fill and the measured canopy.
+        if (kind == TerrainKind.Clearing)
+        {
+            return [new VectorStyle
+            {
+                Fill = new Brush(new Color(224, 239, 158, 185)),
+                Outline = new Pen(new Color(99, 132, 70, 150), 0.65)
+            }];
+        }
         if (kind is TerrainKind.Railway or TerrainKind.RailwayBridge or TerrainKind.RailwayTunnel)
         {
             bool detailed = metresPerPixel <= DetailedRailwayMaxResolution;

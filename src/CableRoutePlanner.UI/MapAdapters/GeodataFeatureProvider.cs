@@ -32,16 +32,20 @@ internal sealed class GeodataFeatureProvider(IGeodataRepository geodata) : IProv
         MRect extent = fetchInfo.Extent;
         (double west, double south) = SphericalMercator.ToLonLat(extent.MinX, extent.MinY);
         (double east, double north) = SphericalMercator.ToLonLat(extent.MaxX, extent.MaxY);
+        GeoBounds bounds = new(west, south, east, north);
         IReadOnlyList<MapFeature> features = await geodata.QueryMapAsync(
-            new GeoBounds(west, south, east, north),
+            bounds,
             fetchInfo.Resolution,
             CancellationToken.None).ConfigureAwait(false);
+        IReadOnlyList<MapTrail> trails = fetchInfo.Resolution <= MapsuiStyleFactory.TrailAndCutlineMaxResolution
+            ? await geodata.QueryTrailsAsync(bounds, CancellationToken.None).ConfigureAwait(false)
+            : [];
         IFeature[] prepared = MapsuiMapAdapter.PrepareFeatures(
             features,
             CancellationToken.None,
             fetchInfo.Resolution,
             includeAnnotations: false,
-            canopyExtent: extent, directTile: true);
+            canopyExtent: extent, directTile: true, trails: trails);
         if (prepared.Length > 0 && Interlocked.Exchange(ref _readyAnnounced, 1) == 0)
         {
             Console.WriteLine($"CRP_STARTUP stage=first-map-features elapsedMs={stopwatch.ElapsedMilliseconds}");

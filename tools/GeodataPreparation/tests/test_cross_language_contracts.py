@@ -15,6 +15,7 @@ from typing import get_args
 
 import numpy as np
 from affine import Affine
+from shapely import from_wkb
 from shapely.geometry import box, mapping
 
 from research.chmv2.forest_polygons import split_forests
@@ -886,6 +887,88 @@ class CrossLanguageContracts(unittest.TestCase):
             )
             self.assertNotEqual(0, result.returncode)
 
+    def test_surface_trails_are_display_only_in_country_and_bounded_maps(self):
+        source = self.folder / "trails.osm"
+        root = ET.Element("osm", version="0.6")
+        ET.SubElement(
+            root, "bounds", minlon="27", minlat="54", maxlon="27.01", maxlat="54.01"
+        )
+        for index, tags in enumerate(
+            (
+                {"highway": "path"},
+                {"highway": "footway"},
+                {"man_made": "cutline", "highway": "path"},
+                {"man_made": "cutline"},
+                {"highway": "track"},
+                {"highway": "footway", "tunnel": "yes"},
+                {"highway": "path", "location": "underground"},
+                {"highway": "path", "area": "yes"},
+                {"highway": "proposed", "proposed": "footway"},
+                {"highway": "path", "bridge": "yes"},
+            ),
+            start=1,
+        ):
+            way = ET.Element("way", id=str(index), version="1")
+            for offset, lon in enumerate(("27.001", "27.009")):
+                ref = str(2 * index + offset)
+                ET.SubElement(
+                    root,
+                    "node",
+                    id=ref,
+                    version="1",
+                    lon=lon,
+                    lat=f"{54 + index / 1000:.3f}",
+                )
+                ET.SubElement(way, "nd", ref=ref)
+            for key, value in tags.items():
+                ET.SubElement(way, "tag", k=key, v=value)
+            root.append(way)
+        ET.ElementTree(root).write(source, encoding="utf-8", xml_declaration=True)
+        for script, args, east in (
+            (
+                "prepare.py",
+                ["--osm", source, "--bounds", "27", "54", "27.005", "54.01"],
+                27.005,
+            ),
+            ("prepare_country.py", ["--pbf", source], 27.009),
+        ):
+            with self.subTest(script=script):
+                package = self.folder / script
+                run(
+                    sys.executable,
+                    ROOT / "tools/GeodataPreparation" / script,
+                    *args,
+                    "--expected-sha256",
+                    hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "--output",
+                    package,
+                )
+                loaded = self.inspect(package)
+                self.assertCountEqual(
+                    ["Clearing", "Clearing", "Road", "BridgeCandidate"],
+                    [feature["kind"] for feature in loaded["features"]],
+                )
+                self.assertEqual(
+                    [1, 2, 3], [trail["osmWayId"] for trail in loaded["trails"]]
+                )
+                with closing(sqlite3.connect(package / "geodata.sqlite")) as db:
+                    rows = db.execute(
+                        "SELECT osm_way_id,wkb FROM map_trails ORDER BY osm_way_id"
+                    ).fetchall()
+                    self.assertEqual(
+                        [
+                            (
+                                index,
+                                [
+                                    (27.001, 54 + index / 1000),
+                                    (east, 54 + index / 1000),
+                                ],
+                            )
+                            for index in (1, 2, 3)
+                        ],
+                        [(ident, list(from_wkb(wkb).coords)) for ident, wkb in rows],
+                    )
+
     def test_python_reader_preserves_road_and_forest_attributes_links_and_source_topology(
         self,
     ):
@@ -1038,7 +1121,11 @@ class CrossLanguageContracts(unittest.TestCase):
             (installed / "geodata.sqlite").read_bytes(),
             (self.package / "geodata.sqlite").read_bytes(),
         )
-        self.assertEqual(self.inspect(installed), self.inspect(self.package))
+        installed_map = self.inspect(installed)
+        self.assertEqual(installed_map, self.inspect(self.package))
+        self.assertEqual(
+            [5, 6], [trail["osmWayId"] for trail in installed_map["trails"]]
+        )
         self.assertEqual(
             self.inspect_search(installed, "Лясная"),
             self.inspect_search(self.package, "Лясная"),

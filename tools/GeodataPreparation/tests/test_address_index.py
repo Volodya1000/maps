@@ -16,7 +16,6 @@ from shapely.geometry import LineString, Point, Polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from address_index import (
-    AddressImport,
     create_index,
     finalize_index,
     index_version,
@@ -45,7 +44,6 @@ class AddressIndexTests(unittest.TestCase):
         self.assertIsNone(index_version(self.connection))
 
     def test_closed_addressed_highway_way_prefers_its_mapped_area(self):
-        create_index(self.connection)
         source = """<osm version="0.6">
 <node id="1" version="1" lon="27" lat="54"/>
 <node id="2" version="1" lon="27.01" lat="54"/>
@@ -58,16 +56,39 @@ class AddressIndexTests(unittest.TestCase):
 <tag k="area" v="no"/><tag k="highway" v="pedestrian"/>
 <tag k="name" v="Речная"/><tag k="addr:street" v="Речная"/>
 <tag k="addr:housenumber" v="8"/></way></osm>"""
-        AddressImport(self.connection).apply_buffer(
-            source.encode(), "osm", locations=True
-        )
-        finalize_index(self.connection)
-        self.assertEqual(
-            [("way/1", "House", "7"), ("way/2", "Street", "")],
-            self.connection.execute(
-                "SELECT source_id,kind,house_number FROM search_places ORDER BY source_id"
-            ).fetchall(),
-        )
+        # Keep libosmium in the importer process. Its DLL shutdown can otherwise
+        # hang the Windows test runner after all assertions have passed.
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            osm = directory / "addresses.osm"
+            osm.write_text(source, encoding="utf-8")
+            output = directory / "package"
+            subprocess.run(
+                [
+                    sys.executable,
+                    Path(__file__).resolve().parents[1] / "prepare.py",
+                    "--osm",
+                    osm,
+                    "--bounds",
+                    "26",
+                    "53",
+                    "28",
+                    "55",
+                    "--expected-sha256",
+                    hashlib.sha256(osm.read_bytes()).hexdigest(),
+                    "--output",
+                    output,
+                ],
+                check=True,
+                timeout=60,
+            )
+            with closing(sqlite3.connect(output / "geodata.sqlite")) as package:
+                self.assertEqual(
+                    [("way/1", "House", "7"), ("way/2", "Street", "")],
+                    package.execute(
+                        "SELECT source_id,kind,house_number FROM search_places ORDER BY source_id"
+                    ).fetchall(),
+                )
 
     def test_settlement_area_keeps_aliases_from_duplicate_label_node(self):
         create_index(self.connection)

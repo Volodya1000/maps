@@ -7,7 +7,6 @@ import gzip
 import hashlib
 import json
 import math
-import os
 import shutil
 import sqlite3
 from collections import Counter
@@ -22,11 +21,13 @@ from feature_classification import (
     LINE_WATERWAYS,
     SETTLEMENT_KIND,
     classify,
+    is_surface_trail,
 )
 from forest_attributes import add_forest_attributes, create_forest_attributes
 from map_preview import prepare_map_preview
+from map_trails import add_map_trail, create_map_trails
 from pipeline_crossings import pipeline_road_candidates
-from prepare import METRES_PER_DEGREE
+from prepare import METRES_PER_DEGREE, finish_import
 from road_attributes import create_table as create_road_attributes
 from road_attributes import store as store_road_attributes
 from shapely import from_wkb, make_valid, to_wkb
@@ -113,6 +114,7 @@ def main():
         create_staging(connection)
         if not args.audit_only:
             create_index(connection)
+            create_map_trails(connection)
     counts = Counter()
     errors = Counter()
     factory = osmium.geom.WKBFactory()
@@ -198,6 +200,12 @@ def main():
                     "INSERT OR REPLACE INTO underpass_source_nodes VALUES(?,?)",
                     (f"way/{way.id}", json.dumps([node.ref for node in way.nodes])),
                 )
+            if not args.audit_only and is_surface_trail(tags):
+                try:
+                    line = from_wkb(bytes.fromhex(factory.create_linestring(way)))
+                    add_map_trail(connection, way.id, line)
+                except (RuntimeError, ValueError) as error:
+                    errors["MapTrail:" + type(error).__name__] += 1
             # Areas are handled by osmium's multipolygon assembler, including closed ways and holes.
             if kind not in (
                 "Road",
@@ -402,16 +410,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-    # pyosmium/libosmium may leave its native reader thread alive after all work
-    # is complete on Windows. Every database and archive stream is closed here;
-    # terminate before libosmium's affected DLL finalization path. os._exit()
-    # still calls ExitProcess on Windows and can wait in that same path.
-    if os.name == "nt":
-        import ctypes
-
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
-        kernel32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
-        kernel32.TerminateProcess.restype = ctypes.c_int
-        kernel32.TerminateProcess(kernel32.GetCurrentProcess(), 0)
-        raise OSError(ctypes.get_last_error(), "TerminateProcess failed")
+    finish_import()

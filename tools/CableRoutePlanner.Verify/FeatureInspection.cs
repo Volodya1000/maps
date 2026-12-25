@@ -11,11 +11,13 @@ internal static class FeatureInspection
     {
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "manifest.json")));
         IReadOnlyList<MapFeature> features = await repository.QueryAsync(repository.Info.Bounds, default).ConfigureAwait(false);
+        IReadOnlyList<MapTrail> trails = await repository.QueryTrailsAsync(repository.Info.Bounds, default).ConfigureAwait(false);
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
         {
             attribution = repository.Info.Attribution,
             schemaVersion = manifest.RootElement.GetProperty("schema_version").GetInt32(),
             terrainKinds = Enum.GetNames<TerrainKind>(),
+            trails = trails.Select(trail => new { osmWayId = trail.OsmWayId, wkbBytes = trail.Wkb.Length }),
             features = features.Select(feature => new
             {
                 id = feature.Id,

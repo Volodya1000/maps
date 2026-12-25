@@ -15,6 +15,17 @@ UNDERPASS_KIND: TerrainKind = "PedestrianUnderpassCandidate"
 LINE_WATERWAYS = frozenset({"river", "stream", "canal", "ditch", "drain"})
 
 
+def is_surface_trail(tags: Mapping[str, str]) -> bool:
+    """A visible way, independently of its routing classification (e.g. cutline)."""
+    return (
+        tags.get("highway") in ("path", "footway")
+        and tags.get("area") != "yes"
+        and tags.get("bridge", "no") == "no"
+        and tags.get("tunnel", "no") == "no"
+        and tags.get("location") != "underground"
+    )
+
+
 def classify(t: Mapping[str, str]) -> TerrainKind | None:
     if (
         t.get("man_made") == "pipeline"
