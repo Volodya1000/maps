@@ -9,13 +9,13 @@ using ReactiveUI.Fody.Helpers;
 
 namespace CableRoutePlanner.ViewModels;
 
-public sealed class RouteFileRow(RouteDocumentEntry entry) : ReactiveObject
+public sealed class RouteFileRow(RouteDocumentEntry entry, string? source = null) : ReactiveObject
 {
     public RouteDocumentEntry Entry { get; } = entry;
-    [Reactive] public bool IsSelected { get; set; } = true;
+    [Reactive] public bool IsSelected { get; set; }
     public string Title => string.IsNullOrWhiteSpace(Entry.Name) ? "Маршрут без названия" : Entry.Name;
-    public string Details => $"Точек: {Entry.Points.Count} · сетка {Entry.Options.CellSizeMetres:N0} м · "
-        + (Entry.HasResult ? $"вариантов: {Entry.Alternatives.Count}" : "нужно построить");
+    public string ExportTitle => string.IsNullOrWhiteSpace(Entry.Name) ? source ?? Title : $"{source} · {Title}";
+    public string BuildLabel => HasResult ? "Перестроить" : "Построить";
     public string Description => Entry.Description ?? "";
     public bool HasResult => Entry.HasResult;
 }
@@ -27,6 +27,12 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
     private readonly ISavedRouteStore? _saved;
     private readonly CompositeDisposable _lifetime = new();
     public ObservableCollection<RouteFileRow> Entries { get; } = [];
+    [Reactive] public IReadOnlyList<RouteFileRow> ExportRows { get; private set; } = [];
+    [Reactive] public int SelectionCount { get; private set; }
+    [Reactive] public bool HasSelectedResults { get; private set; }
+    [Reactive] public bool IsExporting { get; private set; }
+    [Reactive] public bool HasMultipleChoices { get; private set; }
+    public string ImportHeader => $"Из файла · {Entries.Count}";
     public bool IsAvailable => _files is not null;
     public bool HasEntries => Entries.Count > 0;
     [Reactive] public bool IsBusy { get; private set; }
@@ -34,11 +40,9 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
     [Reactive] public bool IsExpanded { get; set; }
     [Reactive] public string Status { get; private set; } = "";
     public ReactiveCommand<Unit, Unit> Import { get; }
-    public ReactiveCommand<Unit, Unit> ExportCurrent { get; }
+    public ReactiveCommand<Unit, Unit> BeginExport { get; }
     public ReactiveCommand<Unit, Unit> ExportSelection { get; }
-    public ReactiveCommand<Unit, Unit> AddCurrent { get; }
-    public ReactiveCommand<Unit, Unit> AddSaved { get; }
-    public ReactiveCommand<Unit, Unit> Clear { get; }
+    public ReactiveCommand<Unit, Unit> CancelExport { get; }
     public ReactiveCommand<RouteFileRow, bool> Open { get; }
     public ReactiveCommand<RouteFileRow, bool> Rebuild { get; }
 
@@ -49,34 +53,74 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
         _saved = saved;
         IObservable<bool> idle = this.WhenAnyValue(vm => vm.IsBusy).Select(busy => !busy && IsAvailable);
         Import = ReactiveCommand.CreateFromTask(ImportAsync, idle).DisposeWith(_lifetime);
-        ExportCurrent = ReactiveCommand.CreateFromTask(() => SaveAsync([_map.CaptureDocumentEntry()]),
-            idle.CombineLatest(map.WhenAnyValue(vm => vm.PointCount), (ready, count) => ready && count >= 2))
+        BeginExport = ReactiveCommand.Create(PrepareExport, idle).DisposeWith(_lifetime);
+        CancelExport = ReactiveCommand.Create(CloseExport, idle).DisposeWith(_lifetime);
+        ExportSelection = ReactiveCommand.CreateFromTask(SaveAsync,
+            idle.CombineLatest(this.WhenAnyValue(vm => vm.SelectionCount), (ready, count) => ready && count > 0))
             .DisposeWith(_lifetime);
-        ExportSelection = ReactiveCommand.CreateFromTask(() => SaveAsync(Entries.Where(row => row.IsSelected).Select(row => row.Entry).ToArray()), idle)
-            .DisposeWith(_lifetime);
-        AddCurrent = ReactiveCommand.Create(() => Run(() => AddEntries([_map.CaptureDocumentEntry()])),
-            idle.CombineLatest(map.WhenAnyValue(vm => vm.PointCount), (ready, count) => ready && count >= 2))
-            .DisposeWith(_lifetime);
-        AddSaved = ReactiveCommand.Create(() => Run(() => AddEntries(_saved?.List()
-            .Select(snapshot => RouteDocumentEntry.FromSnapshot(snapshot, null)).ToArray() ?? [])), idle).DisposeWith(_lifetime);
-        Clear = ReactiveCommand.Create(() => { Entries.Clear(); this.RaisePropertyChanged(nameof(HasEntries)); }, idle).DisposeWith(_lifetime);
         Open = ReactiveCommand.Create<RouteFileRow, bool>(row => OpenEntry(row, rebuild: false), idle).DisposeWith(_lifetime);
         Rebuild = ReactiveCommand.CreateFromTask<RouteFileRow, bool>(RebuildAsync, idle).DisposeWith(_lifetime);
-        foreach (IObservable<Exception> errors in new[] { ExportCurrent.ThrownExceptions, ExportSelection.ThrownExceptions })
+    }
+
+    private void PrepareExport()
+    {
+        try
         {
-            errors.Subscribe(error => Status = "Не удалось экспортировать маршрут: " + error.Message).DisposeWith(_lifetime);
+            List<RouteFileRow> rows = [];
+            if (_map.PointCount >= 2)
+            {
+                rows.Add(new(_map.CaptureDocumentEntry(), "Текущий маршрут") { IsSelected = true });
+            }
+            rows.AddRange(Entries.Select(row => new RouteFileRow(row.Entry, "Из файла")));
+            if (_saved is not null)
+            {
+                rows.AddRange(_saved.List().Select(snapshot =>
+                    new RouteFileRow(RouteDocumentEntry.FromSnapshot(snapshot, null), "Сохранённый")));
+            }
+            if (rows.Count == 0)
+            {
+                Status = "Сначала укажите две точки на карте или импортируйте маршрут.";
+                return;
+            }
+            if (rows.Count == 1)
+            {
+                rows[0].IsSelected = true;
+            }
+            foreach (RouteFileRow row in rows)
+            {
+                row.PropertyChanged += SelectionChanged;
+            }
+            ExportRows = rows;
+            HasMultipleChoices = rows.Count > 1;
+            UpdateSelection();
+            IncludeResults = true;
+            Status = "";
+            IsExporting = true;
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            Status = "Не удалось подготовить экспорт: " + error.Message;
         }
     }
 
-    private void AddEntries(IReadOnlyList<RouteDocumentEntry> entries)
+    private void SelectionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => UpdateSelection();
+
+    private void UpdateSelection()
     {
-        foreach (RouteDocumentEntry entry in entries)
+        SelectionCount = ExportRows.Count(row => row.IsSelected);
+        HasSelectedResults = ExportRows.Any(row => row.IsSelected && row.HasResult);
+    }
+
+    private void CloseExport()
+    {
+        foreach (RouteFileRow row in ExportRows)
         {
-            Entries.Add(new(entry));
+            row.PropertyChanged -= SelectionChanged;
         }
-        this.RaisePropertyChanged(nameof(HasEntries));
-        IsExpanded = true;
-        Status = $"В подборке маршрутов: {Entries.Count}. Выберите записи для экспорта.";
+        IsExporting = false;
+        ExportRows = [];
+        UpdateSelection();
+        Status = "";
     }
 
     private async Task ImportAsync()
@@ -94,8 +138,14 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
                 entry.Validate();
             }
             Entries.Clear();
-            AddEntries(document.Entries);
-            Status = $"Прочитано маршрутов: {Entries.Count}. Откройте результат или постройте заново.";
+            foreach (RouteDocumentEntry entry in document.Entries)
+            {
+                Entries.Add(new(entry));
+            }
+            this.RaisePropertyChanged(nameof(HasEntries));
+            this.RaisePropertyChanged(nameof(ImportHeader));
+            IsExpanded = true;
+            Status = "";
         }
         catch (Exception error) when (IsFileError(error))
         {
@@ -107,17 +157,13 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
         }
     }
 
-    private async Task SaveAsync(IReadOnlyList<RouteDocumentEntry> entries)
+    private async Task SaveAsync()
     {
         IsBusy = true;
         try
         {
-            if (entries.Count == 0)
-            {
-                Status = "Выберите хотя бы один маршрут в подборке.";
-                return;
-            }
-            RouteDocument document = new(entries.Select(entry => IncludeResults ? entry : entry with
+            IEnumerable<RouteDocumentEntry> selected = ExportRows.Where(row => row.IsSelected).Select(row => row.Entry);
+            RouteDocument document = new(selected.Select(entry => IncludeResults ? entry : entry with
             {
                 Alternatives = [],
                 SelectedAlternativeId = null,
@@ -125,7 +171,8 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
             }).ToArray());
             if (await _files!.SaveAsync(document))
             {
-                Status = $"Экспортировано маршрутов: {entries.Count}. Файл можно передать другому пользователю.";
+                CloseExport();
+                Status = $"Записано в файл: {document.Entries.Count}.";
             }
         }
         catch (Exception error) when (IsFileError(error))
@@ -144,7 +191,7 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
         {
             if (!rebuild && !row.HasResult)
             {
-                Status = "В этой записи только точки и настройки. Нажмите «Построить заново».";
+                Status = "В этой записи только точки и настройки. Нажмите «Построить».";
                 return false;
             }
             _map.OpenDocumentEntry(row.Entry, useResult: !rebuild);
@@ -174,18 +221,6 @@ public sealed class RouteFilesViewModel : ReactiveObject, IDisposable
         finally
         {
             IsBusy = false;
-        }
-    }
-
-    private void Run(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception error) when (IsFileError(error))
-        {
-            Status = error.Message;
         }
     }
 

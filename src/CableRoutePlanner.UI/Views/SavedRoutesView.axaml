@@ -12,8 +12,12 @@
             <StackPanel Spacing="8">
                 <TextBlock Classes="section-heading" Text="Сохранённые маршруты" />
                 <local:RouteFilesView DataContext="{Binding Files}" />
-                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-                <TextBlock IsVisible="{Binding IsEmpty}" Text="Постройте маршрут на карте и нажмите «Сохранить маршрут» на вкладке «Маршрут»." TextWrapping="Wrap" />
+                <StackPanel IsVisible="{Binding !Files.IsExporting}">
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                    <StackPanel IsVisible="{Binding !Files.HasEntries}">
+                        <TextBlock IsVisible="{Binding IsEmpty}" Text="Постройте маршрут на карте и нажмите «Сохранить маршрут» на вкладке «Маршрут»." TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
             </StackPanel>
             <Border Grid.Row="1" Classes="unsaved-warning" IsVisible="{Binding HasPendingDelete}">
                 <StackPanel Spacing="8">
@@ -35,7 +39,7 @@
                     </WrapPanel>
                 </StackPanel>
             </Border>
-            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="3" IsVisible="{Binding !Files.IsExporting}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl ItemsSource="{Binding Routes}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:SavedRouteRow">

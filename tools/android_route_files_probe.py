@@ -51,13 +51,16 @@ def tap_any(output: Path, names: tuple[str, ...]) -> None:
     raise ValueError(f"Document-picker action unavailable: {names}")
 
 
-def choose_download(output: Path, name: str) -> None:
+def choose_download(output: Path, name: str, *, screenshot: str | None = None) -> None:
     root = tree(output)
     if root is None:
         raise ValueError("Document picker did not open")
     if find(root, name) is None:
         tap_any(output, ("Show roots", "Открыть панель навигации"))
         tap_any(output, ("Downloads", "Загрузки"))
+    if screenshot:
+        wait_for(output, name)
+        capture(output, screenshot)
     tap(output, name)
 
 
@@ -114,28 +117,24 @@ def main() -> None:
             "Постройте маршрут на карте и нажмите «Сохранить маршрут» на вкладке «Маршрут».",
         )
         capture(args.output, "android-empty-library")
-        tap(args.output, "Импортировать…")
-        capture(args.output, "android-import-picker")
-        choose_download(args.output, sample.name)
+        tap(args.output, "Импорт…")
+        choose_download(args.output, sample.name, screenshot="android-import-picker")
         wait_for(args.output, "JSON exchange check")
         capture(args.output, "android-imported-collection")
-        tap(args.output, "Построить заново")
-        for _ in range(60):
-            root = tree(args.output)
-            export = find(root, "Экспортировать текущий…") if root is not None else None
-            if export is not None and export.get("enabled") == "true":
-                break
-            time.sleep(1)
-        else:
-            raise ValueError("Imported route did not become available for export")
-        tap(args.output, "Экспортировать текущий…")
+        tap(args.output, "Построить")
+        wait_for(args.output, "Сохранить маршрут")
+        tap(args.output, "Экспорт…")
+        wait_for(args.output, "С готовым расчётом")
+        capture(args.output, "android-export")
+        tap(args.output, "Сохранить файл…")
         capture(args.output, "android-export-picker")
         tap_any(args.output, ("SAVE", "Save", "СОХРАНИТЬ", "Сохранить"))
-        tap_any(args.output, ("Импортировать…",))
+        tap_any(args.output, ("Импорт…",))
         choose_download(args.output, "routes.json")
         wait_for(args.output, "Открыть результат")
         capture(args.output, "android-result-roundtrip")
         tap(args.output, "Открыть результат")
+        wait_for(args.output, "Сохранить маршрут")
         capture(args.output, "android-opened-result")
         (args.output / "result.json").write_text(
             json.dumps(

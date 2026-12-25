@@ -47,7 +47,8 @@ public sealed class AvaloniaRouteFileService(IRouteDocumentCodec codec) : IRoute
         using IStorageFile? file = await storage.SaveFilePickerAsync(new()
         {
             Title = "Экспортировать маршруты",
-            SuggestedFileName = "routes.json",
+            // Android appends DefaultExtension to the suggested name unconditionally.
+            SuggestedFileName = OperatingSystem.IsAndroid() ? "routes" : "routes.json",
             DefaultExtension = "json",
             FileTypeChoices = [JsonFiles],
             ShowOverwritePrompt = true

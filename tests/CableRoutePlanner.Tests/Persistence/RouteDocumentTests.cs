@@ -9,6 +9,34 @@ namespace CableRoutePlanner.Tests;
 public sealed class RouteDocumentTests
 {
     [Fact]
+    public async Task DownloadableExamplesOpenAndMatchTheBelarusCatalog()
+    {
+        RouteDocument catalog = await LoadExample("belarus.json");
+        RouteDocument inputs = await LoadExample("belarus.routes.json");
+        Assert.Equal(21, inputs.Entries.Count);
+        Assert.Equal(catalog.Entries.Count, inputs.Entries.Count);
+        foreach ((RouteDocumentEntry expected, RouteDocumentEntry actual) in catalog.Entries.Zip(inputs.Entries))
+        {
+            Assert.Equal(expected.Name, actual.Name);
+            Assert.Equal(expected.Options, actual.Options);
+            Assert.Equal(expected.Points.Select(p => p.Coordinate), actual.Points.Select(p => p.Coordinate));
+            Assert.False(actual.HasResult);
+        }
+        RouteDocumentEntry single = Assert.Single((await LoadExample("one-route.routes.json")).Entries);
+        Assert.Equal(inputs.Entries[0].Points, single.Points);
+        Assert.False(single.HasResult);
+        RouteDocumentEntry ready = Assert.Single((await LoadExample("ready.routes.json")).Entries);
+        Assert.NotNull(Assert.Single(ready.Alternatives).ElevationProfile);
+        ready.ToSnapshot().Validate();
+    }
+
+    private static async Task<RouteDocument> LoadExample(string name)
+    {
+        await using FileStream stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "RouteFiles", name));
+        return await new JsonRouteDocumentCodec().ReadAsync(stream, default);
+    }
+
+    [Fact]
     public async Task FrozenResultRoundTripPreservesAllAlternativesSelectionAndElevation()
     {
         SavedRoute snapshot = SavedRouteDirectory.ElevationSnapshot();

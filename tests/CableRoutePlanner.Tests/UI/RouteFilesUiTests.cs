@@ -1,4 +1,3 @@
-using System.Reactive.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -33,9 +32,9 @@ public sealed class RouteFilesUiTests
         {
             Dispatcher.UIThread.RunJobs();
             Button import = view.FindControl<Button>("ImportRoutesButton")!;
-            Button export = view.FindControl<Button>("ExportCurrentButton")!;
+            Button export = view.FindControl<Button>("BeginExportButton")!;
             Assert.True(import.IsEffectivelyVisible);
-            await HeadlessTouch.UntilAsync(() => !export.IsEffectivelyEnabled, "Export must be disabled without points.");
+            Assert.False(view.FindControl<CheckBox>("IncludeRouteResults")!.IsEffectivelyVisible);
             Point target = await touch.TargetAsync(import);
             touch.Send(RawPointerEventType.TouchBegin, target);
             touch.Send(RawPointerEventType.TouchEnd, target);
@@ -43,6 +42,9 @@ public sealed class RouteFilesUiTests
             Dispatcher.UIThread.RunJobs();
             Assert.Single(map.Files.Entries);
             Assert.True(map.Files.IsExpanded);
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<CheckBox>(), box => box.IsEffectivelyVisible);
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(),
+                block => block.IsEffectivelyVisible && block.Text?.Contains("сетк", StringComparison.OrdinalIgnoreCase) == true);
             Button open = Assert.Single(view.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Открыть результат"));
             target = await touch.TargetAsync(open);
             touch.Send(RawPointerEventType.TouchBegin, target);
@@ -52,7 +54,16 @@ public sealed class RouteFilesUiTests
             Assert.Equal(snapshot.SelectedAlternativeId, map.SelectedRoute!.Id);
             Assert.False(map.Files.IsExpanded);
             Assert.True(export.IsEffectivelyEnabled);
-            await map.Files.ExportCurrent.Execute().ToTask();
+            target = await touch.TargetAsync(export);
+            touch.Send(RawPointerEventType.TouchBegin, target);
+            touch.Send(RawPointerEventType.TouchEnd, target);
+            Button save = view.FindControl<Button>("SaveFileButton")!;
+            await HeadlessTouch.UntilAsync(() => save.IsEffectivelyVisible && save.IsEffectivelyEnabled, "Expected a selected current route.");
+            Assert.False(import.IsEffectivelyVisible);
+            target = await touch.TargetAsync(save);
+            touch.Send(RawPointerEventType.TouchBegin, target);
+            touch.Send(RawPointerEventType.TouchEnd, target);
+            await HeadlessTouch.UntilAsync(() => files.Exported is not null && import.IsEffectivelyVisible, "Export did not return to the route.");
             Assert.True(Assert.Single(files.Exported!.Entries).HasResult);
             Point location = import.TranslatePoint(default, window)!.Value;
             Assert.InRange(location.X + import.Bounds.Width, 0, width);

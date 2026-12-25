@@ -1,0 +1,614 @@
+{
+  "format": "CableRoutePlanner",
+  "version": 1,
+  "routes": [
+    {
+      "id": "d3c11e06-34af-47ca-9e8b-d59e068529cb",
+      "name": "01 · Минск · обход оврага у улицы Притыцкого",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "3da3d283-5039-4ec8-8c03-b5c4b3401b1f",
+          "lat": 53.908581,
+          "lon": 27.423325
+        },
+        {
+          "id": "9b1f72b1-c6d5-4c91-9263-42211fea527b",
+          "lat": 53.910164,
+          "lon": 27.417892
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину, подъём и спуск у вариантов по рельефу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "fd593eb5-632f-4af4-88e7-d7581f4c9f3a",
+      "name": "02 · Дзержинская гора · склон и густой лес",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "112fb25c-6d7e-4abe-82a2-14519a22d805",
+          "lat": 53.8383333,
+          "lon": 27.075
+        },
+        {
+          "id": "ea18c14b-06ba-41b9-8f36-40ef65b223b7",
+          "lat": 53.8383333,
+          "lon": 27.0816667
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину маршрута в густом лесу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "2353aa2e-ec5a-4d23-bb93-213d3f9197fa",
+      "name": "03 · Лесная впадина · короткий путь и обход чащи",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "2aa898eb-3e76-43bd-830b-0548c4a7b302",
+          "lat": 53.9408333,
+          "lon": 27.0358333
+        },
+        {
+          "id": "055cff33-3f08-4d24-a946-3b74883a67b4",
+          "lat": 53.9408333,
+          "lon": 27.0425
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину маршрута в густом лесу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "ffaf080c-e0c3-4965-8d20-16c6f7b0ada7",
+      "name": "04 · Лес · 3 км с разной длиной пути под густыми кронами",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "787aad49-d63e-4a78-803d-e6f81cc16ead",
+          "lat": 53.9411111,
+          "lon": 27.01125
+        },
+        {
+          "id": "0a17832b-748e-4798-9dbc-ca37d2a13495",
+          "lat": 53.9411111,
+          "lon": 27.0583333
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 70,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину маршрута в густом лесу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "cae9e745-fc45-44e0-a73d-4fdf96526604",
+      "name": "05 · Лес · обязательная точка внутри массива",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "e0fc1e28-748a-4180-9e20-57fce858a90b",
+          "lat": 53.9411111,
+          "lon": 27.01125
+        },
+        {
+          "id": "9cb54d1b-6e98-4889-8604-13429dde9893",
+          "lat": 53.9411111,
+          "lon": 27.0358333
+        },
+        {
+          "id": "c4cac53e-352e-466c-9c24-863b1d0f8514",
+          "lat": 53.9411111,
+          "lon": 27.0583333
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 70,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину маршрута в густом лесу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "0d606d55-902e-4e7d-9fe7-d5badad93542",
+      "name": "06 · Холмы · три точки и обход густого леса",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "01e5b68d-6564-4b1e-ac59-ee1a493e2f12",
+          "lat": 53.7733333,
+          "lon": 27.0145833
+        },
+        {
+          "id": "24283144-ee5e-4e86-bd63-5e0bcacffe89",
+          "lat": 53.7733333,
+          "lon": 27.041
+        },
+        {
+          "id": "1c2f348d-c020-48c4-937e-8cd291e724cd",
+          "lat": 53.7733333,
+          "lon": 27.0683333
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 70,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину маршрута в густом лесу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "a79f8128-118a-43c2-8e96-06a20a1fb672",
+      "name": "07 · Минск · потенциальный переход по мосту",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "a832b88c-a8cd-4363-94b6-fec66b650c2e",
+          "lat": 53.906415,
+          "lon": 27.5553984
+        },
+        {
+          "id": "bc3911ad-6ea1-4014-9936-80e6d2207c0f",
+          "lat": 53.9070902,
+          "lon": 27.556125
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить кандидат перехода по мосту.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "0507e1b6-3198-47ff-b369-044781eba032",
+      "name": "08 · Минск · подземный переход под двумя проезжими частями",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "57dcce0b-1797-44c9-a8d9-5fb416300b83",
+          "lat": 53.8941463103,
+          "lon": 27.4527805861
+        },
+        {
+          "id": "3b3ca75b-5a01-41d1-a06b-7e8e1652ff44",
+          "lat": 53.8941726897,
+          "lon": 27.4520985139
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": true
+      },
+      "description": "Проверить подземный проход под двумя проезжими частями.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "9d248e03-0b8a-4f16-907f-ee5da2569e70",
+      "name": "09 · Минск · проект воздушного перехода над лесной дорогой",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "60849b4f-800a-484d-aa86-d63782459752",
+          "lat": 53.95589,
+          "lon": 27.485706
+        },
+        {
+          "id": "7088f4c2-b0c2-4b4e-baee-b6d8eaa6159e",
+          "lat": 53.956214,
+          "lon": 27.484725
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить проект воздушного перехода.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "1adff59e-a027-44a8-87f3-d593b1720e5a",
+      "name": "10 · Витебск · кандидат перехода у надземного газопровода",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "bb020579-a161-4bcd-8201-8c17b8b8cde5",
+          "lat": 55.201395,
+          "lon": 30.141336
+        },
+        {
+          "id": "2781046b-2fd5-41de-acdd-03914e6c82f5",
+          "lat": 55.201241,
+          "lon": 30.14173
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить переход у надземного газопровода.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "ca08510f-4128-4b44-8ec7-3e459890155a",
+      "name": "11 · Юг Беларуси · газопровод над местной дорогой",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "de34bd80-dc21-4087-9ad6-2ea560ca235b",
+          "lat": 52.85764,
+          "lon": 27.5812
+        },
+        {
+          "id": "6fe324d8-8bcd-4f5e-a357-63b0e305d4bb",
+          "lat": 52.85772,
+          "lon": 27.58178
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить переход у надземного газопровода.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "c7c1be24-af2c-43fd-ada5-29210888a420",
+      "name": "12 · Север Беларуси · четыре пересечения железной дороги",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "919ea247-447f-4f5a-8fe1-aea0b9012e72",
+          "lat": 55.45124,
+          "lon": 28.7103
+        },
+        {
+          "id": "ec7f3173-5f60-462b-905c-b25fb1deb940",
+          "lat": 55.45094,
+          "lon": 28.71052
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить пересечения железной дороги.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "34c64f38-ddd2-44bb-8dd8-caa6b2d71eba",
+      "name": "13 · Западнее Минска · три пересечения железной дороги",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "31e64a21-7837-401f-97e5-51d8bd4293ae",
+          "lat": 53.9499,
+          "lon": 27.31782
+        },
+        {
+          "id": "d51968ab-98bf-46d5-9b78-1c2ce28479d8",
+          "lat": 53.95009,
+          "lon": 27.31826
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить пересечения железной дороги.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "50448b28-3f27-45ac-a8c7-3ade590ffb1d",
+      "name": "14 · Восток · обход густого участка леса",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "40bed68f-b3d3-48a8-9647-f461b6fa29d6",
+          "lat": 54.698025,
+          "lon": 30.95895
+        },
+        {
+          "id": "1b73e70b-f74d-40eb-8f97-5849db1b577d",
+          "lat": 54.698025,
+          "lon": 30.96055
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить обход густого леса.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "f70decd7-b975-4ccb-9f9a-1bc0fe771acb",
+      "name": "15 · Восток · прямой путь через редкий лес",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "6f0f6689-e018-4d20-a669-3ec559187652",
+          "lat": 54.697375,
+          "lon": 30.95895
+        },
+        {
+          "id": "fca86161-304c-4402-867b-c007881a86aa",
+          "lat": 54.697375,
+          "lon": 30.96055
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить прямой путь через редкий лес.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "d7a19339-eaec-4baf-9daf-c18d1d2baab6",
+      "name": "16 · Запад · обход густого участка леса",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "12d3d58c-8024-4f64-a7ff-485952946bcd",
+          "lat": 52.878875,
+          "lon": 24.73835
+        },
+        {
+          "id": "08040ff2-ffa2-43aa-a5e9-bcb2c51f4fce",
+          "lat": 52.878875,
+          "lon": 24.73985
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить обход густого леса.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "4919cf30-af6a-4186-be37-a007ec737088",
+      "name": "17 · Запад · прямой путь через редкий лес",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "f4f3ff49-a2d8-4920-b16e-9020db1e6472",
+          "lat": 52.877575,
+          "lon": 24.73835
+        },
+        {
+          "id": "79e84aa1-2e3e-4728-8d4b-bc5732a537c6",
+          "lat": 52.877575,
+          "lon": 24.73985
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Проверить прямой путь через редкий лес.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "f58ceb0e-4038-4c5b-a027-59e8c2ccb6b5",
+      "name": "18 · Лесная впадина · меньше перепадов и густого леса",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "db632043-7243-4bff-b7c8-b1c70f15e808",
+          "lat": 53.9406333,
+          "lon": 27.0358333
+        },
+        {
+          "id": "4f00aeac-bbef-492d-9885-022147f921c9",
+          "lat": 53.9406333,
+          "lon": 27.0425
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину, подъём и спуск у вариантов по рельефу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "639b6a90-93c4-48a8-aabb-43af87d5eaf3",
+      "name": "19 · Лес · плавный обход на трассе длиной 3 км",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "3226f3a7-e2c4-4861-92c7-ed2b2830bab7",
+          "lat": 53.9409111,
+          "lon": 27.01125
+        },
+        {
+          "id": "46971226-48ed-4399-9dc0-b181579a4bd9",
+          "lat": 53.9409111,
+          "lon": 27.0583333
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 70,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину, подъём и спуск у вариантов по рельефу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "2ce50c8b-433c-4d8f-a1cf-d09a6ce57798",
+      "name": "20 · Лес · плавный обход через обязательную точку",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "476024c0-1b74-4b92-9d82-b829ec4aa9ac",
+          "lat": 53.9407111,
+          "lon": 27.01125
+        },
+        {
+          "id": "028f9bbf-076d-4110-8a37-50c34482440a",
+          "lat": 53.9407111,
+          "lon": 27.0358333
+        },
+        {
+          "id": "0ddb37a2-a5bd-4dfe-842a-386ee54364b3",
+          "lat": 53.9407111,
+          "lon": 27.0583333
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 70,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину, подъём и спуск у вариантов по рельефу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    },
+    {
+      "id": "3a45625c-546b-4578-9c8e-23acac958d73",
+      "name": "21 · Холмы · меньше перепадов на маршруте из трёх точек",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "ef9e36a7-3405-4d1d-bce1-007aa6b30481",
+          "lat": 53.7729333,
+          "lon": 27.0145833
+        },
+        {
+          "id": "d21ed859-5f4c-448c-92ce-67c30119d79c",
+          "lat": 53.7729333,
+          "lon": 27.041
+        },
+        {
+          "id": "d36c8cb3-d3ca-40df-aa85-f9e78cd251d5",
+          "lat": 53.7729333,
+          "lon": 27.0683333
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 70,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину, подъём и спуск у вариантов по рельефу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    }
+  ]
+}

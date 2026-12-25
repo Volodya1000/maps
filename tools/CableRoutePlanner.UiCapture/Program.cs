@@ -84,6 +84,8 @@ internal static class Program
     private static async Task CaptureAsync(ShellView shell, ServiceProvider services, string output)
     {
         Window window = (Window)TopLevel.GetTopLevel(shell)!;
+        window.Title = "Автоматическая проверка интерфейса · окно закроется само";
+        shell.IsHitTestVisible = false;
         window.MinWidth = 0;
         window.MinHeight = 0;
         window.Width = 1280;
@@ -111,6 +113,14 @@ internal static class Program
             throw new InvalidOperationException("The documented sample route did not build: " + map.Status);
         }
         await SaveAsync("desktop-route");
+        // CI runs this driver against both revisions, including versions without file exchange.
+        Button? export = view.GetVisualDescendants().OfType<Button>().SingleOrDefault(button => button.Name == "BeginExportButton");
+        if (export is not null)
+        {
+            export.Command!.Execute(null);
+            await SaveAsync("desktop-export");
+            view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "CancelExportButton").Command!.Execute(null);
+        }
         await map.BeginSaveRoute.Execute().ToTask();
         map.RouteName = "Проверка интерфейса";
         await SaveAsync("desktop-save-route");

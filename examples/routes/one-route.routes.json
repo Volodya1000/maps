@@ -1,0 +1,34 @@
+{
+  "format": "CableRoutePlanner",
+  "version": 1,
+  "routes": [
+    {
+      "id": "d3c11e06-34af-47ca-9e8b-d59e068529cb",
+      "name": "01 · Минск · обход оврага у улицы Притыцкого",
+      "addedUtc": "2026-12-22T16:18:27.410694+00:00",
+      "points": [
+        {
+          "id": "3da3d283-5039-4ec8-8c03-b5c4b3401b1f",
+          "lat": 53.908581,
+          "lon": 27.423325
+        },
+        {
+          "id": "9b1f72b1-c6d5-4c91-9263-42211fea527b",
+          "lat": 53.910164,
+          "lon": 27.417892
+        }
+      ],
+      "options": {
+        "cellSizeMetres": 25,
+        "maxNodes": 100000,
+        "reserveFraction": 0.1,
+        "maxRouteLengthMetres": 1000000,
+        "allowExperimentalPedestrianUnderpasses": false
+      },
+      "description": "Сравнить длину, подъём и спуск у вариантов по рельефу.",
+      "origin": null,
+      "resultVersion": null,
+      "result": null
+    }
+  ]
+}

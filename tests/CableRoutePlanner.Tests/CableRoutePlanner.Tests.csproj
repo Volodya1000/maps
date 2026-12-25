@@ -18,6 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Fixtures/Elevation/**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../examples/routes/*.json" Link="Fixtures/RouteFiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/RoutingBaseline/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/CityMap/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/Underpasses/*.json" CopyToOutputDirectory="PreserveNewest" />

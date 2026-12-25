@@ -77,7 +77,9 @@ public sealed class RouteFilesTests : ReactiveTestScope
         Assert.True(await map.Files.Open.Execute(Assert.Single(map.Files.Entries)).ToTask());
         Assert.Equal(snapshot.SelectedAlternativeId, map.SelectedRoute!.Id);
         Assert.Equal(snapshot.Points, map.Points.Select(point => new Waypoint(point.Id, point.Coordinate)));
-        await map.Files.ExportCurrent.Execute().ToTask();
+        await map.Files.BeginExport.Execute().ToTask();
+        Assert.Single(map.Files.ExportRows, row => row.IsSelected);
+        await map.Files.ExportSelection.Execute().ToTask();
         RouteDocumentEntry actual = Assert.Single(files.Written!.Entries);
         Assert.True(actual.HasResult);
         Assert.Equal(snapshot.SelectedAlternativeId, actual.SelectedAlternativeId);
@@ -118,7 +120,9 @@ public sealed class RouteFilesTests : ReactiveTestScope
         FakeFiles files = new() { Next = new([first, first with { Name = "second" }]) };
         using MapViewModel map = CreateMap(files, new SavedRoutesTests.RejectPlanner(), directory);
         await map.Files.Import.Execute().ToTask();
-        map.Files.Entries[0].IsSelected = false;
+        await map.Files.BeginExport.Execute().ToTask();
+        Assert.All(map.Files.ExportRows, row => Assert.False(row.IsSelected));
+        map.Files.ExportRows[1].IsSelected = true;
         map.Files.IncludeResults = false;
         await map.Files.ExportSelection.Execute().ToTask();
         RouteDocumentEntry exported = Assert.Single(files.Written!.Entries);
@@ -151,6 +155,35 @@ public sealed class RouteFilesTests : ReactiveTestScope
         await map.AddPoint.Execute(snapshot.Points[^1].Coordinate).ToTask();
         await map.BuildRoutes.Execute().ToTask();
         Assert.Equal(55, planner.Options!.CellSizeMetres);
+    }
+
+    [Fact]
+    public async Task ExportCombinesSavedAndImportedRoutesWithoutChangingTheImportList()
+    {
+        using SavedRouteDirectory directory = new();
+        SavedRoute saved = SavedRouteDirectory.Snapshot();
+        directory.Store.Add(saved);
+        RouteDocumentEntry imported = RouteDocumentEntry.FromSnapshot(saved, null) with { Id = Guid.NewGuid(), Name = "Imported" };
+        FakeFiles files = new() { Next = new([imported]) };
+        using MapViewModel map = CreateMap(files, new SavedRoutesTests.RejectPlanner(), directory);
+        await map.Files.Import.Execute().ToTask();
+        await map.Files.BeginExport.Execute().ToTask();
+        Assert.Equal(2, map.Files.ExportRows.Count);
+        foreach (RouteFileRow row in map.Files.ExportRows)
+        {
+            row.IsSelected = true;
+        }
+        Assert.Equal(2, map.Files.SelectionCount);
+        await map.Files.ExportSelection.Execute().ToTask();
+        Assert.Equal(new[] { imported.Id, saved.Id }, files.Written!.Entries.Select(entry => entry.Id));
+        Assert.False(map.Files.IsExporting);
+        Assert.Same(imported, Assert.Single(map.Files.Entries).Entry);
+        await map.Files.BeginExport.Execute().ToTask();
+        map.Files.IncludeResults = false;
+        await map.Files.CancelExport.Execute().ToTask();
+        await map.Files.BeginExport.Execute().ToTask();
+        Assert.True(map.Files.IncludeResults);
+        Assert.Equal(0, map.Files.SelectionCount);
     }
 
     private static MapViewModel CreateMap(FakeFiles files, IRoutePlanner planner,
