@@ -16,6 +16,12 @@ JSON-кодеку. Заголовок списка содержит имя фа�
 
 ## Android
 
+[Проверка на Android 14](https://github.com/Volodya1000/maps/actions/runs/51835909889)
+прошла на версии `2a58631`. На снимках видны [пустая библиотека](android-empty-library.png),
+[выбор JSON](android-import-picker.png), [имя файла и задание](android-imported-collection.png),
+[варианты экспорта](android-export.png), [системное сохранение](android-export-picker.png),
+[повторный импорт](android-result-roundtrip.png) и [готовый путь](android-opened-result.png).
+
 `tools/android_route_files_probe.py` проверяет пустую библиотеку, выбор файла,
 отображение его имени, построение, экспорт маршрута «Минск Дрозды»
 в `Минск_Дрозды.json` и открытие результата. Снимки и деревья доступности
